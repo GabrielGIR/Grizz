@@ -1,0 +1,223 @@
+# Diseño del sistema — Grizz (backend)
+
+> Vista de conjunto. Las decisiones y sus motivos están en los [ADR](../adr/README.md); qué hace el producto, en los [requisitos del MVP](../requisitos/mvp.md). Este documento los une y no los repite.
+> Estado: 15/12/2026, antes de escribir código.
+
+---
+
+## 1. Requisitos
+
+**Funcionales**: [requisitos del MVP](../requisitos/mvp.md) (plantilla compra-venta, planes Básico y Pro, tres roles, casos de uso CU-01 a CU-24).
+
+**No funcionales**
+
+| Requisito | Objetivo |
+|-----------|----------|
+| Aislamiento entre negocios | Ninguna fuga, aunque una consulta olvide el filtro ([ADR-0004](../adr/0004-multi-tenant-rls.md), [ADR-0014](../adr/0014-roles-y-endurecimiento-rls.md)) |
+| Exactitud | Stock y plata exactos bajo concurrencia ([ADR-0007](../adr/0007-stock-movimientos-saldo.md), [ADR-0013](../adr/0013-anulacion-compras-y-concurrencia-stock.md)) |
+| Latencia | p95 < 500 ms en caliente; el primer request tras inactividad puede tardar 2–4 s (Lambda + Neon fríos) |
+| Disponibilidad | La de Lambda, API Gateway y Neon; sin redundancia propia |
+| RPO | 6 h (ventana de Neon gratis) para errores recientes; 24 h ante desastre (dump diario) |
+| RTO | Horas (restaurar un dump a mano) |
+| Costo | ≈ US$0 sin clientes; alarma de presupuesto en US$10 |
+
+**Restricciones**: una persona, en aprendizaje de Go; AWS `sa-east-1`; usuarios en Argentina.
+
+**Carga estimada** *(supuesto)*: 500 negocios × 200 operaciones por día = 100.000 por día ≈ 1,2 req/s de promedio, ~15 req/s en el pico. Dos órdenes de magnitud por debajo de lo que exige pensar en escalar.
+
+---
+
+## 2. Vista de contenedores
+
+```mermaid
+flowchart LR
+  U[Navegador] -->|HTTPS| AMP[Amplify Hosting<br/>SPA React, CDN<br/>app.dominio]
+  U -->|login PKCE| A0[Auth0]
+  U -->|HTTPS + JWT<br/>X-Negocio-Id| APIGW[API Gateway HTTP API<br/>api.dominio<br/>throttling global]
+  APIGW --> L[Lambda arm64<br/>alias prod<br/>binario Go + Web Adapter]
+  EB[EventBridge Scheduler<br/>diario] -->|/events| L
+  L -->|cotizaciones, IPC| EXT[dolarapi.com<br/>datos.gob.ar]
+  L -->|JWKS en caché| A0
+  L -->|TLS, pooler| NEON[(Neon Postgres 17<br/>sa-east-1)]
+  L -.->|al arrancar| SSM[SSM Parameter Store]
+  GHA[GitHub Actions] -->|goose, purga semanal| NEON
+  GHA -->|pg_dump diario, app_backup| S3[(S3 us-east-1<br/>Object Lock)]
+  L --> CW[CloudWatch<br/>logs y alarmas] --> SNS[SNS → email]
+```
+
+**Qué hay y qué no**
+
+| Pieza | Estado | Por qué |
+|-------|--------|---------|
+| Proxy inverso / gateway | API Gateway | TLS, dominio, throttling, CORS. No hace falta Nginx |
+| Pooler de conexiones | El de Neon | Absorbe las conexiones cortas de Lambda. No hace falta RDS Proxy |
+| Balanceador de carga | **No** | Lambda escala sola; un ALB cuesta ~US$16/mes fijos sin aportar nada |
+| CDN | Amplify | Solo para la SPA; la API no es cacheable (datos por negocio) |
+| WAF | **No** | HTTP API no lo admite directo. Revisar si hay abuso |
+| Caché (Redis) | **No** | El volumen no lo justifica; Postgres con índices alcanza |
+| Colas | **No** | Ningún proceso del MVP necesita correr después de responder |
+| Tareas programadas | EventBridge Scheduler + GitHub Actions | Cotizaciones, IPC y purga de negocios ([ADR-0018](../adr/0018-datos-externos-cotizaciones-ipc.md)) |
+| Envío de emails | **No** | Invitaciones por link y alertas dentro de la app ([requisitos](../requisitos/mvp.md)) |
+| Monitoreo | CloudWatch + SNS | [ADR-0017](../adr/0017-observabilidad-y-operacion.md) |
+
+---
+
+## 3. Componentes del backend
+
+Un repositorio, dos binarios Go ([ADR-0001](../adr/0001-monolito-modular.md), [ADR-0002](../adr/0002-go-net-http.md)):
+
+```
+api/
+  cmd/api/main.go            arranque: config, pool, registro de módulos, http.Server
+  cmd/grizz-admin/           purgar, activar-plan (con app_migraciones, nunca desde la API)
+  openapi.yaml → generado    oapi-codegen (strict-server) + tipos
+  migraciones/               goose, embebidas
+  internal/
+    plataforma/              db (EnNegocio, EnUsuario), auth, logs, errores problem+json
+    nucleo/                  negocios, sucursales, usuarios, membresías, invitaciones,
+                             ventas, medios de pago, promociones, devoluciones, gastos,
+                             dashboard, planes, datos externos (cotizaciones, IPC)
+    modulos/inventario/      categorías, productos, variantes, stock, movimientos,
+                             compras, ajustes, transferencias, importación CSV
+```
+
+**Dueño de cada tabla**
+
+| Paquete | Tablas |
+|---------|--------|
+| `nucleo` | `negocios`, `sucursales`, `usuarios`, `membresias`, `invitaciones`, `contadores`, `proveedores`, `ventas`, `venta_lineas`, `venta_pagos`, `promociones`, `devoluciones`, `devolucion_lineas`, `gastos`, `gasto_categorias`, `cotizaciones_dolar`, `ipc_mensual` |
+| `inventario` | `categorias`, `productos`, `variantes`, `stock`, `movimientos_stock`, `compras`, `compra_lineas`, `ajustes`, `transferencias` |
+
+- `compras` es del módulo `inventario`: comprar mercadería solo tiene sentido con stock. Un rubro sin inventario (peluquería) registra sus gastos en `gastos`.
+- **Excepciones declaradas a "un módulo es dueño de sus tablas"**: `venta_lineas` y `devolucion_lineas` tienen `variante_id`, y `promociones` tiene `categoria_id` y `producto_id`, con FK hacia tablas de `inventario`. La regla de ADR-0001 rige para el **código**: el núcleo guarda los IDs, pero no lee esas tablas. Al vender, el núcleo llama a los *hooks* que el módulo registró al arrancar: `inventario.Precios(tx, variantes)` (precio de lista, producto y categoría de cada variante, para elegir promociones) e `inventario.DescontarStock(tx, lineas)` (devuelve el costo unitario de cada línea).
+- Los límites entre paquetes se controlan con `depguard` en CI: `nucleo` no puede importar `modulos/...`, y un módulo no puede importar otro.
+
+---
+
+## 4. Camino de un request
+
+```mermaid
+sequenceDiagram
+  participant C as Cliente
+  participant G as API Gateway
+  participant M as Middlewares
+  participant DB as Postgres (app_api)
+  C->>G: POST /v1/ventas (JWT, X-Negocio-Id)
+  G->>M: evento → HTTP (Web Adapter)
+  M->>M: 1. request_id + log 2. recover 3. MaxBytes 1 MB
+  M->>M: 4. JWT (go-jwt-middleware v3) 5. validación OpenAPI
+  M->>DB: BEGIN
+  M->>DB: 6. set_config auth0_sub → usuario → usuario_id
+  M->>DB: 7. membresía activa → rol y sucursal → set_config negocio_id
+  M->>M: 8. plan: solo lectura si vencida o baja pedida (402)
+  M->>DB: 9. handler: permiso del rol, sucursal propia, consultas sqlc en la tx
+  M->>DB: COMMIT
+  M-->>C: 201 / problem+json
+```
+
+- Todo request con datos de negocio corre en **una** transacción, incluidas las lecturas ([guía de RLS](../guias/rls.md), sección 4).
+- **Rol y sucursal**: la membresía da el rol y, para encargado y empleado, su única sucursal. El permiso del rol se chequea al inicio de cada caso de uso con la [matriz de los requisitos](../requisitos/mvp.md#2-roles); una operación sobre otra sucursal responde `403`.
+- Las rutas sin negocio (`GET /v1/me`, `GET /v1/negocios`, `POST /v1/negocios`) usan `EnUsuario`: pasos 6 y 9, sin 7 ni 8.
+- Errores: `400`/`422` validación, `401` token, `402` plan, `403` rol, sucursal o sin membresía, `404` no existe o es de otro negocio (indistinguibles a propósito), `409` conflicto de negocio (sin stock, anulación imposible, email ya usado, límite al bajar de plan).
+
+---
+
+## 5. Flujos críticos
+
+**Registrar una venta** (una transacción):
+
+1. `INSERT ... ON CONFLICT (id) DO NOTHING` con el UUID del cliente; si ya existía, devolver la existente ([ADR-0015](../adr/0015-convenciones-api.md)).
+2. Correlativo: `UPDATE contadores SET ultimo = ultimo + 1 ... RETURNING ultimo` ([ADR-0009](../adr/0009-uuid-v7.md)).
+3. Precios: el servidor toma el precio de lista de cada variante y valida cada promoción elegida (vigente, aplicable a esa línea o al medio de pago, una por línea). Un precio distinto del de lista sin promoción solo se acepta si el rol es encargado o dueño. El descuento por medio de pago se reparte entre las líneas. **El total lo calcula el servidor**; el que manda el cliente solo se compara.
+4. Líneas ordenadas por `variante_id`; por cada una, el hook de inventario descuenta stock con el `UPDATE` condicional, inserta el movimiento y devuelve el `costo_promedio`, que se fija en `venta_lineas.costo_unitario` ([ADR-0013](../adr/0013-anulacion-compras-y-concurrencia-stock.md)).
+5. Si alguna línea no tiene stock: `ROLLBACK` y `409` con la variante que falló.
+6. Los pagos (`venta_pagos`) deben sumar el total.
+
+**Devolución**: bloquea la venta (`SELECT ... FOR UPDATE`), verifica que la cantidad no supere lo vendido menos lo ya devuelto, calcula el reintegro con el precio cobrado por unidad de cada línea, y reingresa el stock al `costo_unitario` fijado en la venta (movimiento `devolucion`).
+
+**Anular una venta**: `UPDATE ventas SET anulado_* WHERE id = $1 AND anulado_en IS NULL` y sin devoluciones; por cada línea, movimiento `anulacion_venta` que reingresa al costo fijado.
+
+**Anular una compra**: rechazada si hubo salidas posteriores ([ADR-0013](../adr/0013-anulacion-compras-y-concurrencia-stock.md)).
+
+**Transferencia**: salida en A y entrada en B en la misma transacción, bloqueando en orden `(sucursal_id, variante_id)`.
+
+**Alta de negocio**: el ID se genera en Go, se fija como contexto, se inserta el negocio, la sucursal inicial, la membresía de dueño, los contadores y las categorías de gastos iniciales; `prueba_hasta` = 30 días en la zona horaria del negocio.
+
+**Invitación**:
+
+- **Crear** (dueño): token aleatorio de 32 bytes; en la base se guarda solo su hash SHA-256, con rol, sucursal y `vence_en` = 7 días. El link es `app.dominio/invitacion/<negocio_id>.<token>`.
+- **Aceptar** (`POST /v1/invitaciones/aceptar`, con el link en el cuerpo): `EnUsuario`, luego se fija `app.negocio_id` con el ID del link **solo para leer esa invitación** por el hash. Si está vigente y sin usar, se bloquea la fila del negocio, se cuentan las membresías activas sin el dueño ([guía de permisos](../guias/permisos-por-plan.md)), se inserta la membresía y se marca la invitación usada. Un hash que no existe responde `404`, igual que uno de otro negocio.
+
+---
+
+## 6. Modelo de datos
+
+Todas las tablas: `id uuid` v7, `negocio_id` (salvo `usuarios`, `negocios` y los datos de referencia), RLS forzado, `creado_en`, `creado_por`. Índices empezando por `negocio_id`. FKs compuestas `(negocio_id, x_id)`; las que apuntan a `negocios` son `ON DELETE CASCADE` para la purga ([ADR-0018](../adr/0018-datos-externos-cotizaciones-ipc.md)).
+
+| Tabla | Columnas clave | `app_api` puede |
+|-------|----------------|-----------------|
+| `negocios` | `nombre`, `plan`, `plan_vence_en`, `prueba_hasta`, `estado`, `baja_solicitada_en`, `zona_horaria` | SELECT, INSERT, UPDATE |
+| `usuarios` | `auth0_sub` UNIQUE, `email` UNIQUE, `nombre` | SELECT, INSERT, UPDATE |
+| `membresias` | `usuario_id`, `rol` (`dueno`, `encargado`, `empleado`), `sucursal_id` (null para el dueño), `baja_en`; UNIQUE `(negocio_id, usuario_id)` | SELECT, INSERT, UPDATE |
+| `invitaciones` | `token_hash` UNIQUE, `rol`, `sucursal_id`, `vence_en`, `usada_en`, `usada_por`, `revocada_en` | SELECT, INSERT, UPDATE |
+| `sucursales` | `nombre`, `archivado_en` | SELECT, INSERT, UPDATE |
+| `contadores` | `sucursal_id`, `tipo`, `ultimo` | SELECT, INSERT, UPDATE |
+| `categorias`, `gasto_categorias` | `nombre` UNIQUE por negocio, `archivado_en` | SELECT, INSERT, UPDATE |
+| `productos` | `categoria_id`, `unidad`, `descripcion`, `atributos` (hasta 3 nombres), `archivado_en` | SELECT, INSERT, UPDATE |
+| `variantes` | `producto_id`, `valores` (uno por atributo), `precio`, `sku` y `codigo_barras` UNIQUE por negocio, `archivado_en` | SELECT, INSERT, UPDATE |
+| `proveedores` | `nombre`, `archivado_en` | SELECT, INSERT, UPDATE |
+| `promociones` | `tipo` (`porcentaje`, `cantidad`, `medio_pago`), `porcentaje` o `lleva`/`paga`, `medio_pago`, alcance (`producto_id`s o `categoria_id`s), `desde`, `hasta`, `activa` | SELECT, INSERT, UPDATE |
+| `stock` | PK `(negocio_id, sucursal_id, variante_id)`, `cantidad ≥ 0`, `costo_promedio ≥ 0`, `minimo` | SELECT, INSERT, UPDATE |
+| `movimientos_stock` | `orden` identity, `tipo`, `cantidad` con signo, `costo_unitario`, documento de origen | SELECT, INSERT |
+| `ventas`, `compras`, `gastos`, `ajustes`, `transferencias` | `sucursal_id`, `numero`, `total`, `anulado_*` | SELECT, INSERT, UPDATE solo de `anulado_*` |
+| `venta_lineas` | `variante_id`, `cantidad`, `precio_lista`, `precio_cobrado`, `promocion_id`, `descuento_medio_pago`, `total`, `costo_unitario` | SELECT, INSERT |
+| `venta_pagos` | `medio`, `monto`, `promocion_id` | SELECT, INSERT |
+| `devoluciones`, `devolucion_lineas` | `venta_id`, `numero`, `medio_reintegro`, `total`; por línea `venta_linea_id`, `cantidad`, `monto` | SELECT, INSERT |
+| `compra_lineas` | `variante_id`, `cantidad`, `costo_unitario` | SELECT, INSERT |
+| `cotizaciones_dolar` | PK `(fecha, tipo)`, `compra`, `venta` | SELECT, INSERT |
+| `ipc_mensual` | PK `mes`, `indice` | SELECT, INSERT |
+
+Nadie tiene `DELETE` salvo `app_migraciones`, que lo usa solo en la purga. Lo que "se borra" se archiva (`archivado_en`) o se da de baja (`baja_en`). La forma exacta de `atributos`, `valores` y del alcance de una promoción (columnas o tablas puente) se decide al escribir la primera migración.
+
+---
+
+## 7. Lo que queda fuera, y cuándo entra
+
+| Qué | Entra cuando |
+|-----|--------------|
+| Importación CSV asincrónica | Si el límite de 2 MB / 5.000 filas no alcanza |
+| Cobro automático (Mercado Pago) | Cuando el pago manual no escale; webhooks a una ruta sin JWT y con firma verificada |
+| Envío de emails (Amazon SES) | Si las invitaciones por link o los avisos dentro de la app no alcanzan |
+| Permisos por plan en la base | Al necesitar excepciones por cliente ([guía de permisos](../guias/permisos-por-plan.md)) |
+| Trazas (OpenTelemetry) | Si los logs no alcanzan para diagnosticar |
+| Entorno de staging | Las migraciones se prueban en una branch de Neon creada por CI; un staging completo, si aparecen errores que solo se ven en la nube |
+
+El resto de lo que no entra en el MVP está en los [requisitos](../requisitos/mvp.md#1-alcance).
+
+---
+
+## 8. Tests obligatorios en CI
+
+Reunidos de los ADR y los requisitos; todos con Postgres real (testcontainers) y conectados como `app_api`:
+
+1. Aislamiento entre dos negocios: leer, insertar, actualizar, FK hacia otro negocio ([guía de RLS](../guias/rls.md), sección 6).
+2. Cobertura: toda tabla de `public` con RLS forzado, salvo la lista explícita ([ADR-0014](../adr/0014-roles-y-endurecimiento-rls.md)).
+3. `app_api` no es ni puede volverse un rol con `BYPASSRLS` ([ADR-0014](../adr/0014-roles-y-endurecimiento-rls.md)).
+4. Invariante de stock: `SUM(movimientos) = stock` ([ADR-0007](../adr/0007-stock-movimientos-saldo.md)).
+5. Concurrencia: última unidad, orden inverso sin deadlock, anulación de compra con salidas posteriores ([ADR-0013](../adr/0013-anulacion-compras-y-concurrencia-stock.md)).
+6. Matriz plan × función, bordes de la prueba y bajar de plan ([guía de permisos](../guias/permisos-por-plan.md)).
+7. Matriz rol × acción de los [requisitos](../requisitos/mvp.md#2-roles), incluida la operación sobre otra sucursal (`403`).
+8. Idempotencia: el mismo `POST /v1/ventas` dos veces crea una venta ([ADR-0015](../adr/0015-convenciones-api.md)).
+9. Precios: un total manipulado por el cliente se rechaza; promociones fuera de vigencia, dos por línea o de medio de pago con pago mixto se rechazan; el reparto del descuento suma exacto al centavo.
+10. Devoluciones: no se devuelve más de lo vendido, incluso con dos devoluciones concurrentes de la misma venta.
+11. Invitaciones: vencida, revocada, usada, de otro negocio y con el plan completo.
+12. Código generado al día (`oapi-codegen`, `sqlc`) y `depguard`.
+
+---
+
+## 9. Decisiones abiertas
+
+| Decisión | Propuesta por defecto | Quién decide |
+|----------|------------------------|--------------|
+| Versión de Postgres en Neon | 17. Los UUID se generan en Go, así que `uuidv7()` de la 18 no hace falta. Cambiarla obliga a actualizar el cliente de `pg_dump` | Técnica |
+| Detalles marcados *(supuesto, confirmar)* en los [requisitos](../requisitos/mvp.md) | Los valores por defecto escritos ahí | Negocio |

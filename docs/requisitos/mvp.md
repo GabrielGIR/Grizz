@@ -1,0 +1,245 @@
+# Requisitos del MVP — Grizz (backend)
+
+> Qué hace el producto en su primera versión. Surge de la entrevista de requisitos del 15/12/2026.
+> El **cómo** está en el [diseño del sistema](../arquitectura/diseno-del-sistema.md) y en los [ADR](../adr/README.md); los planes y precios, en la [estrategia de precios](../negocio/estrategia-precios.md).
+> Los puntos marcados *(supuesto, confirmar)* son detalles que no se discutieron y se resolvieron por defecto.
+
+---
+
+## 1. Alcance
+
+**Entra**: plantilla de **compra-venta** (módulo `inventario`), con todas las funciones de los planes **Básico** y **Pro**. Grizz es una herramienta de **análisis** (cuánto ganás de verdad), no un facturador ni un punto de venta completo.
+
+**Queda fuera del MVP**
+
+| Qué | Por qué / cuándo |
+|-----|------------------|
+| Facturación electrónica (ARCA) | Se posiciona como análisis; se mide la demanda |
+| Clientes (datos de compradores) | El vendedor no los registra. Sin clientes, Grizz no guarda datos personales de compradores |
+| Fiado, cuenta corriente, cobros parciales | Las cuotas las resuelve la tarjeta o Mercado Pago |
+| Comisiones automáticas por medio de pago | Se cargan a mano como gasto |
+| Caja (apertura, cierre, arqueo) | Se reemplaza por el reporte de ventas del día (CU-19) |
+| Envío de emails | Invitaciones por link y alertas dentro de la app |
+| Funciones del plan Avanzado | Flujo de caja, integraciones Mercado Pago y Tiendanube, comparación entre períodos |
+| Cobro automático (suscripciones) | En el MVP el pago es manual (CU-21) |
+| Cambiar a un usuario de sucursal | Quien trabaja en dos sucursales usa dos usuarios |
+| Cuenta de demostración pública | Después del MVP |
+| Plantillas de restaurante y peluquería | Módulos `recetas` y `servicios` ([ADR-0001](../adr/0001-monolito-modular.md)) |
+
+---
+
+## 2. Roles
+
+| Rol | Quién | Cuenta para el límite del plan | Sucursales |
+|-----|-------|--------------------------------|------------|
+| **Dueño** | Quien creó el negocio. **Uno solo**: si hay socios, comparten esta cuenta | No | Todas |
+| **Encargado** | Invitado por el dueño | Sí | Una, fija |
+| **Empleado** | Invitado por el dueño | Sí | Una, fija |
+
+Una persona puede pertenecer a varios negocios (por ejemplo, dueña de uno y empleada en otro), pero a cada negocio una sola vez. Quien trabaja en dos sucursales del mismo negocio usa **dos usuarios, con dos emails distintos** ([ADR-0016](../adr/0016-identidad-usuarios-auth0.md)).
+
+**Matriz de permisos** (el encargado y el empleado operan solo sobre su sucursal):
+
+| Acción | Empleado | Encargado | Dueño |
+|--------|:--------:|:---------:|:-----:|
+| Vender y aplicar promociones | ✅ | ✅ | ✅ |
+| Ver stock y precios de venta | ✅ | ✅ | ✅ |
+| Precio manual en una línea de venta | ❌ | ✅ | ✅ |
+| Anular ventas y registrar devoluciones | ❌ | ✅ | ✅ |
+| Compras, ajustes y transferencias de stock | ❌ | ✅ | ✅ |
+| Productos, categorías, precios de lista, promociones | ❌ | ✅ | ✅ |
+| Aumento masivo de precios | ❌ | ✅ | ✅ |
+| Reporte de ventas del día | ❌ | ✅ | ✅ |
+| Ver costos promedio, márgenes, precio sugerido por margen | ❌ | ❌ | ✅ |
+| Dashboard, ganancia, gastos, inflación y dólar | ❌ | ❌ | ✅ |
+| Equipo, sucursales, plan, exportar datos, baja de cuenta | ❌ | ❌ | ✅ |
+
+- El encargado ve el costo que **él mismo** escribe al cargar una compra, pero no el costo promedio ni los márgenes. Por eso el precio sugerido por margen (que muestra costos) es solo del dueño, y el aumento masivo por porcentaje es de los dos.
+- El reporte del día muestra montos por medio de pago, sin costos *(supuesto, confirmar)*.
+
+---
+
+## 3. Reglas de negocio
+
+**Generales**
+
+- **RN-01** Nada se edita ni se borra: se anula o se devuelve. Los datos maestros (productos, categorías, sucursales, promociones) se archivan.
+- **RN-02** Todos los precios y montos son **finales, con IVA incluido**. Grizz no separa IVA.
+- **RN-03** Los cortes de día y de mes usan la **zona horaria del negocio** ([ADR-0015](../adr/0015-convenciones-api.md)).
+
+**Productos y stock**
+
+- **RN-04** Un producto tiene **hasta 3 atributos** de nombre libre (por ejemplo "Talle" y "Color" en un casco, "Medida" en una cubierta). Cada combinación de valores es una **variante** con su propio stock. Un producto sin atributos tiene una sola variante.
+- **RN-05** Cada producto tiene una **categoría** (lista del negocio), una **unidad** (`unidad`, `kg`, `litro`, `metro`) y una **descripción libre** (para datos que no son variantes, como "compatible con Honda CB190").
+- **RN-06** El SKU y el código de barras son opcionales y únicos dentro del negocio.
+- **RN-07** Una venta se **rechaza** si el stock registrado no alcanza. Se corrige con un ajuste ([ADR-0007](../adr/0007-stock-movimientos-saldo.md)).
+- **RN-08** Una sucursal **con stock** no se puede archivar: primero se transfiere o se ajusta a cero.
+- **RN-09** Una compra con salidas posteriores de esa mercadería no se puede anular ([ADR-0013](../adr/0013-anulacion-compras-y-concurrencia-stock.md)).
+- **RN-10** El costo de lo vendido es el **costo promedio ponderado** vigente al vender ([ADR-0008](../adr/0008-costo-promedio-ponderado.md)).
+
+**Ventas, promociones y devoluciones**
+
+- **RN-11** Medios de pago, lista fija: efectivo, débito, crédito, transferencia, Mercado Pago, otro. Una venta puede pagarse con **varios** medios; la suma de los pagos es igual al total.
+- **RN-12** Cada línea guarda el **precio de lista** y el **precio cobrado**. Solo el dueño y el encargado pueden escribir un precio manual.
+- **RN-13** Promociones que crea el dueño o el encargado, con **vigencia** (desde, hasta) y activables:
+  - **Porcentaje** sobre productos o categorías elegidos.
+  - **Cantidad** (lleve N, pague M) sobre productos o categorías elegidos; las unidades gratis son las de menor precio *(supuesto, confirmar)*.
+  - **Porcentaje por medio de pago**; aplica solo si la venta se paga **entera** con ese medio *(supuesto, confirmar)*.
+- **RN-14** El vendedor **elige** qué promoción aplicar entre las vigentes que corresponden. Como máximo **una promoción por línea** y **una por medio de pago**. Una línea con precio manual no lleva promoción.
+- **RN-15** El descuento por medio de pago se **reparte entre las líneas** en proporción a su monto, para que el margen por producto sea real. El redondeo a centavos se ajusta en la última línea.
+- **RN-16** Una **devolución** se registra sobre una venta, por algunas líneas o parte de su cantidad (nunca más de lo vendido menos lo ya devuelto). Reintegra **lo efectivamente cobrado** por esa cantidad, reingresa el stock al costo fijado en la venta y descuenta de las ventas del **mes en que se devuelve**. Se registra el medio por el que se reintegra el dinero.
+- **RN-17** Anular una venta la deja sin efecto completa. Una venta con devoluciones no se anula: se devuelve el resto *(supuesto, confirmar)*.
+- **RN-18** El comprobante es un PDF que arma el front (A4 o ticket de 80 mm), con número correlativo por sucursal y la leyenda **"Documento no válido como factura"**.
+
+**Gastos y dashboard**
+
+- **RN-19** Ganancia del mes = ventas − devoluciones − costo de lo vendido (neto de devoluciones) − gastos. Las compras **no** son gasto: entran como costo al vender.
+- **RN-20** Los gastos cuentan en el mes de la **fecha que carga el usuario** y tienen una **categoría**. Lista inicial: Alquiler, Sueldos, Servicios, Impuestos, Comisiones, Envíos, Publicidad, Mantenimiento, Otros. El dueño puede agregar más.
+- **RN-21** (Pro) Inflación: IPC nacional del INDEC. Los meses anteriores se expresan **en pesos del último mes con IPC publicado**; un mes sin publicar figura como "pendiente".
+- **RN-22** (Pro) Dólar: oficial y blue. Cada venta se convierte a la cotización (venta) **de su día**; si ese día no hay cotización, la del último día anterior. Sin datos antes del lanzamiento ([ADR-0018](../adr/0018-datos-externos-cotizaciones-ipc.md)).
+- **RN-23** (Pro) Los precios **nunca cambian solos**. El aumento masivo y el precio sugerido por margen muestran una vista previa y se aplican solo si el usuario confirma.
+- **RN-24** (Pro) Alerta de stock: cada variante puede tener un **mínimo por sucursal**; las que quedan por debajo se listan en la app. Sin emails.
+
+**Equipo, planes y cuenta**
+
+- **RN-25** Invitación por **link**: lo genera el dueño con un rol y una sucursal fijos; vale **7 días** y **un solo uso**; el dueño puede revocarlo.
+- **RN-26** El límite de usuarios del plan **no cuenta al dueño** y se verifica **al aceptar** la invitación.
+- **RN-27** Prueba de 30 días con funciones de Pro. Contratar un plan termina la prueba ([guía de permisos](../guias/permisos-por-plan.md)).
+- **RN-28** Sin plan vigente, la cuenta queda **vencida**: solo lectura y exportación. A los **150 días** se muestra un aviso en la app; a los **180 días** se borran todos los datos del negocio.
+- **RN-29** **Bajar de plan** se rechaza si el negocio tiene más sucursales o usuarios que el plan nuevo; la respuesta dice qué sobra.
+- **RN-30** **Baja pedida por el dueño**: la cuenta pasa a solo lectura y se borra a los **30 días**; el dueño puede arrepentirse en ese plazo.
+- **RN-31** El dueño puede **exportar todos sus datos** (CSV) siempre, en cualquier plan y estado. La exportación a Excel con formato es de Pro.
+
+---
+
+## 4. Casos de uso
+
+Formato: quién, qué hace y cuándo se considera cumplido. Los códigos de error siguen el [diseño del sistema](../arquitectura/diseno-del-sistema.md), sección 4.
+
+### Cuenta y equipo
+
+**CU-01 Registrarse y crear un negocio** — cualquier persona
+- Se registra con Google o email y contraseña; sin email verificado no entra ([ADR-0016](../adr/0016-identidad-usuarios-auth0.md)).
+- Crea un negocio con nombre y zona horaria; queda como dueño, con una sucursal inicial y la prueba de 30 días.
+- ✔️ Si el email ya tiene cuenta con otro método, recibe `409` con el método a usar.
+
+**CU-02 Invitar a un encargado o empleado** — dueño
+- Elige rol y sucursal; obtiene un link para compartir. Ve las invitaciones pendientes y puede revocarlas.
+- ✔️ Un link revocado, vencido o ya usado no sirve.
+
+**CU-03 Aceptar una invitación** — persona invitada
+- Abre el link, inicia sesión o se registra, y queda en el negocio con el rol y la sucursal de la invitación.
+- ✔️ Si el plan ya está completo: `402`. Si ya pertenece a ese negocio: `409`.
+
+**CU-04 Dar de baja a un miembro** — dueño
+- ✔️ Desde ese momento, sus requests a ese negocio reciben `403`; lo que registró sigue a su nombre.
+
+**CU-05 Gestionar sucursales** — dueño
+- Crear y archivar (RN-08). En Básico, una sola; en Pro, las incluidas más extras pagas.
+
+### Catálogo
+
+**CU-06 Gestionar categorías y productos** — encargado, dueño
+- Producto con categoría, unidad, descripción, hasta 3 atributos y sus valores; las variantes se generan por combinación y cada una tiene precio, SKU y código de barras.
+- ✔️ Un SKU o código de barras repetido en el negocio da `409`.
+
+**CU-07 Carga inicial por CSV** — dueño
+- Descarga la plantilla, sube el archivo (hasta 2 MB y 5.000 filas), elige la sucursal y ve un **informe de errores por fila** antes de confirmar.
+- Columnas: `producto, categoria, unidad, descripcion, atributo1, valor1, atributo2, valor2, atributo3, valor3, sku, codigo_barras, precio, costo, cantidad`.
+- ✔️ Con algún error, no se importa nada. El costo es obligatorio ([ADR-0008](../adr/0008-costo-promedio-ponderado.md)).
+
+### Stock
+
+**CU-08 Registrar una compra** — encargado, dueño
+- Proveedor (opcional), líneas con variante, cantidad y costo unitario. Sube el stock y recalcula el costo promedio.
+
+**CU-09 Registrar un ajuste** — encargado, dueño
+- Positivo o negativo, con motivo (merma, rotura, conteo, otro). Un ajuste positivo pide costo.
+
+**CU-10 Transferir entre sucursales** — encargado (desde su sucursal), dueño
+- ✔️ Sale de A y entra en B en la misma operación; sin stock suficiente en A, `409`.
+
+**CU-11 Anular una compra** — encargado, dueño
+- ✔️ Rechazada con `409` si hubo salidas posteriores (RN-09).
+
+### Ventas
+
+**CU-12 Registrar una venta** — todos los roles
+- Busca por nombre, SKU o código de barras; agrega líneas; aplica promociones (RN-13, RN-14); el encargado o el dueño puede poner un precio manual; elige uno o varios medios de pago.
+- ✔️ Reintentar con el mismo ID no duplica ([ADR-0015](../adr/0015-convenciones-api.md)).
+- ✔️ Sin stock suficiente: `409` indicando la variante.
+- ✔️ Un empleado que manda un precio distinto del de lista sin promoción: `403`.
+
+**CU-13 Gestionar promociones** — encargado, dueño
+- Crear, activar, desactivar y archivar promociones (RN-13).
+
+**CU-14 Anular una venta** — encargado, dueño
+- Con motivo. ✔️ Reingresa el stock al costo fijado; anularla dos veces responde con la venta ya anulada.
+
+**CU-15 Registrar una devolución** — encargado, dueño
+- Busca la venta por número o fecha, elige líneas y cantidades, y el medio de reintegro (RN-16).
+- ✔️ Devolver más de lo vendido (menos lo ya devuelto) da `409`.
+
+**CU-16 Emitir el comprobante** — todos los roles
+- La API devuelve los datos de la venta; el front genera el PDF (RN-18).
+
+### Gastos y análisis
+
+**CU-17 Registrar gastos** — dueño
+- Fecha, monto, categoría, descripción. Anulables.
+
+**CU-18 Ver el dashboard mensual** — dueño
+- Ventas, devoluciones, costo de lo vendido, gastos, **ganancia**, **margen por producto y por categoría**, ventas por medio de pago (RN-19).
+- (Pro) Ganancia ajustada por inflación y en dólares oficial y blue (RN-21, RN-22).
+- ✔️ Los totales coinciden con la suma de los documentos no anulados del mes, en la zona horaria del negocio.
+
+**CU-19 Ver el reporte de ventas del día** — encargado (su sucursal), dueño
+- Total vendido y devuelto por medio de pago, para controlar la caja a mano.
+
+**CU-20 Actualizar precios** — (Pro) encargado (aumento masivo), dueño
+- Aumento masivo por porcentaje sobre una categoría o productos elegidos. Precio sugerido por margen objetivo (solo dueño).
+- ✔️ Nada cambia hasta confirmar la vista previa (RN-23).
+
+**CU-21 Ver alertas de stock** — (Pro) encargado (su sucursal), dueño
+- Lista de variantes por debajo del mínimo (RN-24).
+
+### Plan y datos
+
+**CU-22 Plan y suscripción** — dueño; activación por el administrador
+- Ve su plan, estado, límites y uso (`GET /v1/me/permisos`).
+- Elige un plan y paga por fuera (transferencia o link de Mercado Pago); el **administrador** lo activa con un comando, que fija el plan y su vencimiento.
+- ✔️ Vencida la prueba o el plan: escrituras con `402`, salvo exportar y elegir plan (RN-28).
+- ✔️ Bajar de plan con recursos de más: `409` con la lista de lo que sobra (RN-29).
+
+**CU-23 Exportar datos** — dueño
+- CSV de todos los datos del negocio, en cualquier estado (RN-31). (Pro) Reportes en Excel.
+
+**CU-24 Dar de baja la cuenta** — dueño
+- Pide la baja, la cuenta queda en solo lectura y se borra a los 30 días; puede cancelarla antes (RN-30).
+
+---
+
+## 5. Orden de construcción
+
+Cada paso deja algo que se puede probar de punta a punta.
+
+| Paso | Contenido | Casos de uso |
+|------|-----------|--------------|
+| 1 | Base: repo, CI, `infra/bootstrap`, Terraform, Auth0, roles de base, middlewares, tests de RLS | — |
+| 2 | Negocios, sucursales, invitaciones, miembros | CU-01 a CU-05 |
+| 3 | Catálogo y carga CSV | CU-06, CU-07 |
+| 4 | Compras, ajustes, stock, anulación de compras | CU-08, CU-09, CU-11 |
+| 5 | Ventas, medios de pago, comprobante, anulación | CU-12, CU-14, CU-16 |
+| 6 | Promociones y devoluciones | CU-13, CU-15 |
+| 7 | Gastos, dashboard, reporte del día | CU-17 a CU-19 |
+| 8 | Planes: prueba, solo lectura, límites, activación, bajar de plan | CU-22 |
+| 9 | Funciones Pro: inflación y dólar, actualización de precios, alertas, Excel | CU-18 (Pro), CU-20, CU-21, CU-23 (Excel) |
+| 10 | Transferencias | CU-10 |
+| 11 | Exportación de datos, baja de cuenta y borrado | CU-23, CU-24 |
+
+---
+
+## 6. Pendientes fuera del backend
+
+- **Legales**: términos y condiciones y política de privacidad (Ley 25.326). Grizz guarda datos personales de **sus usuarios** (email, nombre), no de los compradores. Los dumps se conservan 30 días después de un borrado ([guía de backups](../guias/backups.md)): la política de privacidad debe decirlo.
+- **Aviso de borrado** (RN-28): sin emails, el aviso de los 150 días solo se ve si el dueño entra a la app *(supuesto, confirmar)*.
