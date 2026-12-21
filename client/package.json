@@ -9,7 +9,8 @@
     "build": "npm run api && tsc -b && vite build",
     "build:vista": "npm run api && tsc -b && vite build --mode vista",
     "lint": "oxlint",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "verificar": "npm run build && node pruebas/verificar.mjs"
   },
   "dependencies": {
     "@tanstack/react-query": "5.108.9",
@@ -24,6 +25,7 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
     "oxlint": "^1.97.0",
+    "playwright": "1.63.0",
     "typescript": "~7.0.2",
     "vite": "^8.4.3"
   }

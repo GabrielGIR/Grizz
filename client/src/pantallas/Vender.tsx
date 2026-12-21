@@ -1,10 +1,11 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent, RefObject } from 'react'
 import { Link } from 'react-router'
 import { ErrorApi } from '../api/cliente'
 import type { S } from '../api/cliente'
-import { usePromociones, useRegistrarVenta, useVariantes, useVistaPrevia } from '../api/consultas'
-import { mensaje } from '../componentes/Estado'
+import { consultaVariantes, usePromociones, useRegistrarVenta, useVariantes, useVistaPrevia } from '../api/consultas'
+import { Estado, mensaje } from '../componentes/Estado'
 import { esCero, esNegativo, leerCantidad, leerMonto, MEDIOS, numero, paraEditar, pesos, sumar, uuidv7 } from '../formato'
 import type { Medio } from '../formato'
 import { puede, useNegocio } from '../negocio'
@@ -16,6 +17,17 @@ type Linea = { clave: string; variante: S['VarianteVenta']; cantidad: string; pr
 type Pago = { clave: string; medio: Medio; monto: string }
 
 const describir = (v: S['VarianteVenta']) => [v.producto, ...v.valores.map((x) => x.valor)].join(' · ')
+
+/** The line's quantity as the API takes it, or null: a product sold by the unit takes whole numbers only. */
+const cantidadDe = (l: Linea) => {
+  const c = leerCantidad(l.cantidad)
+  return c && (l.variante.unidad !== 'unidad' || !c.includes('.')) ? c : null
+}
+/** A payment's amount, or null: empty, typed badly or zero. */
+const montoDe = (p: Pago) => {
+  const m = leerMonto(p.monto)
+  return m && !esCero(m) ? m : null
+}
 
 /** The value, once it has stopped changing for a moment. */
 function useCalmo<T>(valor: T, ms = 180): T {
@@ -43,13 +55,13 @@ export function Vender() {
     () => ({
       sucursal_id: n.sucursal.id,
       lineas: lineas.flatMap((l) => {
-        const c = leerCantidad(l.cantidad)
+        const c = cantidadDe(l)
         const precio = l.precio !== undefined ? leerMonto(l.precio) : undefined
         if (!c || precio === null) return []
         return [{ variante_id: l.variante.id, cantidad: c, ...(precio ? { precio_manual: precio } : l.promocion ? { promocion_id: l.promocion } : {}) }]
       }),
       pagos: pagos.flatMap((p) => {
-        const m = leerMonto(p.monto)
+        const m = montoDe(p)
         return m ? [{ medio: p.medio, monto: m }] : []
       }),
       ...(promoMedio ? { promocion_medio_id: promoMedio } : {}),
@@ -59,13 +71,16 @@ export function Vender() {
   // Which preview line answers each line on screen: lines typed badly are not in the request.
   const posicion = useMemo(() => {
     let k = 0
-    return lineas.map((l) => (leerCantidad(l.cantidad) && (l.precio === undefined || leerMonto(l.precio)) ? k++ : -1))
+    return lineas.map((l) => (cantidadDe(l) && (l.precio === undefined || leerMonto(l.precio)) ? k++ : -1))
   }, [lineas])
   const pedido = useCalmo(borrador)
   const previa = useVistaPrevia(n.id, pedido)
   const vista = previa.data && lineas.length ? previa.data : undefined
   // The preview answers what is on screen only once it caught up with the last keystroke.
-  const aldia = !!vista && !previa.isPlaceholderData && !previa.isFetching && JSON.stringify(pedido) === JSON.stringify(borrador)
+  const quieto = JSON.stringify(pedido) === JSON.stringify(borrador)
+  const aldia = !!vista && !previa.isPlaceholderData && !previa.isFetching && quieto
+  // A preview the server refused (a rule the screen did not catch) is said, not left "calculating".
+  const rechazo = lineas.length > 0 && quieto && previa.isError && !previa.isFetching ? mensaje(previa.error) : null
 
   // A new branch is another counter: what was on it does not carry over.
   const sucursal = n.sucursal.id
@@ -124,9 +139,9 @@ export function Vender() {
 
   // Why charging is not possible yet, in words; null when it is.
   const motivo = (() => {
-    if (n.soloLectura) return 'La cuenta está en solo lectura: no se pueden cargar ventas.'
     if (!lineas.length) return 'Agregá al menos un producto.'
     if (borrador.lineas.length < lineas.length) return 'Revisá las cantidades y los precios marcados.'
+    if (rechazo) return rechazo
     if (!aldia || !vista) return 'Calculando…'
     if (vista.lineas.some((l) => !l.alcanza)) return 'Hay productos sin stock suficiente en esta sucursal.'
     if (!borrador.pagos.length) return 'Elegí cómo paga.'
@@ -144,6 +159,22 @@ export function Vender() {
 
   if (hecha) return <Hecha venta={hecha} nueva={nueva} />
 
+  // RN-28: a lapsed account reads and exports, but does not sell. The API refuses even the preview (402), so no counter.
+  if (n.soloLectura)
+    return (
+      <div className="pagina vender">
+        <header className="pagina-cabeza">
+          <h1>Vender</h1>
+          <p className="nota">Sucursal {n.sucursal.nombre}</p>
+        </header>
+        <Estado
+          tipo="vacio"
+          titulo="La cuenta está en solo lectura: no se pueden cargar ventas."
+          texto={n.rol === 'dueno' ? 'Elegí un plan para volver a vender. Tus números y tus ventas siguen a la vista.' : 'Cuando el dueño elija un plan, vas a poder vender de nuevo.'}
+        />
+      </div>
+    )
+
   const error = registrar.error
   const sinStock = error instanceof ErrorApi && error.problema.variante_id
 
@@ -154,7 +185,7 @@ export function Vender() {
         <p className="nota">Sucursal {n.sucursal.nombre}</p>
       </header>
       <div className="vender-cuerpo">
-        <Buscador negocio={n.id} sucursal={n.sucursal.id} entrada={buscador} agregar={agregar} />
+        <Buscador key={n.sucursal.id} negocio={n.id} sucursal={n.sucursal.id} entrada={buscador} agregar={agregar} />
 
         <section className="ticket" aria-labelledby="t-ticket">
           <h2 id="t-ticket" className="sr-only">
@@ -239,6 +270,7 @@ function Buscador({
   const q = useVariantes(negocio, sucursal, buscar)
   const items = q.data?.items ?? []
   const lista = useRef<HTMLUListElement>(null)
+  const cliente = useQueryClient()
 
   function elegir(v: S['VarianteVenta']) {
     if (Number(v.stock) <= 0) return
@@ -253,12 +285,30 @@ function Buscador({
     }
     if (e.key === 'Enter') {
       e.preventDefault()
-      // A scanner types the code and Enter: an exact code adds at once; otherwise the only result does.
-      const t = texto.trim()
-      const exacta = items.find((v) => v.codigo_barras === t || v.sku?.toLowerCase() === t.toLowerCase())
-      const unica = buscar === t && items.length === 1 ? items[0] : undefined
-      const v = exacta ?? unica
-      if (v) elegir(v)
+      void alEnter(texto.trim())
+    }
+  }
+
+  // A scanner types the code and Enter faster than the search waits: an exact code (barcode or SKU) adds at once,
+  // otherwise the only result does. If the list on screen is not this text's yet, it asks the server first.
+  async function alEnter(t: string) {
+    if (!t) return
+    const exacta = (vs: S['VarianteVenta'][]) => vs.find((v) => v.codigo_barras === t || v.sku?.toLowerCase() === t.toLowerCase())
+    const visible = exacta(items)
+    if (visible) return elegir(visible)
+    const alDia = buscar === t && !q.isPlaceholderData && !q.isFetching
+    let vs = items
+    if (!alDia) {
+      try {
+        vs = (await cliente.fetchQuery(consultaVariantes(negocio, sucursal, t))).items
+      } catch {
+        return // The list shows the error once the search catches up.
+      }
+    }
+    const v = exacta(vs) ?? (vs.length === 1 ? vs[0] : undefined)
+    if (v && Number(v.stock) > 0) {
+      agregar(v)
+      setTexto((ahora) => (ahora.trim() === t ? '' : ahora))
     }
   }
 
@@ -335,7 +385,7 @@ function LineaVenta({
 }) {
   const promos = usePromociones(useNegocio().id)
   const nombre = describir(l.variante)
-  const cantidadMal = !leerCantidad(l.cantidad)
+  const cantidadMal = !cantidadDe(l)
   const precioMal = l.precio !== undefined && !leerMonto(l.precio)
   const porUnidad = l.variante.unidad === 'unidad'
   const mover = (d: number) => cambiar({ cantidad: String(Math.max(1, Number(leerCantidad(l.cantidad) ?? '1') + d)) })
@@ -471,7 +521,7 @@ function Pagos({
                     className="campo"
                     inputMode="decimal"
                     value={p.monto}
-                    aria-invalid={(p.monto !== '' && !leerMonto(p.monto)) || undefined}
+                    aria-invalid={(p.monto !== '' && !montoDe(p)) || undefined}
                     onChange={(e) => cambiar(p.clave, e.target.value)}
                   />
                 </span>

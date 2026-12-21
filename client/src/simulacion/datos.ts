@@ -154,7 +154,7 @@ export const VARIANTES = PRODUCTOS.flatMap((p, pi) =>
       .split(' ')
       .filter(Boolean)
       .map((w) => w.slice(0, 3).toUpperCase())
-      .slice(0, 2)
+      .slice(0, 3)
       .join('-')
     return {
       id: id(1000 + pi * 10 + vi),
@@ -170,6 +170,12 @@ export const VARIANTES = PRODUCTOS.flatMap((p, pi) =>
 )
 
 export type Variante = (typeof VARIANTES)[number]
+
+// RN-06: a SKU names one variant of the business. A product whose name would repeat another's code fails here, not on screen.
+{
+  const repetido = VARIANTES.find((v, i) => VARIANTES.findIndex((w) => w.sku === v.sku) !== i)
+  if (repetido) throw new Error(`SKU repetido en los datos simulados: ${repetido.sku}`)
+}
 
 export const PROMOCIONES = [
   {

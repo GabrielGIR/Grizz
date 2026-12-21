@@ -5,7 +5,7 @@ import type { CSSProperties, ReactNode } from 'react'
 // Bars are thin with a 4px rounded data end, square at the baseline; values are text inks, never the mark's color;
 // every value is also in a label, the axis or the table, and hover or focus shows it in a tooltip.
 
-/** A round axis: 4 to 5 steps of 1, 2 or 5 × 10ⁿ. */
+/** A round axis: 4 to 5 steps of 1, 2, 2.5 or 5 × 10ⁿ. */
 export function escala(maximo: number) {
   if (maximo <= 0) return { tope: 1, marcas: [0, 1] }
   const crudo = maximo / 4

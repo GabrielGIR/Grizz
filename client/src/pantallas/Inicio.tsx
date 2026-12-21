@@ -107,7 +107,7 @@ export function Inicio() {
       <section className="bloque" aria-labelledby="t-serie">
         <h2 id="t-serie">Ganancia de los últimos meses</h2>
         <Columnas
-          titulo={`Ganancia por mes, ${unidad(d)}`}
+          titulo={`Ganancia por mes, ${unidad(d, { serie: true })}`}
           eje={(v) => compacto(v, d.expresado)}
           datos={d.serie.map((s) => ({
             clave: s.mes,
@@ -158,8 +158,9 @@ export function Inicio() {
   )
 }
 
-function unidad(d: S['Dashboard']) {
-  if (d.expresado === 'reales') return `en pesos de ${nombreMes(d.ipc.base)}`
+/** The unit of the amounts. A month without its CPI yet stays in its own pesos (RN-21); the series is in the base month's. */
+function unidad(d: S['Dashboard'], { serie = false } = {}) {
+  if (d.expresado === 'reales') return `en pesos de ${nombreMes(d.ipc.pendiente && !serie ? d.mes : d.ipc.base)}`
   if (d.expresado === 'oficial') return 'en dólares al oficial'
   if (d.expresado === 'blue') return 'en dólares al blue'
   return 'en pesos'

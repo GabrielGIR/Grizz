@@ -124,7 +124,10 @@ paths:
       description: |
         Los totales los calcula siempre el servidor (ADR-0015): el front muestra esta respuesta mientras se arma la venta.
         No descuenta stock ni consume numeración. Aplica las mismas reglas que registrar (RN-12 a RN-15),
-        pero informa los problemas en la respuesta en lugar de rechazarla, salvo los de permiso.
+        pero informa la falta de stock y los pagos que no cierran en la respuesta en lugar de rechazarla.
+        Rechaza lo mismo que cualquier pedido: el cuerpo fuera del contrato (400), la cuenta en solo lectura (402,
+        porque es un POST; guía de permisos por plan, sección 5), el rol o la sucursal (403) y las reglas que hacen
+        imposible calcular, como una cantidad decimal en un producto por unidad o un precio negativo (422).
       parameters:
         - $ref: '#/components/parameters/NegocioId'
       requestBody:
@@ -138,6 +141,8 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/VistaPrevia' }
+        '400': { $ref: '#/components/responses/Problema' }
+        '402': { $ref: '#/components/responses/Problema' }
         '403': { $ref: '#/components/responses/Problema' }
         '422': { $ref: '#/components/responses/Problema' }
 
@@ -149,6 +154,8 @@ paths:
       description: |
         Idempotente por `id` (ADR-0015): repetir el pedido devuelve la venta ya registrada con 200.
         `total` es el que mostró el cliente; si no coincide con el que calcula el servidor, 409.
+        402 si la cuenta está en solo lectura (RN-28); 409 también si no alcanza el stock, con `variante_id`;
+        422 si los pagos no suman el total, si un pago no es mayor que cero o si la promoción por medio de pago no corresponde.
       parameters:
         - $ref: '#/components/parameters/NegocioId'
       requestBody:
@@ -167,6 +174,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Venta' }
+        '400': { $ref: '#/components/responses/Problema' }
         '402': { $ref: '#/components/responses/Problema' }
         '403': { $ref: '#/components/responses/Problema' }
         '409': { $ref: '#/components/responses/Problema' }
@@ -177,6 +185,9 @@ paths:
       tags: [ventas]
       operationId: obtenerVenta
       summary: Una venta, con lo necesario para su comprobante (CU-16)
+      description: |
+        Encargado y empleado ven solo las de su sucursal: la de otra responde 403 (diseño del sistema, sección 4).
+        Una que no existe, o que es de otro negocio, responde 404, indistinguibles a propósito.
       parameters:
         - $ref: '#/components/parameters/NegocioId'
         - name: id
@@ -189,6 +200,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Venta' }
+        '403': { $ref: '#/components/responses/Problema' }
         '404': { $ref: '#/components/responses/Problema' }
 
   /dashboard:
@@ -199,7 +211,8 @@ paths:
       description: |
         Totales de los documentos no anulados del mes, en la zona horaria del negocio (RN-03, RN-19).
         `expresado` elige la unidad de todos los montos: `pesos` (de cada mes), `reales` (pesos del último mes con IPC, RN-21),
-        `oficial` o `blue` (dólares de cada día, RN-22). Las tres últimas son de Pro: sin la función, 403.
+        `oficial` o `blue` (dólares de cada día, RN-22). Las tres últimas son de Pro (`ajuste_inflacion`): sin la función, 402
+        (guía de permisos por plan, sección 4). Solo el dueño: otro rol, 403. Los montos ajustados son estimaciones, en unidades enteras.
       parameters:
         - $ref: '#/components/parameters/NegocioId'
         - name: mes
@@ -218,9 +231,10 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Dashboard' }
+        '402': { $ref: '#/components/responses/Problema' }
         '403': { $ref: '#/components/responses/Problema' }
         '422':
-          description: Un mes posterior al actual.
+          description: Un mes posterior al actual, o anterior al primero con datos del negocio.
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Problema' }
@@ -565,7 +579,10 @@ components:
             type: object
             required: [descripcion, cantidad, precio_lista, precio_cobrado, promocion, importe, total]
             properties:
-              descripcion: { type: string, examples: ['Casco integral · Talle M · Negro'] }
+              descripcion:
+                type: string
+                description: El producto y los valores de sus atributos, separados por « · ».
+                examples: ['Casco integral · M · Negro']
               cantidad: { $ref: '#/components/schemas/Cantidad' }
               precio_lista: { $ref: '#/components/schemas/Monto' }
               precio_cobrado: { $ref: '#/components/schemas/Monto' }

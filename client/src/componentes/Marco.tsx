@@ -2,27 +2,13 @@ import { useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router'
 import { SIMULADA } from '../api/cliente'
 import { fechaLarga } from '../formato'
-import { NegocioProvider, puede, useNegocio } from '../negocio'
+import { NegocioProvider, puede, SECCIONES, useNegocio } from '../negocio'
 import type { Negocio } from '../negocio'
 import { useSesion } from '../sesion'
 import { useTema } from '../tema'
 import type { S } from '../api/cliente'
 
 // The frame of every screen once signed in: the business, what this role can open, the plan's state.
-
-type Item = { a: string; texto: string; roles: S['Rol'][] }
-
-// The role matrix (docs/requisitos/mvp.md, section 2) decides what each person sees.
-const SECCIONES: Item[] = [
-  { a: '/', texto: 'Inicio', roles: ['dueno'] },
-  { a: '/vender', texto: 'Vender', roles: ['dueno', 'encargado', 'empleado'] },
-  { a: '/ventas-del-dia', texto: 'Ventas del día', roles: ['dueno', 'encargado'] },
-  { a: '/productos', texto: 'Productos y stock', roles: ['dueno', 'encargado', 'empleado'] },
-  { a: '/compras', texto: 'Compras', roles: ['dueno', 'encargado'] },
-  { a: '/gastos', texto: 'Gastos', roles: ['dueno'] },
-  { a: '/equipo', texto: 'Equipo', roles: ['dueno'] },
-  { a: '/plan', texto: 'Plan y datos', roles: ['dueno'] },
-]
 
 const ROL: Record<S['Rol'], string> = { dueno: 'Dueño', encargado: 'Encargado', empleado: 'Empleado' }
 

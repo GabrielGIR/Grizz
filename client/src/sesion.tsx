@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { createContext, useCallback, useContext, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import { SIMULADA, usarToken } from './api/cliente'
+import { Estado } from './componentes/Estado'
 import { tokenSimulado } from './simulacion/servidor'
 import type { PlanSimulado } from './simulacion/servidor'
 import type { Rol } from './simulacion/datos'
@@ -32,7 +33,17 @@ function guardada(): Simulada | null {
 }
 
 export function SesionProvider({ children }: { children: ReactNode }) {
-  if (!SIMULADA) throw new Error('Auth0 todavía no está configurado: corré la app con VITE_SIMULAR=si.')
+  // shortcut: without the simulation there is no sign-in yet; Auth0's provider replaces this branch (ADR-0010).
+  if (!SIMULADA)
+    return (
+      <main className="pagina">
+        <Estado tipo="vacio" titulo="Falta conectar Auth0." texto="Esta versión de la app solo anda con la API simulada: corréla sin VITE_SIMULAR=no." />
+      </main>
+    )
+  return <SesionSimulada>{children}</SesionSimulada>
+}
+
+function SesionSimulada({ children }: { children: ReactNode }) {
   const cliente = useQueryClient()
   const [actual, setActual] = useState<Simulada | null>(guardada)
   usarToken(async () => (actual ? tokenSimulado(actual.rol, actual.plan) : null))

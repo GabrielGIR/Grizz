@@ -31,13 +31,15 @@ export const useDashboard = (negocio: string, mes: string | undefined, expresado
     placeholderData: keepPreviousData,
   })
 
+/** The search, also for asking it directly: a scanner's Enter does not wait for the typing to settle. */
+export const consultaVariantes = (negocio: string, sucursal: string, buscar: string) => ({
+  queryKey: ['variantes', negocio, sucursal, buscar],
+  queryFn: () =>
+    datos(api.GET('/variantes', { params: { ...h(negocio), query: { sucursal_id: sucursal, buscar: buscar || undefined, limite: 12 } } })),
+})
+
 export const useVariantes = (negocio: string, sucursal: string, buscar: string) =>
-  useQuery({
-    queryKey: ['variantes', negocio, sucursal, buscar],
-    queryFn: () =>
-      datos(api.GET('/variantes', { params: { ...h(negocio), query: { sucursal_id: sucursal, buscar: buscar || undefined, limite: 12 } } })),
-    placeholderData: keepPreviousData,
-  })
+  useQuery({ ...consultaVariantes(negocio, sucursal, buscar), placeholderData: keepPreviousData })
 
 export const usePromociones = (negocio: string) =>
   useQuery({

@@ -1,5 +1,6 @@
 import { useParams } from 'react-router'
 import { Estado } from '../componentes/Estado'
+import { SECCIONES, useNegocio } from '../negocio'
 
 // Sections of the frame not built yet: they say so, and which use cases they will cover.
 
@@ -14,8 +15,12 @@ const PROXIMAS: Record<string, [string, string]> = {
 
 export function Proxima() {
   const { seccion = '' } = useParams()
+  const { rol } = useNegocio()
   const p = PROXIMAS[seccion]
   if (!p) return <Estado tipo="vacio" titulo="Esta página no existe." />
+  // The menu hides what a role cannot open; an address typed by hand gets the same answer. The API checks it again.
+  if (!SECCIONES.find((s) => s.a === '/' + seccion)?.roles.includes(rol))
+    return <Estado tipo="vacio" titulo="Esta sección no es para tu rol." texto="Si la necesitás, pedile al dueño del negocio que te cambie el rol." />
   return (
     <div className="pagina">
       <h1>{p[0]}</h1>

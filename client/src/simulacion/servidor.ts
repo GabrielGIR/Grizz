@@ -111,7 +111,7 @@ VENTAS.set(id(5001), {
   vendedor: { nombre: USUARIOS.encargado.nombre },
   creado_en: '2026-11-14T20:42:00Z',
   lineas: [
-    { descripcion: 'Casco integral · Talle M · Negro', cantidad: '1', precio_lista: '92000.00', precio_cobrado: '92000.00', promocion: null, importe: '92000.00', total: '92000.00' },
+    { descripcion: 'Casco integral · M · Negro', cantidad: '1', precio_lista: '92000.00', precio_cobrado: '92000.00', promocion: null, importe: '92000.00', total: '92000.00' },
     { descripcion: 'Aceite 4T 1 L', cantidad: '2', precio_lista: '9800.00', precio_cobrado: '9800.00', promocion: null, importe: '19600.00', total: '19600.00' },
   ],
   pagos: [
@@ -126,6 +126,57 @@ VENTAS.set(id(5001), {
   costos: [],
   pagosC: [],
 })
+
+// ---------------------------------------------------------------- the request, as the contract allows it
+
+// The real API validates every body against openapi.yaml before the handler (ADR-0015) and answers 400.
+// The simulation checks the same patterns for what it reads, so a badly built request fails the same way.
+const PATRON = {
+  id: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
+  monto: /^-?\d{1,12}(\.\d{1,2})?$/,
+  cantidad: /^\d{1,9}(\.\d{1,3})?$/,
+}
+const MEDIOS_VALIDOS: Medio[] = ['efectivo', 'debito', 'credito', 'transferencia', 'mercado_pago', 'otro']
+
+function invalido(campo: string): never {
+  throw new Problema(400, 'pedido-invalido', 'El pedido no respeta el contrato de la API.', { detail: `${campo} no es válido.` })
+}
+
+function validarBorrador(b: unknown, nueva: boolean): asserts b is S['VentaNueva'] {
+  const o = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x)
+  const texto = (x: unknown, re: RegExp) => typeof x === 'string' && re.test(x)
+  if (!o(b)) invalido('El cuerpo')
+  if (!texto(b.sucursal_id, PATRON.id)) invalido('sucursal_id')
+  if (!Array.isArray(b.lineas) || b.lineas.length > 200) invalido('lineas')
+  if (!Array.isArray(b.pagos) || b.pagos.length > 6) invalido('pagos')
+  b.lineas.forEach((l: unknown, i: number) => {
+    if (!o(l)) invalido(`lineas[${i}]`)
+    if (!texto(l.variante_id, PATRON.id)) invalido(`lineas[${i}].variante_id`)
+    if (!texto(l.cantidad, PATRON.cantidad)) invalido(`lineas[${i}].cantidad`)
+    if (l.precio_manual !== undefined && !texto(l.precio_manual, PATRON.monto)) invalido(`lineas[${i}].precio_manual`)
+    if (l.promocion_id !== undefined && !texto(l.promocion_id, PATRON.id)) invalido(`lineas[${i}].promocion_id`)
+  })
+  b.pagos.forEach((p: unknown, i: number) => {
+    if (!o(p)) invalido(`pagos[${i}]`)
+    if (!MEDIOS_VALIDOS.includes(p.medio as Medio)) invalido(`pagos[${i}].medio`)
+    if (!texto(p.monto, PATRON.monto)) invalido(`pagos[${i}].monto`)
+  })
+  if (b.promocion_medio_id !== undefined && !texto(b.promocion_medio_id, PATRON.id)) invalido('promocion_medio_id')
+  if (nueva) {
+    if (!texto(b.id, PATRON.id)) invalido('id')
+    if (!texto(b.total, PATRON.monto)) invalido('total')
+    if (!b.lineas.length) invalido('lineas')
+    if (!b.pagos.length) invalido('pagos')
+  }
+}
+
+async function cuerpo(request: Request): Promise<unknown> {
+  try {
+    return await request.json()
+  } catch {
+    invalido('El cuerpo')
+  }
+}
 
 // ---------------------------------------------------------------- rules
 
@@ -155,7 +206,7 @@ function calcular(rol: Rol, b: S['BorradorVenta']) {
   const lineas = b.lineas.map((l) => {
     const v = VARIANTES.find((x) => x.id === l.variante_id)
     if (!v) throw new Problema(422, 'validacion', 'Hay un producto que no existe.')
-    if (!/^\d{1,9}(\.\d{1,3})?$/.test(l.cantidad) || milesimas(l.cantidad) === 0n) throw new Problema(422, 'validacion', 'Una cantidad no es válida.')
+    if (milesimas(l.cantidad) === 0n) throw new Problema(422, 'validacion', 'Una cantidad no puede ser cero.')
     if (v.producto.unidad === 'unidad' && l.cantidad.includes('.')) throw new Problema(422, 'validacion', `${descripcion(v)} se vende por unidad.`)
     const lista = leer(v.producto.precio)
     const promociones = PROMOCIONES.filter(
@@ -166,6 +217,7 @@ function calcular(rol: Rol, b: S['BorradorVenta']) {
     let promocion: string | null = null
     if (l.precio_manual !== undefined) {
       if (rol === 'empleado') throw new Problema(403, 'rol', 'Un empleado no puede cambiar el precio de lista.')
+      if (l.precio_manual.startsWith('-')) throw new Problema(422, 'validacion', `El precio de ${descripcion(v)} no puede ser negativo.`)
       cobrado = leer(l.precio_manual)
       total = porCantidad(cobrado, l.cantidad)
     } else if (l.promocion_id) {
@@ -235,9 +287,7 @@ function calcular(rol: Rol, b: S['BorradorVenta']) {
 function registrar(rol: Rol, plan: PlanSimulado, b: S['VentaNueva']): [number, S['Venta']] {
   const ya = VENTAS.get(b.id)
   if (ya) return [200, publica(ya)]
-  if (plan === 'vencida') throw new Problema(402, 'solo-lectura', 'La cuenta está vencida: elegí un plan para volver a vender.')
-  if (!b.lineas.length) throw new Problema(422, 'validacion', 'La venta no tiene productos.')
-  if (!b.pagos.length) throw new Problema(422, 'validacion', 'Falta el medio de pago.')
+  if (plan === 'vencida') throw soloLectura()
   const { lineas, vista, promoMedio } = calcular(rol, b)
   const sin = vista.lineas.find((l) => !l.alcanza)
   if (sin) {
@@ -245,6 +295,7 @@ function registrar(rol: Rol, plan: PlanSimulado, b: S['VentaNueva']): [number, S
     throw new Problema(409, 'sin-stock', `No alcanza el stock de ${descripcion(v)}: ${sin.stock === '1' ? 'queda 1' : 'quedan ' + sin.stock}.`, { variante_id: v.id })
   }
   if (b.promocion_medio_id && !promoMedio) throw new Problema(422, 'promocion', 'La promoción por medio de pago no corresponde a estos pagos.')
+  if (b.pagos.some((p) => !esPositivo(p.monto))) throw new Problema(422, 'validacion', 'Cada pago tiene que ser mayor que cero.')
   if (leer(vista.falta) !== 0n) throw new Problema(422, 'pagos', 'Los pagos no suman el total.')
   if (leer(b.total) !== leer(vista.total)) throw new Problema(409, 'total', 'El total cambió: revisá la venta antes de cobrar.')
 
@@ -285,6 +336,11 @@ function registrar(rol: Rol, plan: PlanSimulado, b: S['VentaNueva']): [number, S
   return [201, publica(venta)]
 }
 
+const esPositivo = (monto: string) => leer(monto) > 0n
+
+/** RN-28: a lapsed account reads and exports, but writes nothing. The real API answers this before any handler. */
+const soloLectura = () => new Problema(402, 'solo-lectura', 'La cuenta está vencida: elegí un plan para volver a vender.')
+
 const publica = ({ costos: _c, pagosC: _p, ...venta }: VentaGuardada): S['Venta'] => venta
 
 // ---------------------------------------------------------------- the dashboard
@@ -318,16 +374,18 @@ function mesNominal(mes: string) {
   const nov = MESES['2026-11']
   const escala = base.ventas / nov.ventas
   // Each product keeps roughly its November share; a deterministic wobble keeps the months from looking copied.
+  // Whole pesos, like the month's totals: the spread must not invent cents nobody charged.
   const k = MESES_CON_DATOS.indexOf(mes)
+  const enteros = (pesos: number) => BigInt(Math.round(pesos)) * 100n
   const crudos = PRODUCTOS.filter((p) => p.noviembre[0] > 0).map((p, i) => {
     const w = mes === '2026-11' ? 1 : 1 + 0.12 * Math.sin(i * 1.7 + k * 2.3)
-    const ventas = centavos(p.noviembre[0] * escala * w)
-    return { p, ventas, costo: centavos(p.noviembre[1] * escala * w) }
+    const ventas = enteros(p.noviembre[0] * escala * w)
+    return { p, ventas, costo: enteros(p.noviembre[1] * escala * w) }
   })
   // Rounded to the month's own totals, exactly.
   const ajustar = (campo: 'ventas' | 'costo', total: bigint) => {
     const suma = crudos.reduce((s, x) => s + x[campo], 0n)
-    if (mes !== '2026-11') for (const x of crudos) x[campo] = dividir(x[campo] * total, suma)
+    if (mes !== '2026-11') for (const x of crudos) x[campo] = dividir(x[campo] * total, suma * 100n) * 100n
     const resto = total - crudos.reduce((s, x) => s + x[campo], 0n)
     crudos.reduce((a, b) => (b.ventas > a.ventas ? b : a))[campo] += resto
   }
@@ -338,7 +396,7 @@ function mesNominal(mes: string) {
   const totalNov = Object.values(MEDIOS_NOVIEMBRE).reduce((s, x) => s + x, 0)
   const netas = centavos(base.ventas - base.devoluciones)
   const medios = new Map<Medio, bigint>(
-    Object.entries(MEDIOS_NOVIEMBRE).map(([m, x]) => [m as Medio, dividir(netas * centavos(x), centavos(totalNov))]),
+    Object.entries(MEDIOS_NOVIEMBRE).map(([m, x]) => [m as Medio, dividir(netas * centavos(x), centavos(totalNov) * 100n) * 100n]),
   )
   medios.set('efectivo', medios.get('efectivo')! + netas - [...medios.values()].reduce((s, x) => s + x, 0n))
 
@@ -359,10 +417,13 @@ function mesNominal(mes: string) {
   return { ventas, devoluciones: centavos(base.devoluciones), costo, gastos: centavos(base.gastos), productos, medios }
 }
 
+/** Cents of a month's pesos in the unit asked: as they are, or adjusted and rounded to whole units (they are estimates). */
+const ajustar = (f: number) => (c: bigint) => (f === 1 ? c : BigInt(Math.round((Number(c) * f) / 100)) * 100n)
+
 function resumen(mes: string, expresado: Expresado): S['Resumen'] {
   const n = mesNominal(mes)
   const { f } = factor(mes, expresado)
-  const x = (c: bigint) => BigInt(Math.round(Number(c) * f))
+  const x = ajustar(f)
   const [ventas, devoluciones, costo, gastos] = [x(n.ventas), x(n.devoluciones), x(n.costo), x(n.gastos)]
   const ganancia = ventas - devoluciones - costo - gastos
   return {
@@ -379,7 +440,7 @@ function dashboard(mes: string, expresado: Expresado): S['Dashboard'] {
   if (!MESES[mes]) throw new Problema(422, 'validacion', 'No hay datos de ese mes.')
   const n = mesNominal(mes)
   const { f, pendiente } = factor(mes, expresado)
-  const x = (c: bigint) => BigInt(Math.round(Number(c) * f))
+  const x = ajustar(f)
   const fila = (id: string, nombre: string, v: { ventas: bigint; costo: bigint }): S['FilaMargen'] => ({
     id,
     nombre,
@@ -437,7 +498,8 @@ function permisos(rol: Rol, plan: PlanSimulado): S['Permisos'] {
     sucursal_id: USUARIOS[rol].sucursal_id,
     plan: plan === 'prueba' ? null : plan === 'vencida' ? 'pro' : plan,
     estado: plan === 'prueba' ? 'en_prueba' : plan === 'vencida' ? 'vencida' : 'activa',
-    prueba_hasta: '2027-01-08T03:00:00Z',
+    // The trial is 30 days from sign-up (RN-27): still running in 'prueba', long over for the others.
+    prueba_hasta: plan === 'prueba' ? '2027-01-08T03:00:00Z' : '2026-07-01T03:00:00Z',
     plan_vence_en: plan === 'prueba' ? null : plan === 'vencida' ? '2026-12-01T03:00:00Z' : '2027-01-15T03:00:00Z',
     funciones: plan === 'basico' ? [] : FUNCIONES_PRO,
     limites: { sucursales: 2, usuarios: plan === 'basico' ? 2 : 5 },
@@ -457,7 +519,9 @@ export async function fetchSimulado(entrada: RequestInfo | URL, init?: RequestIn
     return await responder(request)
   } catch (e) {
     if (e instanceof Problema) return problema(e)
-    throw e
+    // A bug in the simulation is the server's fault, as it would be in the real API: never a network failure.
+    console.error(e)
+    return problema(new Problema(500, 'interno', 'Algo falló de nuestro lado. Probá de nuevo en un momento.'))
   }
 }
 
@@ -522,18 +586,29 @@ async function responder(request: Request): Promise<Response> {
     )
   }
 
-  if (metodo === 'POST' && ruta === '/ventas/vista-previa') return json(calcular(rol, (await request.json()) as S['BorradorVenta']).vista)
+  // The permissions guide (section 5): a read-only account gets 402 on anything but GET, HEAD or OPTIONS.
+  if (plan === 'vencida' && !['GET', 'HEAD', 'OPTIONS'].includes(metodo)) throw soloLectura()
+
+  if (metodo === 'POST' && ruta === '/ventas/vista-previa') {
+    const b = await cuerpo(request)
+    validarBorrador(b, false)
+    return json(calcular(rol, b).vista)
+  }
 
   if (metodo === 'POST' && ruta === '/ventas') {
-    const [status, venta] = registrar(rol, plan, (await request.json()) as S['VentaNueva'])
+    const b = await cuerpo(request)
+    validarBorrador(b, true)
+    const [status, venta] = registrar(rol, plan, b)
     return json(venta, status)
   }
 
   const venta = metodo === 'GET' && ruta.match(/^\/ventas\/([\w-]+)$/)
   if (venta) {
     const v = VENTAS.get(venta[1])
+    if (!v) throw new Problema(404, 'no-existe', 'Esa venta no existe.')
+    // An operation on another branch is 403 (system design, section 4); another business's sale is a plain 404.
     const propia = yo.sucursal_id
-    if (!v || (propia && v.sucursal.id !== propia)) throw new Problema(404, 'no-existe', 'Esa venta no existe.')
+    if (propia && v.sucursal.id !== propia) throw new Problema(403, 'otra-sucursal', 'Esa venta es de otra sucursal.')
     return json(publica(v))
   }
 
@@ -541,7 +616,7 @@ async function responder(request: Request): Promise<Response> {
     if (rol !== 'dueno') throw new Problema(403, 'rol', 'El dashboard es solo del dueño.')
     const expresado = (url.searchParams.get('expresado') ?? 'pesos') as Expresado
     if (expresado !== 'pesos' && !permisos(rol, plan).funciones.includes('ajuste_inflacion'))
-      throw new Problema(403, 'funcion-no-incluida', 'La ganancia ajustada por inflación y en dólares es de Pro.')
+      throw new Problema(402, 'funcion-no-incluida', 'La ganancia ajustada por inflación y en dólares es de Pro.')
     return json(dashboard(url.searchParams.get('mes') ?? HOY.slice(0, 7), expresado))
   }
 

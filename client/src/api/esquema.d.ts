@@ -105,7 +105,10 @@ export interface paths {
          * Calcula una venta sin registrarla
          * @description Los totales los calcula siempre el servidor (ADR-0015): el front muestra esta respuesta mientras se arma la venta.
          *     No descuenta stock ni consume numeración. Aplica las mismas reglas que registrar (RN-12 a RN-15),
-         *     pero informa los problemas en la respuesta en lugar de rechazarla, salvo los de permiso.
+         *     pero informa la falta de stock y los pagos que no cierran en la respuesta en lugar de rechazarla.
+         *     Rechaza lo mismo que cualquier pedido: el cuerpo fuera del contrato (400), la cuenta en solo lectura (402,
+         *     porque es un POST; guía de permisos por plan, sección 5), el rol o la sucursal (403) y las reglas que hacen
+         *     imposible calcular, como una cantidad decimal en un producto por unidad o un precio negativo (422).
          */
         post: operations["previsualizarVenta"];
         delete?: never;
@@ -127,6 +130,8 @@ export interface paths {
          * Registrar una venta (CU-12)
          * @description Idempotente por `id` (ADR-0015): repetir el pedido devuelve la venta ya registrada con 200.
          *     `total` es el que mostró el cliente; si no coincide con el que calcula el servidor, 409.
+         *     402 si la cuenta está en solo lectura (RN-28); 409 también si no alcanza el stock, con `variante_id`;
+         *     422 si los pagos no suman el total, si un pago no es mayor que cero o si la promoción por medio de pago no corresponde.
          */
         post: operations["registrarVenta"];
         delete?: never;
@@ -142,7 +147,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Una venta, con lo necesario para su comprobante (CU-16) */
+        /**
+         * Una venta, con lo necesario para su comprobante (CU-16)
+         * @description Encargado y empleado ven solo las de su sucursal: la de otra responde 403 (diseño del sistema, sección 4).
+         *     Una que no existe, o que es de otro negocio, responde 404, indistinguibles a propósito.
+         */
         get: operations["obtenerVenta"];
         put?: never;
         post?: never;
@@ -163,7 +172,8 @@ export interface paths {
          * El mes del negocio, solo para el dueño (CU-18)
          * @description Totales de los documentos no anulados del mes, en la zona horaria del negocio (RN-03, RN-19).
          *     `expresado` elige la unidad de todos los montos: `pesos` (de cada mes), `reales` (pesos del último mes con IPC, RN-21),
-         *     `oficial` o `blue` (dólares de cada día, RN-22). Las tres últimas son de Pro: sin la función, 403.
+         *     `oficial` o `blue` (dólares de cada día, RN-22). Las tres últimas son de Pro (`ajuste_inflacion`): sin la función, 402
+         *     (guía de permisos por plan, sección 4). Solo el dueño: otro rol, 403. Los montos ajustados son estimaciones, en unidades enteras.
          */
         get: operations["obtenerDashboard"];
         put?: never;
@@ -372,7 +382,10 @@ export interface components {
             };
             creado_en: components["schemas"]["Instante"];
             lineas: {
-                /** @example Casco integral · Talle M · Negro */
+                /**
+                 * @description El producto y los valores de sus atributos, separados por « · ».
+                 * @example Casco integral · M · Negro
+                 */
                 descripcion: string;
                 cantidad: components["schemas"]["Cantidad"];
                 precio_lista: components["schemas"]["Monto"];
@@ -615,6 +628,8 @@ export interface operations {
                     "application/json": components["schemas"]["VistaPrevia"];
                 };
             };
+            400: components["responses"]["Problema"];
+            402: components["responses"]["Problema"];
             403: components["responses"]["Problema"];
             422: components["responses"]["Problema"];
         };
@@ -652,6 +667,7 @@ export interface operations {
                     "application/json": components["schemas"]["Venta"];
                 };
             };
+            400: components["responses"]["Problema"];
             402: components["responses"]["Problema"];
             403: components["responses"]["Problema"];
             409: components["responses"]["Problema"];
@@ -680,6 +696,7 @@ export interface operations {
                     "application/json": components["schemas"]["Venta"];
                 };
             };
+            403: components["responses"]["Problema"];
             404: components["responses"]["Problema"];
         };
     };
@@ -707,8 +724,9 @@ export interface operations {
                     "application/json": components["schemas"]["Dashboard"];
                 };
             };
+            402: components["responses"]["Problema"];
             403: components["responses"]["Problema"];
-            /** @description Un mes posterior al actual. */
+            /** @description Un mes posterior al actual, o anterior al primero con datos del negocio. */
             422: {
                 headers: {
                     [name: string]: unknown;
