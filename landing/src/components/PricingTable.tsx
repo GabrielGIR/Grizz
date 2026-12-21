@@ -5,6 +5,7 @@ import { Reveal } from './Reveal'
 
 // The prices: the three plans compared in one large, quiet table.
 // Answers are words, never ticks; Pro, the recommended plan, is marked only by its own tone from top to bottom.
+// The last column is custom work, apart from Grizz: one text across the rows, since none of them applies to it.
 
 type Plan = { nombre: string; mes: number; anio: number; para: string; pronto?: boolean; destacado?: boolean }
 
@@ -13,6 +14,16 @@ const PLANES: Plan[] = [
   { nombre: 'Pro', mes: 15, anio: 150, para: 'Para el negocio con empleados que necesita seguir la inflación.', destacado: true },
   { nombre: 'Avanzado', mes: 29, anio: 290, para: 'Para varios locales o venta online.', pronto: true },
 ]
+
+const MEDIDA = {
+  nombre: 'A medida',
+  precio: 'A convenir',
+  periodo: 'según el proyecto',
+  para: 'Si te gusta Grizz pero tu negocio necesita algo propio.',
+  texto:
+    'Un sistema hecho para tu negocio, con tus procesos, tus reportes y tus integraciones. Es un desarrollo aparte de Grizz: lo hablamos y te pasamos un presupuesto.',
+  accion: 'Pedí un presupuesto',
+}
 
 const NO = 'No incluido'
 const SI = 'Incluido'
@@ -59,6 +70,18 @@ export function PricingTable() {
     </>
   )
 
+  const medida = (
+    <>
+      <span className="pt-price">{MEDIDA.precio}</span>
+      <span className="pt-period">{MEDIDA.periodo}</span>
+    </>
+  )
+  const pedir = (
+    <button type="button" className="btn btn-quiet">
+      {MEDIDA.accion}
+    </button>
+  )
+
   const accion = (p: Plan) =>
     p.pronto ? (
       <span className="pt-soon">Todavía no se puede contratar</span>
@@ -78,6 +101,7 @@ export function PricingTable() {
             {PLANES.map((p) => (
               <col key={p.nombre} className={p.destacado ? 'is-featured' : undefined} />
             ))}
+            <col />
           </colgroup>
           <thead>
             <tr>
@@ -95,10 +119,15 @@ export function PricingTable() {
                   <span className="pt-for">{p.para}</span>
                 </th>
               ))}
+              <th scope="col" className="is-custom">
+                <span className="pt-name">{MEDIDA.nombre}</span>
+                {medida}
+                <span className="pt-for">{MEDIDA.para}</span>
+              </th>
             </tr>
           </thead>
           <tbody>
-            {FILAS.map(([que, ...valores]) => (
+            {FILAS.map(([que, ...valores], fila) => (
               <tr key={que}>
                 <th scope="row">{que}</th>
                 {valores.map((v, i) => (
@@ -106,6 +135,11 @@ export function PricingTable() {
                     {v}
                   </td>
                 ))}
+                {fila === 0 ? (
+                  <td rowSpan={FILAS.length} className="is-custom pt-custom">
+                    {MEDIDA.texto}
+                  </td>
+                ) : null}
               </tr>
             ))}
             <tr className="pt-actions">
@@ -115,6 +149,7 @@ export function PricingTable() {
                   {accion(p)}
                 </td>
               ))}
+              <td className="is-custom">{pedir}</td>
             </tr>
           </tbody>
         </table>
@@ -146,6 +181,13 @@ export function PricingTable() {
             {accion(p)}
           </div>
         ))}
+        <div className="pt-block">
+          <h3 className="pt-name">{MEDIDA.nombre}</h3>
+          {medida}
+          <p className="pt-for">{MEDIDA.para}</p>
+          <p className="pt-custom">{MEDIDA.texto}</p>
+          {pedir}
+        </div>
       </div>
 
       <p className="pt-note">

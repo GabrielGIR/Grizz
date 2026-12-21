@@ -1,14 +1,16 @@
-import { useScroll, useTransform } from 'motion/react'
+import { motion, useScroll, useTransform } from 'motion/react'
 import { useRef } from 'react'
+import type { ReactNode } from 'react'
 import { BearTrail } from './components/BearTrail'
 import { Chapters } from './components/Chapters'
+import { AumentoPrecios, EnDolares, StockBajo } from './components/Demos'
 import { FaqIndex } from './components/FaqIndex'
 import { PricingTable } from './components/PricingTable'
 import { Forest } from './components/Forest'
 import { ProfitCard } from './components/ProfitCard'
 import { Reveal } from './components/Reveal'
 import { Trailer } from './components/Trailer'
-import { useTema } from './theme'
+import { useLive, useTema } from './theme'
 import type { Tema } from './theme'
 
 // shortcut: the sign-up and log-in buttons have no destination yet; make them links when the app has its URLs.
@@ -123,23 +125,21 @@ function Preguntas() {
   )
 }
 
+// Three Pro tools, each seen through a window onto the app.
+const EXTRAS: [string, string, ReactNode][] = [
+  ['Aumentos', 'Subís un porcentaje a una categoría y ves cada precio nuevo. Nada cambia hasta que confirmás.', <AumentoPrecios />],
+  ['Stock bajo', 'Le ponés un mínimo a cada producto y Grizz te lista los que quedaron por debajo.', <StockBajo />],
+  ['En dólares', 'Cada venta se convierte al oficial y al blue de su día, y la ganancia del mes también.', <EnDolares />],
+]
+
 function Cierre() {
-  const ref = useRef<HTMLElement>(null)
-  const { scrollYProgress } = useScroll({ target: ref, offset: ['start end', 'end start'] })
-  const centred = useTransform(scrollYProgress, (p) => p - 0.5)
   return (
-    <section ref={ref} className="closing photo-block" aria-labelledby="cierre-t">
-      <div className="photo">
-        <Forest name="cierre" progress={centred} />
-      </div>
-      <Reveal className="closing-title">
-        <h2 id="cierre-t" className="xl">
-          Empezá por este mes.
-        </h2>
-      </Reveal>
-      <Reveal className="closing-copy" delay={0.08}>
+    <section className="section closing" aria-labelledby="cierre-t">
+      <Reveal className="closing-head">
+        <h2 id="cierre-t">Que la inflación no te gane.</h2>
         <p className="lead">
-          Cargá las ventas de un mes y mirá cuánto ganaste de verdad. Son 30 días gratis, con todo lo de Pro y sin tarjeta.
+          Revisás cada aumento antes de aplicarlo, sabés qué reponer a tiempo y ves tu ganancia en dólares. Todo viene con Pro:
+          probalo 30 días gratis y sin tarjeta.
         </p>
         <div className="actions">
           <button type="button" className="btn">
@@ -150,29 +150,55 @@ function Cierre() {
           </button>
         </div>
       </Reveal>
+      <ul className="closing-list">
+        {EXTRAS.map(([titulo, texto, demo], i) => (
+          <li key={titulo}>
+            <Reveal delay={0.08 * i}>
+              <div className="closing-frame">{demo}</div>
+              <h3>{titulo}</h3>
+              <p>{texto}</p>
+            </Reveal>
+          </li>
+        ))}
+      </ul>
     </section>
   )
 }
 
+// The footer lies under the page: as the page scrolls off it, it fades in and the name rises out of the bottom edge.
+// Its content is held still against the screen while the footer's own box rises, so it reads as uncovered, not scrolled in.
 function Pie() {
+  const ref = useRef<HTMLElement>(null)
+  const live = useLive()
+  const { scrollYProgress } = useScroll({ target: ref, offset: ['start end', 'end end'] })
+  const y = useTransform(scrollYProgress, [0, 1], ['-100%', '0%'])
+  const opacity = useTransform(scrollYProgress, [0, 0.8], [0, 1])
+  const rise = useTransform(scrollYProgress, [0.3, 1], ['70%', '0%'])
   return (
-    <footer className="footer">
-      <div className="footer-line">
-        <p>Grizz · ganancia real para comercios</p>
-        <nav aria-label="Secciones del pie">
-          {SECCIONES.map(([texto, href]) => (
-            <a key={href} href={href}>
-              {texto}
-            </a>
-          ))}
-        </nav>
-        <p className="footer-end">
-          © 2026
-        </p>
-      </div>
-      <p className="footer-mark" aria-hidden="true">
-        Grizz
-      </p>
+    <footer
+      ref={ref}
+      className="footer"
+      // A link reached by keyboard while the page still covers it: finish uncovering, or its focus would be hidden.
+      onFocus={(e) => {
+        if (e.target.matches(':focus-visible')) window.scrollTo({ top: document.documentElement.scrollHeight })
+      }}
+    >
+      <motion.div className="footer-in" style={live ? { y, opacity } : undefined}>
+        <div className="footer-line">
+          <p>Grizz · ganancia real para comercios</p>
+          <nav aria-label="Secciones del pie">
+            {SECCIONES.map(([texto, href]) => (
+              <a key={href} href={href}>
+                {texto}
+              </a>
+            ))}
+          </nav>
+          <p className="footer-end">© 2026</p>
+        </div>
+        <motion.p className="footer-mark" aria-hidden="true" style={live ? { y: rise } : undefined}>
+          Grizz
+        </motion.p>
+      </motion.div>
     </footer>
   )
 }

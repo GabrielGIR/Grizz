@@ -27,3 +27,16 @@ export function useTema() {
   }, [])
   return [tema, elegir] as const
 }
+
+/** False on the server and with reduced motion: scroll-driven pieces then show their finished state. Read before paint. */
+export function useLive() {
+  const [live, setLive] = useState(false)
+  useLayoutEffect(() => {
+    const query = matchMedia('(prefers-reduced-motion: no-preference)')
+    const update = () => setLive(query.matches)
+    update()
+    query.addEventListener('change', update)
+    return () => query.removeEventListener('change', update)
+  }, [])
+  return live
+}

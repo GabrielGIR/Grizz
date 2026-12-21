@@ -1,6 +1,7 @@
 import { motion, useMotionValue, useScroll, useSpring, useTransform } from 'motion/react'
 import type { MotionValue } from 'motion/react'
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef } from 'react'
+import { useLive } from '../theme'
 import { BODY, LEGS } from './BearTrail'
 import { H, W, ice, mist, pine, random, ridge } from './Forest'
 
@@ -186,8 +187,8 @@ function Bear({ p }: { p: MotionValue<number> }) {
   return (
     <motion.svg className="t-oso" viewBox="-62 -72 124 76" style={{ width: `${12.4 * SIZE}cqh`, height: `${7.6 * SIZE}cqh`, transform: pose }} aria-hidden="true">
       <motion.g style={{ transform: bob }}>
-        {LEGS.map(([x, pair]) => (
-          <motion.rect key={x} className="t-pata" x={x - 6} y={-30} width={12} height={30} rx={5} style={{ transform: pair === 'a' ? a : b }} />
+        {LEGS.map(([d, pair]) => (
+          <motion.path key={d} className="t-pata" d={d} style={{ transform: pair === 'a' ? a : b }} />
         ))}
         <path d={BODY} />
       </motion.g>
@@ -222,7 +223,7 @@ function Rule({ k, p, live, rule: [title, text] }: { k: number; p: MotionValue<n
 
 export function Trailer() {
   const ref = useRef<HTMLElement>(null)
-  const [live, setLive] = useState(false)
+  const live = useLive()
   const { scrollYProgress } = useScroll({ target: ref, offset: ['start start', 'end end'] })
   const smooth = useSpring(scrollYProgress, { stiffness: 170, damping: 32, restDelta: 0.0001 })
   // 1 is the finished composition: what reduced motion and the prerendered page show.
@@ -234,14 +235,6 @@ export function Trailer() {
     return 1 + 0.12 * t * t * (3 - 2 * t)
   })
   const last = useTransform(p, (v) => clip(CUTS.length, v))
-
-  useLayoutEffect(() => {
-    const query = matchMedia('(prefers-reduced-motion: no-preference)')
-    const update = () => setLive(query.matches)
-    update()
-    query.addEventListener('change', update)
-    return () => query.removeEventListener('change', update)
-  }, [])
 
   // Before paint, so the first live frame is already the scroll's.
   useLayoutEffect(() => {

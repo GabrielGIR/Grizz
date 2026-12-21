@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode, RefObject } from 'react'
-import { ars, pct } from '../format'
+import { ars, fmt, pct } from '../format'
 
 // Pieces of the app with sample data. The figures add up: see .taste-skill/check-ejemplos.mjs.
 
@@ -266,6 +266,116 @@ export function CierreMes() {
         </table>
       </div>
       <p style={{ margin: 0, fontSize: 13, color: p.muted }}>Datos de ejemplo.</p>
+    </Sheet>
+  )
+}
+
+/** The title row of a sheet: what it shows, and its scope on the right. */
+function Head({ title, note }: { title: string; note: string }) {
+  return (
+    <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
+      <p style={{ margin: 0, fontWeight: 500 }}>{title}</p>
+      <p style={{ margin: 0, fontSize: 13, color: p.muted, ...NUM }}>{note}</p>
+    </div>
+  )
+}
+
+const AUMENTO = 10
+const CASCOS: [string, number][] = [
+  ['Casco integral · Talle M', 92000],
+  ['Casco rebatible · Talle L', 118000],
+  ['Casco jet · Talle S', 64000],
+]
+const EN_CASCOS = 9
+
+/** A price increase over a category, previewed before it is applied (RN-23). */
+export function AumentoPrecios() {
+  return (
+    <Sheet>
+      <Head title="Aumento de precios" note={EN_CASCOS + ' productos'} />
+      <div style={grid}>
+        <Field label="Categoría" value="Cascos" />
+        <Field label="Aumento" value={AUMENTO + ' %'} focus />
+      </div>
+      <div>
+        {CASCOS.map(([name, price], i) => (
+          <Change key={name} label={name} from={ars(price)} to={ars(Math.round(price * (1 + AUMENTO / 100)))} first={i === 0} />
+        ))}
+        <p style={{ margin: 0, padding: '10px 0', borderTop: rule, color: p.muted }}>{`Y ${EN_CASCOS - CASCOS.length} productos más`}</p>
+      </div>
+      <Footer action={`Aplicar a ${EN_CASCOS} productos`} />
+    </Sheet>
+  )
+}
+
+// Stock at the end of November against each product's minimum. The helmet: 15 after the purchase, 14 sold.
+const BAJO_MINIMO: [string, number, number][] = [
+  ['Casco integral · Talle M', 1, 3],
+  ['Cubierta 90/90-18', 2, 6],
+  ['Aceite 4T 1 L', 9, 24],
+]
+
+/** The products under their minimum stock (RN-24). */
+export function StockBajo() {
+  return (
+    <Sheet>
+      <Head title="Stock bajo el mínimo" note={BAJO_MINIMO.length + ' productos'} />
+      <div>
+        {BAJO_MINIMO.map(([name, stock, min], i) => (
+          <div key={name} style={{ display: 'flex', justifyContent: 'space-between', gap: 16, padding: '10px 0', borderTop: i ? rule : 'none' }}>
+            <span style={{ minWidth: 0 }}>
+              {name}
+              <span style={{ display: 'block', fontSize: 13, color: p.muted, ...NUM }}>{'Mínimo ' + min + ' u.'}</span>
+            </span>
+            <strong style={{ ...NUM, fontWeight: 500, whiteSpace: 'nowrap' }}>{stock + ' u.'}</strong>
+          </div>
+        ))}
+      </div>
+      <p style={{ margin: 0, fontSize: 13, color: p.muted }}>Al 30/11/2026</p>
+    </Sheet>
+  )
+}
+
+// Each sale converts at its own day's rate (RN-22); these are what November's sample rates average to.
+const OFICIAL = 1650
+const BLUE = 1700
+
+/** The month in pesos and in dollars. */
+export function EnDolares() {
+  const usd = (n: number) => 'US$' + fmt(Math.round(n))
+  const cell: CSSProperties = { textAlign: 'right', padding: '10px 0 10px 10px', whiteSpace: 'nowrap' }
+  const filas: [string, number][] = [
+    ['Ventas', VENTAS],
+    ['Ganancia', GANANCIA],
+  ]
+  return (
+    <Sheet>
+      <Head title="Noviembre 2026" note="En pesos y en dólares" />
+      <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 14, ...NUM }}>
+        <thead>
+          <tr>
+            <td />
+            {['Pesos', 'Oficial', 'Blue'].map((h) => (
+              <th key={h} scope="col" style={{ textAlign: 'right', fontSize: 13, fontWeight: 400, color: p.muted, padding: '6px 0 6px 10px' }}>
+                {h}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {filas.map(([k, v]) => (
+            <tr key={k} style={{ borderTop: rule }}>
+              <th scope="row" style={{ textAlign: 'left', fontWeight: 400, padding: '10px 0' }}>
+                {k}
+              </th>
+              <td style={cell}>{ars(v)}</td>
+              <td style={cell}>{usd(v / OFICIAL)}</td>
+              <td style={cell}>{usd(v / BLUE)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p style={{ margin: 0, fontSize: 13, color: p.muted, ...NUM }}>{`Cada venta, al dólar de su día. En promedio, oficial ${ars(OFICIAL)} y blue ${ars(BLUE)}.`}</p>
     </Sheet>
   )
 }

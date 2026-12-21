@@ -120,7 +120,6 @@ function polar(seed: number): Layer[] {
 // The moon, or the sun in light, sits clear of each block's headline.
 const SCENES = {
   hero: { oscuro: forest(7), claro: polar(7), sky: [1090, 220] },
-  cierre: { oscuro: forest(19), claro: polar(19), sky: [1420, 190] },
 }
 
 const LABEL = {

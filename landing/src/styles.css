@@ -924,7 +924,7 @@ h3 {
   fill: var(--t-cara);
 }
 
-/* Prices: three plans in one large table, Pro on its own tone from top to bottom. */
+/* Prices: three plans in one large table, Pro on its own tone from top to bottom, and custom work apart in the last column. */
 
 .pt-table {
   width: 100%;
@@ -934,7 +934,7 @@ h3 {
 }
 
 .pt-col-label {
-  width: 31%;
+  width: 24%;
 }
 
 .pt-table .is-featured {
@@ -1008,8 +1008,13 @@ h3 {
 }
 
 /* The outer columns meet the page margins, as the label column does on the left. */
-.pt-table tr > :last-child {
+.pt-table .is-custom {
   padding-right: 0;
+}
+
+/* One text for the whole column: custom work has none of the rows. */
+.pt-custom {
+  max-width: 34ch;
 }
 
 .pt-table .is-no,
@@ -1105,34 +1110,67 @@ h3 {
   line-height: 1.4;
 }
 
-/* Closing: the habitat again, one sentence, one action */
+/* Closing: three Pro tools, each seen through a window onto the app */
 
-.closing {
-  grid-template-columns: repeat(12, minmax(0, 1fr));
-  column-gap: var(--col-gap);
-  align-content: start;
-  row-gap: 32px;
-  min-height: max(92svh, 640px);
-  margin-top: var(--gap);
-  padding-block: clamp(64px, 8vw, 128px) var(--m);
-}
-
-.closing-title {
-  grid-column: 1 / -1;
-}
-
-.closing-copy {
-  grid-column: 1 / 7;
+.closing-head {
   display: flex;
   flex-direction: column;
+  align-items: center;
   gap: 28px;
+  text-align: center;
 }
 
-/* Footer: one quiet line, then the name at full width */
+.closing-head h2 {
+  max-width: 16ch;
+}
+
+.closing-head .lead {
+  max-width: 46ch;
+}
+
+.closing-head .actions {
+  justify-content: center;
+}
+
+.closing-list {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--col-gap);
+  margin-top: clamp(64px, 7vw, 112px);
+}
+
+/* The app runs off the right and bottom edges: a window onto it, not a card. */
+.closing-frame {
+  height: clamp(320px, 27vw, 400px);
+  padding: clamp(28px, 3vw, 44px) 0 0 clamp(28px, 3vw, 44px);
+  overflow: hidden;
+  background: var(--surface);
+}
+
+/* Every sheet runs past the bottom edge, however short its content. */
+.closing-frame > [data-ui] {
+  min-height: calc(100% + 2px);
+}
+
+.closing-list h3 {
+  margin-top: 28px;
+}
+
+.closing-list p {
+  max-width: 36ch;
+  margin-top: 8px;
+}
+
+/* Footer: one quiet line, then the name at full width, lying under the page (App.tsx, Pie) */
 
 .footer {
+  margin-top: var(--gap);
+  overflow: clip;
+  background: var(--surface);
+}
+
+.footer-in {
   padding: 32px var(--m) 0;
-  overflow: hidden;
 }
 
 .footer-line {
@@ -1156,8 +1194,9 @@ h3 {
 .footer-mark {
   margin: 0.04em 0 0 -0.05em;
   padding-bottom: 0.02em;
-  /* "Grizz" is 2 em wide in Cabinet Grotesk: this fills the width between the margins. */
-  font: 500 calc((100vw - 2 * var(--m)) / 2.04) / 0.74 var(--display);
+  /* "Grizz" is 2 em wide in Cabinet Grotesk: this fills the width between the margins.
+     On a short, wide screen it stops at what keeps the whole footer within one screen, as it must be to be uncovered. */
+  font: 500 min(calc((100vw - 2 * var(--m)) / 2.04), calc((100svh - 160px) / 0.8)) / 0.74 var(--display);
   letter-spacing: -0.06em;
   white-space: nowrap;
 }
@@ -1203,9 +1242,15 @@ h3 {
   }
 
   .how-title,
-  .how-lead,
-  .closing-copy {
+  .how-lead {
     grid-column: 1 / -1;
+  }
+
+  .closing-list {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 64px;
+    max-width: 560px;
+    margin-inline: auto;
   }
 
   .rail {
@@ -1278,6 +1323,10 @@ h3 {
   .pt-block .btn {
     width: 100%;
     height: 52px;
+  }
+
+  .pt-block .pt-custom {
+    margin: 24px 0 32px;
   }
 
   .trailer-rules {
