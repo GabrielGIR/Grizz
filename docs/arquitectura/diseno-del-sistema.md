@@ -154,6 +154,8 @@ sequenceDiagram
 
 Todas las tablas: `id uuid` v7, `negocio_id` (salvo `usuarios`, `negocios` y los datos de referencia), RLS forzado, `creado_en`, `creado_por`. Índices empezando por `negocio_id`. FKs compuestas `(negocio_id, x_id)`; las que apuntan a `negocios` son `ON DELETE CASCADE` para la purga ([ADR-0018](../adr/0018-datos-externos-cotizaciones-ipc.md)).
 
+`UPDATE` siempre por columna, nunca sobre la tabla entera: la lista exacta está en [ADR-0025](../adr/0025-permisos-por-columna.md). En esta tabla, «UPDATE» significa «UPDATE de algunas columnas».
+
 | Tabla | Columnas clave | `app_api` puede |
 |-------|----------------|-----------------|
 | `negocios` | `nombre`, `plan`, `plan_vence_en`, `prueba_hasta`, `baja_solicitada_en` (el estado se calcula, [ADR-0023](../adr/0023-estado-suscripcion-y-solo-lectura.md)), `zona_horaria`, `condicion_iva` (`monotributo`, `responsable_inscripto`) | SELECT, INSERT, UPDATE |
@@ -203,7 +205,7 @@ Reunidos de los ADR y los requisitos; todos con Postgres real (testcontainers) y
 
 1. Aislamiento entre dos negocios: leer, insertar, actualizar, FK hacia otro negocio ([guía de RLS](../guias/rls.md), sección 6).
 2. Cobertura: toda tabla de `public` con RLS forzado, salvo la lista explícita ([ADR-0014](../adr/0014-roles-y-endurecimiento-rls.md)).
-3. `app_api` no es ni puede volverse un rol con `BYPASSRLS` ([ADR-0014](../adr/0014-roles-y-endurecimiento-rls.md)).
+3. `app_api` no es ni puede volverse un rol con `BYPASSRLS` ([ADR-0014](../adr/0014-roles-y-endurecimiento-rls.md)), y no tiene `UPDATE` sobre ninguna tabla entera, ni `DELETE` ni `TRUNCATE` ([ADR-0025](../adr/0025-permisos-por-columna.md)).
 4. Invariante de stock: `SUM(movimientos) = stock` ([ADR-0007](../adr/0007-stock-movimientos-saldo.md)).
 5. Concurrencia: última unidad, orden inverso sin deadlock, anulación de compra con salidas posteriores ([ADR-0013](../adr/0013-anulacion-compras-y-concurrencia-stock.md)).
 6. Matriz plan × función, bordes de la prueba y bajar de plan ([guía de permisos](../guias/permisos-por-plan.md)).

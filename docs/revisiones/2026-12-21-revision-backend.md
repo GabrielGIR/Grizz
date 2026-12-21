@@ -27,7 +27,7 @@
 |---|--------|
 | C-1 | ✅ Resuelto en [ADR-0023](../adr/0023-estado-suscripcion-y-solo-lectura.md): el dueño elige qué sucursales archiva y a quién da de baja al bajar de plan, también con la cuenta vencida |
 | C-2 | ✅ Resuelto en [ADR-0023](../adr/0023-estado-suscripcion-y-solo-lectura.md): el estado se calcula |
-| C-3 | ⏳ Explicado; falta tu aprobación para escribir los permisos por columna (`GRANT`) |
+| C-3 | ✅ Resuelto en [ADR-0025](../adr/0025-permisos-por-columna.md): `UPDATE` por columna en todas las tablas |
 | C-4 | ✅ Resuelto en [ADR-0023](../adr/0023-estado-suscripcion-y-solo-lectura.md) y la guía de permisos: filtrar siempre por negocio |
 | C-5 | ⏳ Sin decidir: material de estudio en la [bibliografía](../guias/bibliografia.md), sección 11 |
 | C-6 | 📝 Documentado como riesgo conocido en el [diseño](../arquitectura/diseno-del-sistema.md), sección 10; se actúa si pasa |
