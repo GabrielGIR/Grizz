@@ -26,7 +26,7 @@ Mantenelas separadas en el código: cambian por motivos distintos (el plan, por 
 
 1. **Funciones on/off**: `exportar_excel`, `alertas_stock`, `ajuste_inflacion`, `actualizar_precios`, `flujo_de_caja`, `integraciones`, `comparacion_periodos`.
 2. **Límites y cuotas**: sucursales incluidas, usuarios máximos, importaciones CSV permitidas.
-3. **Estado de la suscripción**: `en_prueba` (30 días, con permisos de Pro), `activa`, `vencida` (solo lectura). **Contratar cualquier plan termina la prueba**: desde ese momento rige el plan pagado. Así, quien contrata Avanzado el día 10 no queda limitado a Pro hasta el día 30.
+3. **Estado de la suscripción**: `en_prueba` (30 días, con permisos de Pro), `activa`, `vencida` (solo lectura), `baja_pedida`. No se guarda: se calcula con las fechas ([ADR-0023](../adr/0023-estado-suscripcion-y-solo-lectura.md)). **Contratar cualquier plan termina la prueba**: desde ese momento rige el plan pagado. Así, quien contrata Avanzado el día 10 no queda limitado a Pro hasta el día 30.
 
 **Dos exportaciones distintas**, que no hay que confundir:
 
@@ -189,15 +189,15 @@ SELECT count(*) FROM sucursales WHERE archivado_en IS NULL;
 -- si count < límite → INSERT
 ```
 
-**Usuarios**: el límite **no cuenta al dueño** y se verifica **al aceptar la invitación**, no al crearla ([requisitos](../requisitos/mvp.md), RN-26). Se cuentan las membresías con `baja_en IS NULL AND rol <> 'dueno'`, con el mismo bloqueo de la fila del negocio. Un Básico es dueño + 2 usuarios.
+**Usuarios**: el límite **no cuenta al dueño** y se verifica **al aceptar la invitación**, no al crearla ([requisitos](../requisitos/mvp.md), RN-26). Se cuentan las membresías con `negocio_id = $1 AND baja_en IS NULL AND rol <> 'dueno'`, con el mismo bloqueo de la fila del negocio. El filtro por negocio va **siempre** en el SQL: la política de `membresias` también deja ver las membresías del usuario actual en otros negocios, y al aceptar una invitación ese usuario es el invitado ([ADR-0023](../adr/0023-estado-suscripcion-y-solo-lectura.md)). Un Básico es dueño + 2 usuarios.
 
 ### Bajar de plan
 
-Si el negocio tiene más sucursales o usuarios activos que los que permite el plan nuevo, el cambio se rechaza (`409`) con la lista de lo que sobra: el dueño archiva sucursales o da de baja usuarios y vuelve a intentar (decidido el 15/12/2026, RN-29). Se descarta dejar recursos "congelados": es un estado más que todo el código tendría que contemplar.
+El dueño elige el plan y, en el mismo pedido, qué sucursales archiva y a qué miembros da de baja (decidido el 21/12/2026, RN-29). Funciona también con la cuenta vencida. Si lo que queda no entra en el plan nuevo, se rechaza (`409`) con la lista de lo que sobra y no cambia nada ([ADR-0023](../adr/0023-estado-suscripcion-y-solo-lectura.md)). Se descarta dejar recursos "congelados": es un estado más que todo el código tendría que contemplar.
 
 ### Solo lectura tras la prueba
 
-Un middleware: si la suscripción está `vencida` (o el dueño pidió la baja) y el método no es `GET`, `HEAD` u `OPTIONS` → `402`. Excepciones: los endpoints para elegir un plan y para **exportar los propios datos** (el usuario nunca queda rehén de sus datos).
+Un middleware: si la suscripción está `vencida` (o el dueño pidió la baja) y el método no es `GET`, `HEAD` u `OPTIONS` → `402`. Excepciones, solo para el dueño: **exportar los propios datos** (el usuario nunca queda rehén de sus datos), elegir un plan con sus ajustes, revocar invitaciones y pedir o cancelar la baja ([ADR-0023](../adr/0023-estado-suscripcion-y-solo-lectura.md)).
 
 ---
 

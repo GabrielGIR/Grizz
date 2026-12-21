@@ -77,7 +77,7 @@ Una persona puede pertenecer a varios negocios (por ejemplo, dueña de uno y emp
 - **RN-05** Cada producto tiene una **categoría** (lista del negocio), una **unidad** (`unidad`, `kg`, `litro`, `metro`), una **descripción libre** (para datos que no son variantes, como "compatible con Honda CB190") y una **alícuota de IVA** (21% por defecto; 10,5%, 27% o exento), que solo se usa si el negocio es Responsable Inscripto (RN-32).
 - **RN-06** El SKU y el código de barras son opcionales y únicos dentro del negocio.
 - **RN-07** Una venta se **rechaza** si el stock registrado no alcanza. Se corrige con un ajuste ([ADR-0007](../adr/0007-stock-movimientos-saldo.md)).
-- **RN-08** Una sucursal **con stock** no se puede archivar: primero se transfiere o se ajusta a cero.
+- **RN-08** Una sucursal **con stock** no se puede archivar: primero se transfiere o se ajusta a cero. Excepción: al pasar a un plan más chico (RN-29), la sucursal se archiva con su stock, que vuelve si se desarchiva ([ADR-0023](../adr/0023-estado-suscripcion-y-solo-lectura.md)).
 - **RN-09** Una compra con salidas posteriores de esa mercadería no se puede anular ([ADR-0013](../adr/0013-anulacion-compras-y-concurrencia-stock.md)).
 - **RN-10** El costo de lo vendido es el **costo promedio ponderado** vigente al vender ([ADR-0008](../adr/0008-costo-promedio-ponderado.md)).
 
@@ -109,8 +109,8 @@ Una persona puede pertenecer a varios negocios (por ejemplo, dueña de uno y emp
 - **RN-25** Invitación por **link**: lo genera el dueño con un rol y una sucursal fijos; vale **7 días** y **un solo uso**; el dueño puede revocarlo.
 - **RN-26** El límite de usuarios del plan **no cuenta al dueño** y se verifica **al aceptar** la invitación.
 - **RN-27** Prueba de 30 días con funciones de Pro. Contratar un plan termina la prueba ([guía de permisos](../guias/permisos-por-plan.md)).
-- **RN-28** Sin plan vigente, la cuenta queda **vencida**: solo lectura y exportación. A los **150 días** se muestra un aviso en la app; a los **180 días** se borran todos los datos del negocio.
-- **RN-29** **Bajar de plan** se rechaza si el negocio tiene más sucursales o usuarios que el plan nuevo; la respuesta dice qué sobra.
+- **RN-28** Sin plan vigente, la cuenta queda **vencida**: solo lectura y exportación. El estado se calcula con las fechas de la prueba y del plan, no se guarda ([ADR-0023](../adr/0023-estado-suscripcion-y-solo-lectura.md)). A los **150 días** se muestra un aviso en la app; a los **180 días** se borran todos los datos del negocio.
+- **RN-29** **Bajar de plan**, también con la cuenta vencida o al terminar la prueba: el dueño elige el plan y, en el mismo paso, **qué sucursales archiva y a qué miembros da de baja** (decidido el 21/12/2026). Si lo que queda no entra en el plan nuevo, se rechaza con la lista de lo que sobra y no cambia nada.
 - **RN-30** **Baja pedida por el dueño**: la cuenta pasa a solo lectura y se borra a los **30 días**; el dueño puede arrepentirse en ese plazo.
 - **RN-31** El dueño puede **exportar todos sus datos** (CSV) siempre, en cualquier plan y estado. La exportación a Excel con formato es de Pro.
 
@@ -222,8 +222,8 @@ Formato: quién, qué hace y cuándo se considera cumplido. Los códigos de erro
 **CU-22 Plan y suscripción** — dueño; activación por el administrador
 - Ve su plan, estado, límites y uso (`GET /v1/me/permisos`).
 - Elige un plan y paga por fuera (transferencia o link de Mercado Pago); el **administrador** lo activa con un comando, que fija el plan y su vencimiento.
-- ✔️ Vencida la prueba o el plan: escrituras con `402`, salvo exportar y elegir plan (RN-28).
-- ✔️ Bajar de plan con recursos de más: `409` con la lista de lo que sobra (RN-29).
+- ✔️ Vencida la prueba o el plan: escrituras con `402`, salvo exportar, elegir plan (con sus ajustes), revocar invitaciones y pedir o cancelar la baja (RN-28).
+- ✔️ Bajar de plan: el dueño marca qué sucursales archiva y a quién da de baja; si lo que queda no entra, `409` con la lista de lo que sobra (RN-29).
 
 **CU-23 Exportar datos** — dueño
 - CSV de todos los datos del negocio, en cualquier estado (RN-31). (Pro) Reportes en Excel.

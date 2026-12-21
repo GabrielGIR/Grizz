@@ -98,9 +98,53 @@ Cubre la baja de cuenta, la purga y los pendientes legales de `mvp.md`.
 - 📄 [Ley 25.326 – Protección de Datos Personales](https://www.argentina.gob.ar/normativa/nacional/ley-25326-64790)
 - 📄 [AAIP – Datos personales](https://www.argentina.gob.ar/aaip/datospersonales): cómo inscribir bases de datos y cuáles son los derechos del titular.
 
+## 11. Respuestas grandes y trabajos asincrónicos
+
+Para decidir cómo exportar los datos de un negocio grande (hallazgo C-5 de la [revisión del backend](../revisiones/2026-12-21-revision-backend.md)). El problema: una respuesta de Lambda por API Gateway tiene como máximo 6 MB y 25 s en nuestra configuración.
+Agregado el 21/12/2026. **Estos enlaces no los pude abrir desde la sesión de trabajo**, porque la red no lo permitía: si alguno no anda, buscá el título.
+
+**Los límites (leé esto primero)**
+
+- 📄 AWS, [Cuotas de Lambda](https://docs.aws.amazon.com/lambda/latest/dg/gettingstarted-limits.html): el tamaño máximo de la respuesta de una invocación síncrona.
+- 📄 AWS, [Cuotas de API Gateway HTTP API](https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-quotas.html): timeout de integración y tamaño de payload.
+
+**Los patrones**
+
+- 📄 Microsoft Azure Architecture Center, [Asynchronous Request-Reply](https://learn.microsoft.com/en-us/azure/architecture/patterns/async-request-reply): la API responde `202 Accepted` con una URL de estado y el cliente consulta hasta que el archivo está listo. Es el patrón central de esta decisión; los patrones de Azure son genéricos y aplican igual en AWS.
+- 📄 Microsoft, [Valet Key](https://learn.microsoft.com/en-us/azure/architecture/patterns/valet-key): darle al cliente un permiso temporal para bajar el archivo directo del almacenamiento, sin pasar por la API. En AWS es la URL prefirmada de S3.
+- 📄 Microsoft, [Queue-Based Load Leveling](https://learn.microsoft.com/en-us/azure/architecture/patterns/queue-based-load-leveling): por qué un trabajo pesado se encola en vez de hacerse dentro del request.
+- 📄 IETF, [RFC 9110, `202 Accepted`](https://www.rfc-editor.org/rfc/rfc9110#name-202-accepted): qué significa el código y qué debería devolver.
+
+**Las piezas en AWS y en Go**
+
+- 📄 AWS, [Compartir objetos con URL prefirmadas](https://docs.aws.amazon.com/AmazonS3/latest/userguide/ShareObjectPreSignedURL.html).
+- 📄 AWS, [Invocación asincrónica de Lambda](https://docs.aws.amazon.com/lambda/latest/dg/invocation-async.html): cómo la misma Lambda se invoca a sí misma para el trabajo largo, con reintentos.
+- 📄 AWS, [Response streaming de Lambda](https://docs.aws.amazon.com/lambda/latest/dg/configuration-response-streaming.html): la alternativa sin S3. Ojo: funciona con Function URL, no con HTTP API, así que perderías el dominio y el throttling de API Gateway ([ADR-0017](../adr/0017-observabilidad-y-operacion.md)).
+- 📄 AWS, [Carga multiparte en S3](https://docs.aws.amazon.com/AmazonS3/latest/userguide/mpuoverview.html): para escribir el ZIP en S3 mientras se genera, sin tenerlo entero en memoria.
+- 📄 Go, [`archive/zip`](https://pkg.go.dev/archive/zip): escribe un ZIP en cualquier `io.Writer`, incluido el de una carga a S3.
+- 📄 PostgreSQL, [`COPY ... TO`](https://www.postgresql.org/docs/current/sql-copy.html): la forma más rápida de sacar una tabla como CSV. A diferencia de `COPY FROM`, `COPY TO` sí respeta RLS ([guía de RLS](rls.md), trampa 10).
+
+**Seguridad del archivo exportado**
+
+- ✍️ OWASP, [CSV Injection](https://owasp.org/www-community/attacks/CSV_Injection): un nombre de producto que empieza con `=` se ejecuta como fórmula cuando el dueño abre el CSV en Excel (hallazgo M-6).
+
+**Libro**
+
+- 📘 *Designing Data-Intensive Applications*, de Martin Kleppmann, capítulo 10 (procesamiento por lotes): por qué un trabajo grande se separa del camino del request.
+
+**Las opciones a comparar después de leer**
+
+| Opción | Cómo funciona | A favor | En contra |
+|--------|---------------|---------|-----------|
+| A. Exportación paginada | El front pide cada tabla por partes, cada una de menos de 6 MB, y arma los archivos en el navegador | Sin infraestructura nueva | Muchos requests; si se corta a la mitad, hay que empezar de nuevo; el celular puede quedarse sin memoria |
+| B. Asincrónica con S3 | `POST` → `202` con un ID; la Lambda arma el ZIP en S3; el front consulta el estado y baja el archivo con una URL prefirmada | Sin límite de tamaño ni de tiempo; es el patrón estándar | Un bucket, un permiso de IAM y una tabla o un objeto para el estado del trabajo |
+| C. Response streaming | La respuesta se manda mientras se genera | Un solo request | Requiere Function URL: perdés el dominio y el throttling de API Gateway |
+| D. Sincrónica con límite | Si el negocio pasa cierto tamaño, se exporta por año | Simple | La promesa de «llevate todos tus datos» queda con letra chica |
+
 ## Orden sugerido (unas 4 semanas, a ritmo tranquilo)
 
 1. Temas 1 y 2: entender cómo están escritos los requisitos y las decisiones.
 2. Temas 3 y 4: es lo más crítico del backend (aislamiento y concurrencia).
 3. Temas 5, 6 y 7: lo que vas a tocar al programar.
 4. Temas 8, 9 y 10: operación y dominio.
+5. Tema 11: antes de decidir cómo se exportan los datos (paso 11 del orden de construcción).

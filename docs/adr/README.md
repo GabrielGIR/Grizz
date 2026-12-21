@@ -21,14 +21,16 @@ Vista de conjunto: [diseño del sistema](../arquitectura/diseno-del-sistema.md).
 | [0012](0012-terraform.md) | Infraestructura como código con Terraform | aceptada |
 | [0013](0013-anulacion-compras-y-concurrencia-stock.md) | Anulación de compras y escritura concurrente del stock | aceptada |
 | [0014](0014-roles-y-endurecimiento-rls.md) | Roles de base de datos y endurecimiento de RLS | aceptada |
-| [0015](0015-convenciones-api.md) | Convenciones de la API: validación, decimales, idempotencia, paginación | aceptada |
+| [0015](0015-convenciones-api.md) | Convenciones de la API: validación, decimales, idempotencia, paginación | modificada por 0024 |
 | [0016](0016-identidad-usuarios-auth0.md) | Identidad con Auth0: claims, email verificado, una cuenta por email | aceptada |
 | [0017](0017-observabilidad-y-operacion.md) | Observabilidad y operación del despliegue | aceptada |
-| [0018](0018-datos-externos-cotizaciones-ipc.md) | Tareas programadas: cotizaciones del dólar, IPC y borrado de negocios | aceptada |
+| [0018](0018-datos-externos-cotizaciones-ipc.md) | Tareas programadas: cotizaciones del dólar, IPC y borrado de negocios | modificada por 0023 |
 | [0019](0019-landing-react-vite.md) | Landing en React + Vite dentro del repo, no en Framer | modificada por 0020 |
 | [0020](0020-prerender-landing.md) | Prerender de la landing en el build | modificada por 0021 |
 | [0021](0021-bosque-dibujado-tema-oscuro.md) | Bosque dibujado en el tema oscuro, en lugar de fotos | modificada por 0022 |
 | [0022](0022-paisaje-dibujado-ambos-temas.md) | Paisaje dibujado también en el tema claro, y transición entre temas | aceptada |
+| [0023](0023-estado-suscripcion-y-solo-lectura.md) | Estado de la suscripción calculado y salida del modo solo lectura | aceptada |
+| [0024](0024-versiones-minimas-validacion.md) | Versiones mínimas de las librerías de validación de la API | aceptada |
 
 ## Plantilla para nuevos ADRs
 

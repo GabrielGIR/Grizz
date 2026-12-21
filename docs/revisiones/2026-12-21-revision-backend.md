@@ -21,6 +21,20 @@
 
 ## 🔴 Críticos
 
+**Estado al 21/12/2026**
+
+| # | Estado |
+|---|--------|
+| C-1 | ✅ Resuelto en [ADR-0023](../adr/0023-estado-suscripcion-y-solo-lectura.md): el dueño elige qué sucursales archiva y a quién da de baja al bajar de plan, también con la cuenta vencida |
+| C-2 | ✅ Resuelto en [ADR-0023](../adr/0023-estado-suscripcion-y-solo-lectura.md): el estado se calcula |
+| C-3 | ⏳ Explicado; falta tu aprobación para escribir los permisos por columna (`GRANT`) |
+| C-4 | ✅ Resuelto en [ADR-0023](../adr/0023-estado-suscripcion-y-solo-lectura.md) y la guía de permisos: filtrar siempre por negocio |
+| C-5 | ⏳ Sin decidir: material de estudio en la [bibliografía](../guias/bibliografia.md), sección 11 |
+| C-6 | 📝 Documentado como riesgo conocido en el [diseño](../arquitectura/diseno-del-sistema.md), sección 10; se actúa si pasa |
+| C-7 | 📝 Propuesta en el diseño, sección 10; postergable hasta antes de abrir el registro al público |
+| C-8 | ✅ Resuelto en el diseño, sección 5 |
+| C-9 | ✅ Resuelto en [ADR-0024](../adr/0024-versiones-minimas-validacion.md) |
+
 ### C-1. Una cuenta vencida no puede cumplir la condición para bajar de plan
 
 - **Dónde**: RN-28, RN-29, CU-22; [guía de permisos](../guias/permisos-por-plan.md), sección 4 («Solo lectura tras la prueba»).
