@@ -1,4 +1,4 @@
-import { motion, useScroll, useTransform } from 'motion/react'
+import { useScroll } from 'motion/react'
 import { useRef } from 'react'
 import type { ReactNode } from 'react'
 import { BearTrail } from './components/BearTrail'
@@ -7,54 +7,13 @@ import { AumentoPrecios, EnDolares, StockBajo } from './components/Demos'
 import { FaqIndex } from './components/FaqIndex'
 import { PricingTable } from './components/PricingTable'
 import { Forest } from './components/Forest'
+import { Nav, Pie } from './components/Marco'
 import { ProfitCard } from './components/ProfitCard'
 import { Reveal } from './components/Reveal'
 import { Trailer } from './components/Trailer'
-import { useLive, useTema } from './theme'
-import type { Tema } from './theme'
-
-// shortcut: the sign-up and log-in buttons have no destination yet; make them links when the app has its URLs.
-
-const SECCIONES = [
-  ['Cómo funciona', '#como-funciona'],
-  ['Precios', '#precios'],
-  ['Preguntas', '#preguntas'],
-] as const
+import { useTema } from './theme'
 
 // Habitat, never the bear: both are drawn in Forest.tsx, ice for the polar bear in light, pines for the black bear in dark.
-
-function Nav({ tema, elegir }: { tema: Tema; elegir: (t: Tema) => void }) {
-  return (
-    <header className="nav">
-      <a className="wordmark" href="#arriba">
-        Grizz
-      </a>
-      <nav aria-label="Secciones" className="nav-links">
-        {SECCIONES.map(([texto, href]) => (
-          <a key={href} href={href}>
-            {texto}
-          </a>
-        ))}
-      </nav>
-      <div className="nav-end">
-        <div role="group" aria-label="Tema" className="seg seg-tema">
-          <button type="button" data-value="claro" aria-pressed={tema === 'claro'} onClick={() => elegir('claro')}>
-            Claro
-          </button>
-          <button type="button" data-value="oscuro" aria-pressed={tema === 'oscuro'} onClick={() => elegir('oscuro')}>
-            Oscuro
-          </button>
-        </div>
-        <button type="button" className="link-plain nav-login">
-          Ingresar
-        </button>
-        <button type="button" className="btn btn-sm nav-cta">
-          Probá gratis
-        </button>
-      </div>
-    </header>
-  )
-}
 
 function Hero() {
   const ref = useRef<HTMLElement>(null)
@@ -165,44 +124,6 @@ function Cierre() {
   )
 }
 
-// The footer lies under the page: as the page scrolls off it, it fades in and the name rises out of the bottom edge.
-// Its content is held still against the screen while the footer's own box rises, so it reads as uncovered, not scrolled in.
-function Pie() {
-  const ref = useRef<HTMLElement>(null)
-  const live = useLive()
-  const { scrollYProgress } = useScroll({ target: ref, offset: ['start end', 'end end'] })
-  const y = useTransform(scrollYProgress, [0, 1], ['-100%', '0%'])
-  const opacity = useTransform(scrollYProgress, [0, 0.8], [0, 1])
-  const rise = useTransform(scrollYProgress, [0.3, 1], ['70%', '0%'])
-  return (
-    <footer
-      ref={ref}
-      className="footer"
-      // A link reached by keyboard while the page still covers it: finish uncovering, or its focus would be hidden.
-      onFocus={(e) => {
-        if (e.target.matches(':focus-visible')) window.scrollTo({ top: document.documentElement.scrollHeight })
-      }}
-    >
-      <motion.div className="footer-in" style={live ? { y, opacity } : undefined}>
-        <div className="footer-line">
-          <p>Grizz · ganancia real para comercios</p>
-          <nav aria-label="Secciones del pie">
-            {SECCIONES.map(([texto, href]) => (
-              <a key={href} href={href}>
-                {texto}
-              </a>
-            ))}
-          </nav>
-          <p className="footer-end">© 2026</p>
-        </div>
-        <motion.p className="footer-mark" aria-hidden="true" style={live ? { y: rise } : undefined}>
-          Grizz
-        </motion.p>
-      </motion.div>
-    </footer>
-  )
-}
-
 export default function App() {
   const [tema, elegir] = useTema()
   return (
@@ -211,7 +132,7 @@ export default function App() {
         Saltar al contenido
       </a>
       <div id="arriba" />
-      <Nav tema={tema} elegir={elegir} />
+      <Nav inicio="" tema={tema} elegir={elegir} />
       <main id="contenido">
         <Hero />
         <BearTrail />
@@ -221,7 +142,7 @@ export default function App() {
         <Preguntas />
         <Cierre />
       </main>
-      <Pie />
+      <Pie inicio="" />
     </>
   )
 }

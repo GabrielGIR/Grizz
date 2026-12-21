@@ -25,10 +25,11 @@ Vista de conjunto: [diseño del sistema](../arquitectura/diseno-del-sistema.md).
 | [0016](0016-identidad-usuarios-auth0.md) | Identidad con Auth0: claims, email verificado, una cuenta por email | aceptada |
 | [0017](0017-observabilidad-y-operacion.md) | Observabilidad y operación del despliegue | aceptada |
 | [0018](0018-datos-externos-cotizaciones-ipc.md) | Tareas programadas: cotizaciones del dólar, IPC y borrado de negocios | aceptada |
-| [0019](0019-landing-react-vite.md) | Landing en React + Vite dentro del repo, no en Framer | modificada por 0020 |
-| [0020](0020-prerender-landing.md) | Prerender de la landing en el build | modificada por 0021 |
+| [0019](0019-landing-react-vite.md) | Landing en React + Vite dentro del repo, no en Framer | modificada por 0020 y 0023 |
+| [0020](0020-prerender-landing.md) | Prerender de la landing en el build | modificada por 0021 y 0023 |
 | [0021](0021-bosque-dibujado-tema-oscuro.md) | Bosque dibujado en el tema oscuro, en lugar de fotos | modificada por 0022 |
 | [0022](0022-paisaje-dibujado-ambos-temas.md) | Paisaje dibujado también en el tema claro, y transición entre temas | aceptada |
+| [0023](0023-paginas-y-fuentes-propias-landing.md) | Landing con más de una página prerenderizada, y fuentes servidas por el sitio | aceptada |
 
 ## Plantilla para nuevos ADRs
 

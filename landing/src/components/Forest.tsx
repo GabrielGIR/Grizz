@@ -1,5 +1,6 @@
 import { motion, useTransform } from 'motion/react'
 import type { MotionValue } from 'motion/react'
+import { useLive } from '../theme'
 
 // Each bear's habitat, drawn instead of photographed. Dark, the black bear: ridges of pines at night, mist between them.
 // Light, the polar bear: no trees, only ice, from jagged peaks far away to a soft snow drift in front.
@@ -127,10 +128,10 @@ const LABEL = {
   claro: 'Picos de hielo y bancos de nieve bajo un cielo blanco, con bruma entre ellos.',
 }
 
-function Layer({ layer, index, progress }: { layer: Layer; index: number; progress: MotionValue<number> }) {
+function Layer({ layer, index, progress, live }: { layer: Layer; index: number; progress: MotionValue<number>; live: boolean }) {
   const y = useTransform(progress, (p) => `${p * layer.shift}%`)
   return (
-    <motion.div className="capa" style={{ y, ['--i' as string]: index }}>
+    <motion.div className="capa" style={live ? { y, ['--i' as string]: index } : { ['--i' as string]: index }}>
       <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMax slice">
         {layer.kind === 'ridge' ? (
           <path d={layer.d} className={`cresta-${index / 2 + 1}`} />
@@ -144,19 +145,20 @@ function Layer({ layer, index, progress }: { layer: Layer; index: number; progre
   )
 }
 
-/** progress: 0 at rest; the layers trail it by their depth. Both scenes are rendered; the CSS shows the one of <html data-tema>, so the prerendered page is right before React runs. */
+/** progress: 0 at rest; the layers trail it by their depth, and stay still with reduced motion. Both scenes are rendered; the CSS shows the one of <html data-tema>, so the prerendered page is right before React runs. */
 export function Forest({ name, progress }: { name: keyof typeof SCENES; progress: MotionValue<number> }) {
   const sky = useTransform(progress, (p) => `${p * 24}%`)
+  const live = useLive()
   const [cx, cy] = SCENES[name].sky
   return (['claro', 'oscuro'] as const).map((tema) => (
     <div key={tema} className={`bosque bosque-${name} bosque-${tema}`} role="img" aria-label={LABEL[tema]}>
-      <motion.div className="capa" style={{ y: sky }}>
+      <motion.div className="capa" style={live ? { y: sky } : undefined}>
         <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMax slice">
           <circle cx={cx} cy={cy} r={tema === 'claro' ? 56 : 34} className="astro" />
         </svg>
       </motion.div>
       {SCENES[name][tema].map((layer, i) => (
-        <Layer key={i} layer={layer} index={i} progress={progress} />
+        <Layer key={i} layer={layer} index={i} progress={progress} live={live} />
       ))}
     </div>
   ))

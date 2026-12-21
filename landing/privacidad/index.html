@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="es-AR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Política de privacidad · Grizz</title>
+    <meta
+      name="description"
+      content="Qué datos guarda Grizz, para qué, cuánto tiempo y cómo pedir que los corrijan o los borren."
+    />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <!-- The fonts are served from the site itself (public/fuentes, styles.css): the two the first screen needs load first. -->
+    <link rel="preload" href="/fuentes/cabinet-grotesk-500.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fuentes/switzer-400.woff2" as="font" type="font/woff2" crossorigin />
+    <script>
+      // Theme before first paint: the visitor's choice, else the system's.
+      ;(function () {
+        var t = null
+        try {
+          t = localStorage.getItem('grizz-tema')
+        } catch (e) {}
+        if (t !== 'claro' && t !== 'oscuro') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'oscuro' : 'claro'
+        document.documentElement.dataset.tema = t
+      })()
+    </script>
+  </head>
+  <body>
+    <div id="root" data-pagina="privacidad"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

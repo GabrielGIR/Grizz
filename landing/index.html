@@ -9,11 +9,9 @@
       content="Grizz calcula la ganancia del mes, el margen de cada producto y cuánto se comió la inflación. Probá 30 días gratis, sin tarjeta."
     />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <link rel="preconnect" href="https://api.fontshare.com" />
-    <link rel="preconnect" href="https://cdn.fontshare.com" crossorigin />
-    <!-- One family per request: Fontshare drops the second family when weights are comma-separated. -->
-    <link rel="stylesheet" href="https://api.fontshare.com/v2/css?f[]=switzer@400,500&display=swap" />
-    <link rel="stylesheet" href="https://api.fontshare.com/v2/css?f[]=cabinet-grotesk@500&display=swap" />
+    <!-- The fonts are served from the site itself (public/fuentes, styles.css): the two the first screen needs load first. -->
+    <link rel="preload" href="/fuentes/cabinet-grotesk-500.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fuentes/switzer-400.woff2" as="font" type="font/woff2" crossorigin />
     <script>
       // Theme before first paint: the visitor's choice, else the system's.
       ;(function () {
@@ -27,7 +25,7 @@
     </script>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root" data-pagina="inicio"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

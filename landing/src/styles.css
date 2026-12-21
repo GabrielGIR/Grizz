@@ -1,5 +1,31 @@
 /* Grizz landing. Light is the polar bear, dark is the black bear: one gray palette, two grounds. */
 
+/* Switzer and Cabinet Grotesk, by the Indian Type Foundry (ITF), from Fontshare under the ITF Free Font License.
+   Served from public/fuentes rather than Fontshare's CDN: no third-party request, and the page renders the same offline. */
+@font-face {
+  font-family: 'Switzer';
+  src: url('/fuentes/switzer-400.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Switzer';
+  src: url('/fuentes/switzer-500.woff2') format('woff2');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Cabinet Grotesk';
+  src: url('/fuentes/cabinet-grotesk-500.woff2') format('woff2');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
 :root {
   --ground: #e9e9e6;
   --surface: #dcdcd8;
@@ -337,17 +363,6 @@ h3 {
 @keyframes caret {
   50% {
     opacity: 0;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .caret,
-  .faq-pane p,
-  .oso-pata,
-  .oso-cuerpo,
-  .niebla,
-  .bosque-hero .capa svg {
-    animation: none;
   }
 }
 
@@ -1199,6 +1214,8 @@ h3 {
   font: 500 min(calc((100vw - 2 * var(--m)) / 2.04), calc((100svh - 160px) / 0.8)) / 0.74 var(--display);
   letter-spacing: -0.06em;
   white-space: nowrap;
+  /* Its glyph box rises above its own line, over the links: it must never take their clicks. */
+  pointer-events: none;
 }
 
 /* Tablet and phone: the photo holds the headline, the rest sits on the ground below */
@@ -1374,5 +1391,131 @@ h3 {
 
   .footer-end {
     justify-self: start;
+  }
+}
+
+/* Privacy policy (Privacidad.tsx): the landing's frame around a quiet column of text, with its index alongside. */
+
+.legal {
+  padding: calc(var(--gap) * 0.75) var(--m) 0;
+}
+
+.legal-head h1 {
+  font: 500 var(--l) / 0.95 var(--display);
+  letter-spacing: -0.03em;
+}
+
+.legal-head .lead {
+  margin-top: 28px;
+}
+
+.legal-head .note {
+  margin-top: 16px;
+}
+
+.legal-body {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  column-gap: var(--col-gap);
+  margin-top: clamp(64px, 8vw, 128px);
+}
+
+.legal-index {
+  grid-column: 1 / 4;
+  align-self: start;
+  position: sticky;
+  top: 32px;
+}
+
+.legal-index ol {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--small);
+  counter-reset: indice;
+}
+
+.legal-index li {
+  counter-increment: indice;
+}
+
+.legal-index a {
+  display: inline-flex;
+  gap: 12px;
+  color: var(--muted);
+  text-decoration: none;
+  transition: color 0.2s ease;
+}
+
+.legal-index a::before {
+  content: counter(indice, decimal-leading-zero);
+  font-variant-numeric: tabular-nums;
+}
+
+.legal-index a:hover {
+  color: var(--ink);
+}
+
+.legal-text {
+  grid-column: 5 / 12;
+  max-width: 62ch;
+}
+
+.legal-text section {
+  scroll-margin-top: 32px;
+}
+
+.legal-text section + section {
+  margin-top: 56px;
+  padding-top: 32px;
+  border-top: 1px solid var(--line);
+}
+
+.legal-text h2 {
+  margin-bottom: 16px;
+  font: 500 var(--mid) / 1.25 var(--text);
+  letter-spacing: -0.01em;
+}
+
+.legal-text p + p {
+  margin-top: 1em;
+}
+
+.legal-text a {
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+
+/* The owner's data still missing: visible as a blank to fill, never passed off as real. */
+.pendiente {
+  padding: 0 4px;
+  border: 1px dashed var(--muted);
+  color: var(--muted);
+  font-style: italic;
+}
+
+@media (max-width: 1099px) {
+  .legal-index {
+    position: static;
+    grid-column: 1 / -1;
+    margin-bottom: 56px;
+  }
+
+  .legal-text {
+    grid-column: 1 / -1;
+  }
+}
+
+/* Reduced motion: last in the file, so it wins over every rule above that declares an animation. */
+@media (prefers-reduced-motion: reduce) {
+  .caret,
+  .faq-pane p,
+  .oso-pata,
+  .oso-cuerpo,
+  .niebla,
+  .bosque-hero .capa svg {
+    animation: none;
   }
 }
