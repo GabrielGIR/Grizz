@@ -1,0 +1,673 @@
+openapi: 3.1.0
+info:
+  title: Grizz API
+  version: 0.1.0
+  description: |
+    Contrato de la API de Grizz, escrito antes que el código (ADR-0006), con las convenciones de ADR-0015:
+    montos, costos y cantidades como texto decimal; instantes RFC 3339; el cliente genera el UUID v7 de lo que crea;
+    errores como application/problem+json (RFC 9457).
+
+    Primera entrega: lo que usan el marco de la app, el dashboard del dueño y la pantalla de venta.
+    Las rutas con datos de negocio llevan el header X-Negocio-Id.
+servers:
+  - url: /v1
+
+security:
+  - auth0: []
+
+tags:
+  - name: cuenta
+  - name: catalogo
+  - name: ventas
+  - name: analisis
+
+paths:
+  /me:
+    get:
+      tags: [cuenta]
+      operationId: obtenerYo
+      summary: El usuario y los negocios a los que pertenece
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Yo' }
+        '401': { $ref: '#/components/responses/Problema' }
+
+  /me/permisos:
+    get:
+      tags: [cuenta]
+      operationId: obtenerPermisos
+      summary: Plan, estado, funciones, límites y rol en el negocio (CU-22)
+      parameters:
+        - $ref: '#/components/parameters/NegocioId'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Permisos' }
+        '401': { $ref: '#/components/responses/Problema' }
+        '403': { $ref: '#/components/responses/Problema' }
+
+  /sucursales:
+    get:
+      tags: [cuenta]
+      operationId: listarSucursales
+      summary: Sucursales activas del negocio
+      parameters:
+        - $ref: '#/components/parameters/NegocioId'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Sucursal' }
+        '403': { $ref: '#/components/responses/Problema' }
+
+  /variantes:
+    get:
+      tags: [catalogo]
+      operationId: buscarVariantes
+      summary: Buscar qué vender, por nombre, SKU o código de barras (CU-12)
+      description: Devuelve el precio de lista y el stock en la sucursal pedida. Sin `buscar`, las más vendidas.
+      parameters:
+        - $ref: '#/components/parameters/NegocioId'
+        - name: sucursal_id
+          in: query
+          required: true
+          schema: { $ref: '#/components/schemas/Id' }
+        - name: buscar
+          in: query
+          schema: { type: string, maxLength: 100 }
+        - $ref: '#/components/parameters/Limite'
+        - $ref: '#/components/parameters/Despues'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, siguiente]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/VarianteVenta' }
+                  siguiente: { $ref: '#/components/schemas/Cursor' }
+        '403': { $ref: '#/components/responses/Problema' }
+
+  /promociones:
+    get:
+      tags: [ventas]
+      operationId: listarPromociones
+      summary: Promociones vigentes y activas, para elegir al vender (RN-13, RN-14)
+      parameters:
+        - $ref: '#/components/parameters/NegocioId'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Promocion' }
+
+  /ventas/vista-previa:
+    post:
+      tags: [ventas]
+      operationId: previsualizarVenta
+      summary: Calcula una venta sin registrarla
+      description: |
+        Los totales los calcula siempre el servidor (ADR-0015): el front muestra esta respuesta mientras se arma la venta.
+        No descuenta stock ni consume numeración. Aplica las mismas reglas que registrar (RN-12 a RN-15),
+        pero informa los problemas en la respuesta en lugar de rechazarla, salvo los de permiso.
+      parameters:
+        - $ref: '#/components/parameters/NegocioId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BorradorVenta' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/VistaPrevia' }
+        '403': { $ref: '#/components/responses/Problema' }
+        '422': { $ref: '#/components/responses/Problema' }
+
+  /ventas:
+    post:
+      tags: [ventas]
+      operationId: registrarVenta
+      summary: Registrar una venta (CU-12)
+      description: |
+        Idempotente por `id` (ADR-0015): repetir el pedido devuelve la venta ya registrada con 200.
+        `total` es el que mostró el cliente; si no coincide con el que calcula el servidor, 409.
+      parameters:
+        - $ref: '#/components/parameters/NegocioId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/VentaNueva' }
+      responses:
+        '201':
+          description: Registrada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Venta' }
+        '200':
+          description: Ya estaba registrada con ese id
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Venta' }
+        '402': { $ref: '#/components/responses/Problema' }
+        '403': { $ref: '#/components/responses/Problema' }
+        '409': { $ref: '#/components/responses/Problema' }
+        '422': { $ref: '#/components/responses/Problema' }
+
+  /ventas/{id}:
+    get:
+      tags: [ventas]
+      operationId: obtenerVenta
+      summary: Una venta, con lo necesario para su comprobante (CU-16)
+      parameters:
+        - $ref: '#/components/parameters/NegocioId'
+        - name: id
+          in: path
+          required: true
+          schema: { $ref: '#/components/schemas/Id' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Venta' }
+        '404': { $ref: '#/components/responses/Problema' }
+
+  /dashboard:
+    get:
+      tags: [analisis]
+      operationId: obtenerDashboard
+      summary: El mes del negocio, solo para el dueño (CU-18)
+      description: |
+        Totales de los documentos no anulados del mes, en la zona horaria del negocio (RN-03, RN-19).
+        `expresado` elige la unidad de todos los montos: `pesos` (de cada mes), `reales` (pesos del último mes con IPC, RN-21),
+        `oficial` o `blue` (dólares de cada día, RN-22). Las tres últimas son de Pro: sin la función, 403.
+      parameters:
+        - $ref: '#/components/parameters/NegocioId'
+        - name: mes
+          in: query
+          description: Sin `mes`, el mes en curso en la zona horaria del negocio. La respuesta dice cuál es (`mes`, `en_curso`).
+          schema: { $ref: '#/components/schemas/Mes' }
+        - name: expresado
+          in: query
+          schema:
+            type: string
+            enum: [pesos, reales, oficial, blue]
+            default: pesos
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Dashboard' }
+        '403': { $ref: '#/components/responses/Problema' }
+        '422':
+          description: Un mes posterior al actual.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problema' }
+
+components:
+  securitySchemes:
+    auth0:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Access token de Auth0 para la audience de la API (ADR-0010, ADR-0016).
+
+  parameters:
+    NegocioId:
+      name: X-Negocio-Id
+      in: header
+      required: true
+      schema: { $ref: '#/components/schemas/Id' }
+    Limite:
+      name: limite
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+    Despues:
+      name: despues
+      in: query
+      schema: { $ref: '#/components/schemas/Id' }
+
+  responses:
+    Problema:
+      description: Error (RFC 9457)
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problema' }
+
+  schemas:
+    Id:
+      type: string
+      format: uuid
+      description: UUID v7 (ADR-0009)
+    Cursor:
+      oneOf:
+        - { $ref: '#/components/schemas/Id' }
+        - { type: 'null' }
+    Instante:
+      type: string
+      format: date-time
+    Mes:
+      type: string
+      pattern: '^\d{4}-(0[1-9]|1[0-2])$'
+      examples: ['2026-11']
+    Monto:
+      type: string
+      pattern: '^-?\d{1,12}(\.\d{1,2})?$'
+      examples: ['4820000.00']
+    Costo:
+      type: string
+      pattern: '^-?\d{1,12}(\.\d{1,4})?$'
+    Cantidad:
+      type: string
+      pattern: '^\d{1,9}(\.\d{1,3})?$'
+      examples: ['2', '1.250']
+    Porcentaje:
+      type: string
+      description: Con un decimal, sin el signo %. Puede ser negativo.
+      pattern: '^-?\d{1,4}(\.\d)?$'
+      examples: ['12.7']
+    Rol:
+      type: string
+      enum: [dueno, encargado, empleado]
+    MedioPago:
+      type: string
+      enum: [efectivo, debito, credito, transferencia, mercado_pago, otro]
+    Unidad:
+      type: string
+      enum: [unidad, kg, litro, metro]
+
+    Problema:
+      type: object
+      required: [type, title, status]
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        variante_id:
+          $ref: '#/components/schemas/Id'
+          description: En un 409 por falta de stock, la variante que no alcanzó.
+
+    Yo:
+      type: object
+      required: [usuario, membresias]
+      properties:
+        usuario:
+          type: object
+          required: [id, nombre, email]
+          properties:
+            id: { $ref: '#/components/schemas/Id' }
+            nombre: { type: string }
+            email: { type: string, format: email }
+        membresias:
+          type: array
+          items:
+            type: object
+            required: [negocio, rol, sucursal_id]
+            properties:
+              negocio:
+                type: object
+                required: [id, nombre, zona_horaria]
+                properties:
+                  id: { $ref: '#/components/schemas/Id' }
+                  nombre: { type: string }
+                  zona_horaria: { type: string, examples: ['America/Argentina/Buenos_Aires'] }
+              rol: { $ref: '#/components/schemas/Rol' }
+              sucursal_id:
+                description: La sucursal fija del encargado o del empleado; null para el dueño.
+                oneOf:
+                  - { $ref: '#/components/schemas/Id' }
+                  - { type: 'null' }
+
+    Permisos:
+      type: object
+      required: [rol, sucursal_id, plan, estado, prueba_hasta, plan_vence_en, funciones, limites, uso]
+      properties:
+        rol: { $ref: '#/components/schemas/Rol' }
+        sucursal_id:
+          oneOf:
+            - { $ref: '#/components/schemas/Id' }
+            - { type: 'null' }
+        plan:
+          description: El plan contratado; null durante la prueba (que tiene las funciones de Pro, RN-27).
+          oneOf:
+            - { type: string, enum: [basico, pro, avanzado] }
+            - { type: 'null' }
+        estado:
+          type: string
+          enum: [en_prueba, activa, vencida, baja_solicitada]
+          description: vencida y baja_solicitada son solo lectura (RN-28, RN-30).
+        prueba_hasta: { $ref: '#/components/schemas/Instante' }
+        plan_vence_en:
+          oneOf:
+            - { $ref: '#/components/schemas/Instante' }
+            - { type: 'null' }
+        funciones:
+          type: array
+          description: Las funciones del plan (guía de permisos por plan).
+          items:
+            type: string
+            enum: [exportar_excel, alertas_stock, ajuste_inflacion, importar_csv, actualizar_precios, flujo_de_caja, integraciones, comparacion_periodos]
+        limites:
+          type: object
+          required: [sucursales, usuarios]
+          properties:
+            sucursales: { type: integer }
+            usuarios: { type: integer, description: Sin contar al dueño. 0 es sin límite. }
+        uso:
+          type: object
+          required: [sucursales, usuarios]
+          properties:
+            sucursales: { type: integer }
+            usuarios: { type: integer }
+
+    Sucursal:
+      type: object
+      required: [id, nombre]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        nombre: { type: string }
+
+    VarianteVenta:
+      type: object
+      required: [id, producto_id, producto, valores, categoria_id, categoria, unidad, sku, codigo_barras, precio, stock]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        producto_id: { $ref: '#/components/schemas/Id' }
+        producto: { type: string, examples: ['Casco integral'] }
+        valores:
+          type: array
+          description: Un valor por atributo del producto (RN-04), en su orden. Vacío si no tiene atributos.
+          items:
+            type: object
+            required: [atributo, valor]
+            properties:
+              atributo: { type: string, examples: ['Talle'] }
+              valor: { type: string, examples: ['M'] }
+        categoria_id: { $ref: '#/components/schemas/Id' }
+        categoria: { type: string }
+        unidad: { $ref: '#/components/schemas/Unidad' }
+        sku: { type: ['string', 'null'] }
+        codigo_barras: { type: ['string', 'null'] }
+        precio: { $ref: '#/components/schemas/Monto' }
+        stock:
+          $ref: '#/components/schemas/Cantidad'
+          description: En la sucursal pedida.
+
+    Promocion:
+      type: object
+      required: [id, nombre, tipo, desde, hasta]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        nombre: { type: string, examples: ['10 % en cascos'] }
+        tipo: { type: string, enum: [porcentaje, cantidad, medio_pago] }
+        porcentaje: { $ref: '#/components/schemas/Porcentaje' }
+        lleva: { type: integer, minimum: 2 }
+        paga: { type: integer, minimum: 1 }
+        medio_pago: { $ref: '#/components/schemas/MedioPago' }
+        producto_ids:
+          type: array
+          items: { $ref: '#/components/schemas/Id' }
+        categoria_ids:
+          type: array
+          items: { $ref: '#/components/schemas/Id' }
+        desde: { $ref: '#/components/schemas/Instante' }
+        hasta: { $ref: '#/components/schemas/Instante' }
+
+    LineaPedida:
+      type: object
+      required: [variante_id, cantidad]
+      properties:
+        variante_id: { $ref: '#/components/schemas/Id' }
+        cantidad: { $ref: '#/components/schemas/Cantidad' }
+        precio_manual:
+          $ref: '#/components/schemas/Monto'
+          description: Solo encargado o dueño (RN-12). Una línea con precio manual no lleva promoción (RN-14).
+        promocion_id: { $ref: '#/components/schemas/Id' }
+
+    PagoPedido:
+      type: object
+      required: [medio, monto]
+      properties:
+        medio: { $ref: '#/components/schemas/MedioPago' }
+        monto: { $ref: '#/components/schemas/Monto' }
+
+    BorradorVenta:
+      type: object
+      required: [sucursal_id, lineas, pagos]
+      properties:
+        sucursal_id: { $ref: '#/components/schemas/Id' }
+        lineas:
+          type: array
+          maxItems: 200
+          items: { $ref: '#/components/schemas/LineaPedida' }
+        pagos:
+          type: array
+          maxItems: 6
+          items: { $ref: '#/components/schemas/PagoPedido' }
+        promocion_medio_id:
+          $ref: '#/components/schemas/Id'
+          description: Promoción por medio de pago; aplica solo si la venta se paga entera con ese medio (RN-13).
+
+    VentaNueva:
+      allOf:
+        - $ref: '#/components/schemas/BorradorVenta'
+        - type: object
+          required: [id, total]
+          properties:
+            id: { $ref: '#/components/schemas/Id' }
+            lineas: { minItems: 1 }
+            pagos: { minItems: 1 }
+            total: { $ref: '#/components/schemas/Monto' }
+
+    VistaPrevia:
+      type: object
+      required: [lineas, promociones_medio, promocion_medio_aplica, subtotal, descuento_medio_pago, total, pagado, falta]
+      properties:
+        lineas:
+          type: array
+          items:
+            type: object
+            required: [variante_id, cantidad, precio_lista, precio_cobrado, promociones, promocion_id, importe, descuento_medio_pago, total, stock, alcanza]
+            properties:
+              variante_id: { $ref: '#/components/schemas/Id' }
+              cantidad: { $ref: '#/components/schemas/Cantidad' }
+              precio_lista: { $ref: '#/components/schemas/Monto' }
+              precio_cobrado:
+                $ref: '#/components/schemas/Monto'
+                description: Por unidad, después de la promoción de la línea o del precio manual.
+              promociones:
+                type: array
+                description: Las promociones vigentes que se pueden elegir para esta línea.
+                items: { $ref: '#/components/schemas/Id' }
+              promocion_id:
+                description: La aplicada; null si se pidió una que no corresponde.
+                oneOf:
+                  - { $ref: '#/components/schemas/Id' }
+                  - { type: 'null' }
+              importe:
+                $ref: '#/components/schemas/Monto'
+                description: La cantidad al precio cobrado, con la promoción de la línea; antes del descuento por medio de pago.
+              descuento_medio_pago:
+                $ref: '#/components/schemas/Monto'
+                description: Su parte del descuento por medio de pago (RN-15).
+              total:
+                $ref: '#/components/schemas/Monto'
+                description: Importe menos su parte del descuento por medio de pago. Lo que la línea aporta a la venta.
+              stock: { $ref: '#/components/schemas/Cantidad' }
+              alcanza: { type: boolean }
+        promociones_medio:
+          type: array
+          description: Las promociones por medio de pago vigentes.
+          items: { $ref: '#/components/schemas/Id' }
+        promocion_medio_aplica:
+          type: boolean
+          description: Si la promoción por medio de pago pedida aplica a los pagos cargados.
+        subtotal:
+          $ref: '#/components/schemas/Monto'
+          description: La suma de los importes de las líneas.
+        descuento_medio_pago:
+          $ref: '#/components/schemas/Monto'
+          description: El de la promoción por medio de pago, si aplica (RN-13); si no, 0.
+        total:
+          $ref: '#/components/schemas/Monto'
+          description: Subtotal menos el descuento por medio de pago.
+        pagado: { $ref: '#/components/schemas/Monto' }
+        falta:
+          $ref: '#/components/schemas/Monto'
+          description: Total menos pagado; negativo si se pagó de más.
+
+    Venta:
+      type: object
+      required: [id, numero, negocio, sucursal, vendedor, creado_en, lineas, pagos, subtotal, descuento_medio_pago, total, anulado_en]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        numero:
+          type: string
+          description: Correlativo por sucursal (RN-18).
+          examples: ['0001-00000318']
+        negocio:
+          type: object
+          required: [nombre]
+          properties:
+            nombre: { type: string }
+        sucursal: { $ref: '#/components/schemas/Sucursal' }
+        vendedor:
+          type: object
+          required: [nombre]
+          properties:
+            nombre: { type: string }
+        creado_en: { $ref: '#/components/schemas/Instante' }
+        lineas:
+          type: array
+          items:
+            type: object
+            required: [descripcion, cantidad, precio_lista, precio_cobrado, promocion, importe, total]
+            properties:
+              descripcion: { type: string, examples: ['Casco integral · Talle M · Negro'] }
+              cantidad: { $ref: '#/components/schemas/Cantidad' }
+              precio_lista: { $ref: '#/components/schemas/Monto' }
+              precio_cobrado: { $ref: '#/components/schemas/Monto' }
+              promocion: { type: ['string', 'null'], description: Nombre de la promoción aplicada. }
+              importe:
+                $ref: '#/components/schemas/Monto'
+                description: Como en la vista previa, antes del descuento por medio de pago.
+              total:
+                $ref: '#/components/schemas/Monto'
+                description: Después de su parte del descuento por medio de pago; la base de una devolución (RN-16).
+        pagos:
+          type: array
+          items: { $ref: '#/components/schemas/PagoPedido' }
+        promocion_medio: { type: ['string', 'null'] }
+        subtotal: { $ref: '#/components/schemas/Monto' }
+        descuento_medio_pago: { $ref: '#/components/schemas/Monto' }
+        total: { $ref: '#/components/schemas/Monto' }
+        anulado_en:
+          oneOf:
+            - { $ref: '#/components/schemas/Instante' }
+            - { type: 'null' }
+
+    Resumen:
+      type: object
+      required: [ventas, devoluciones, costo, gastos, ganancia, margen]
+      properties:
+        ventas: { $ref: '#/components/schemas/Monto' }
+        devoluciones: { $ref: '#/components/schemas/Monto' }
+        costo:
+          $ref: '#/components/schemas/Monto'
+          description: Costo de lo vendido, neto de devoluciones (RN-10, RN-19).
+        gastos: { $ref: '#/components/schemas/Monto' }
+        ganancia: { $ref: '#/components/schemas/Monto' }
+        margen:
+          $ref: '#/components/schemas/Porcentaje'
+          description: Ganancia sobre ventas netas de devoluciones.
+
+    FilaMargen:
+      type: object
+      required: [id, nombre, ventas, costo, ganancia, margen]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        nombre: { type: string }
+        ventas: { $ref: '#/components/schemas/Monto' }
+        costo: { $ref: '#/components/schemas/Monto' }
+        ganancia: { $ref: '#/components/schemas/Monto' }
+        margen:
+          $ref: '#/components/schemas/Porcentaje'
+          description: Margen bruto, sin gastos.
+
+    Dashboard:
+      type: object
+      required: [mes, expresado, hasta, en_curso, ipc, resumen, anterior, serie, por_producto, por_categoria, por_medio]
+      properties:
+        mes: { $ref: '#/components/schemas/Mes' }
+        expresado: { type: string, enum: [pesos, reales, oficial, blue] }
+        hasta:
+          type: string
+          format: date
+          description: El último día incluido. Antes de fin de mes si el mes está en curso.
+        en_curso: { type: boolean }
+        ipc:
+          type: object
+          required: [base, pendiente]
+          description: Solo cuenta con expresado=reales.
+          properties:
+            base:
+              $ref: '#/components/schemas/Mes'
+              description: El último mes con IPC publicado; los montos están en pesos de ese mes.
+            pendiente:
+              type: boolean
+              description: El IPC de este mes todavía no se publicó (RN-21).
+        resumen: { $ref: '#/components/schemas/Resumen' }
+        anterior:
+          description: El mes anterior completo, en la misma unidad. null si no hay datos.
+          oneOf:
+            - { $ref: '#/components/schemas/Resumen' }
+            - { type: 'null' }
+        serie:
+          type: array
+          description: Este mes y los cinco anteriores, en la misma unidad.
+          items:
+            type: object
+            required: [mes, ventas, ganancia, pendiente]
+            properties:
+              mes: { $ref: '#/components/schemas/Mes' }
+              ventas: { $ref: '#/components/schemas/Monto' }
+              ganancia: { $ref: '#/components/schemas/Monto' }
+              pendiente: { type: boolean, description: 'Con expresado=reales: mes sin IPC publicado.' }
+        por_producto:
+          type: array
+          description: Ordenado por ventas, de mayor a menor.
+          items: { $ref: '#/components/schemas/FilaMargen' }
+        por_categoria:
+          type: array
+          items: { $ref: '#/components/schemas/FilaMargen' }
+        por_medio:
+          type: array
+          description: Ventas por medio de pago, netas de devoluciones reintegradas por ese medio.
+          items:
+            type: object
+            required: [medio, monto]
+            properties:
+              medio: { $ref: '#/components/schemas/MedioPago' }
+              monto: { $ref: '#/components/schemas/Monto' }

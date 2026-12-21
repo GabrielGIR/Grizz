@@ -11,7 +11,8 @@ SaaS de análisis para comercios de Argentina: con lo que el negocio ya registra
 | Documentación (requisitos, arquitectura, ADRs, guías) | [`docs/`](docs/) | Lista |
 | Landing (React + Vite, prerenderizada) | [`landing/`](landing/) | Lista |
 | API (Go + `net/http`, Postgres/Neon) | `api/` | Sin empezar |
-| App web (React + Vite) | `client/` | Sin empezar |
+| Contrato de la API (OpenAPI) | [`openapi.yaml`](openapi.yaml) | Marco, dashboard y venta |
+| App web (React + Vite) | [`client/`](client/) | Marco, dashboard y venta, con API simulada ([ADR-0024](docs/adr/0024-app-con-api-simulada.md)) |
 | Infraestructura (Terraform, AWS) | `infra/` | Sin empezar |
 
 ## Por dónde empezar

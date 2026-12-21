@@ -30,6 +30,7 @@ Vista de conjunto: [diseño del sistema](../arquitectura/diseno-del-sistema.md).
 | [0021](0021-bosque-dibujado-tema-oscuro.md) | Bosque dibujado en el tema oscuro, en lugar de fotos | modificada por 0022 |
 | [0022](0022-paisaje-dibujado-ambos-temas.md) | Paisaje dibujado también en el tema claro, y transición entre temas | aceptada |
 | [0023](0023-paginas-y-fuentes-propias-landing.md) | Landing con más de una página prerenderizada, y fuentes servidas por el sitio | aceptada |
+| [0024](0024-app-con-api-simulada.md) | App web en `client/`, construida antes que la API contra el contrato y una API simulada | aceptada |
 
 ## Plantilla para nuevos ADRs
 
