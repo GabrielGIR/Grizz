@@ -25,6 +25,8 @@ Grizz es una herramienta de análisis para comercios: con lo que el negocio ya r
 - Medios de pago: efectivo, débito, crédito, transferencia, Mercado Pago, otro; una venta puede pagarse con varios.
 - Promociones con vigencia (porcentaje, lleve N pague M, descuento por medio de pago).
 - Comprobante en PDF, A4 o ticket de 80 mm.
+- Condición frente al IVA elegida al crear el negocio (monotributista o Responsable Inscripto); para un RI la ganancia se calcula sin IVA.
+- Precios de lista y promociones por sucursal; un solo descuento por línea.
 - Roles: dueño (uno por negocio), encargado y empleado, con sucursal fija; invitación por link de 7 días.
 
 ## Capabilities and Constraints

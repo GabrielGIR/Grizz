@@ -1,7 +1,7 @@
 # Diseño del sistema — Grizz (backend)
 
 > Vista de conjunto. Las decisiones y sus motivos están en los [ADR](../adr/README.md); qué hace el producto, en los [requisitos del MVP](../requisitos/mvp.md). Este documento los une y no los repite.
-> Estado: 15/12/2026, antes de escribir código.
+> Estado: 15/12/2026, antes de escribir código. Actualizado el 21/12/2026 con las decisiones D-1 a D-7 de la [revisión del backend](../revisiones/2026-12-21-revision-backend.md); los hallazgos C, I y M de esa revisión todavía no están incorporados.
 
 ---
 
@@ -86,10 +86,10 @@ api/
 | Paquete | Tablas |
 |---------|--------|
 | `nucleo` | `negocios`, `sucursales`, `usuarios`, `membresias`, `invitaciones`, `contadores`, `proveedores`, `ventas`, `venta_lineas`, `venta_pagos`, `promociones`, `devoluciones`, `devolucion_lineas`, `gastos`, `gasto_categorias`, `cotizaciones_dolar`, `ipc_mensual` |
-| `inventario` | `categorias`, `productos`, `variantes`, `stock`, `movimientos_stock`, `compras`, `compra_lineas`, `ajustes`, `transferencias` |
+| `inventario` | `categorias`, `productos`, `variantes`, `precios`, `stock`, `movimientos_stock`, `compras`, `compra_lineas`, `ajustes`, `transferencias` |
 
 - `compras` es del módulo `inventario`: comprar mercadería solo tiene sentido con stock. Un rubro sin inventario (peluquería) registra sus gastos en `gastos`.
-- **Excepciones declaradas a "un módulo es dueño de sus tablas"**: `venta_lineas` y `devolucion_lineas` tienen `variante_id`, y `promociones` tiene `categoria_id` y `producto_id`, con FK hacia tablas de `inventario`. La regla de ADR-0001 rige para el **código**: el núcleo guarda los IDs, pero no lee esas tablas. Al vender, el núcleo llama a los *hooks* que el módulo registró al arrancar: `inventario.Precios(tx, variantes)` (precio de lista, producto y categoría de cada variante, para elegir promociones) e `inventario.DescontarStock(tx, lineas)` (devuelve el costo unitario de cada línea).
+- **Excepciones declaradas a "un módulo es dueño de sus tablas"**: `venta_lineas` y `devolucion_lineas` tienen `variante_id`, y `promociones` tiene `categoria_id` y `producto_id`, con FK hacia tablas de `inventario`. La regla de ADR-0001 rige para el **código**: el núcleo guarda los IDs, pero no lee esas tablas. Al vender, el núcleo llama a los *hooks* que el módulo registró al arrancar: `inventario.Precios(tx, sucursal, variantes)` (precio de lista en esa sucursal, alícuota de IVA, producto y categoría de cada variante, para elegir promociones) e `inventario.DescontarStock(tx, lineas)` (devuelve el costo unitario de cada línea).
 - Los límites entre paquetes se controlan con `depguard` en CI: `nucleo` no puede importar `modulos/...`, y un módulo no puede importar otro.
 
 ---
@@ -116,7 +116,7 @@ sequenceDiagram
 ```
 
 - Todo request con datos de negocio corre en **una** transacción, incluidas las lecturas ([guía de RLS](../guias/rls.md), sección 4).
-- **Rol y sucursal**: la membresía da el rol y, para encargado y empleado, su única sucursal. El permiso del rol se chequea al inicio de cada caso de uso con la [matriz de los requisitos](../requisitos/mvp.md#2-roles); una operación sobre otra sucursal responde `403`.
+- **Rol y sucursal**: la membresía da el rol y, para encargado y empleado, su única sucursal. El permiso del rol se chequea al inicio de cada caso de uso con la [matriz de los requisitos](../requisitos/mvp.md#2-roles); una operación sobre otra sucursal responde `403`, y los listados (ventas, stock, precios, promociones, reportes) se filtran por su sucursal en la consulta.
 - Las rutas sin negocio (`GET /v1/me`, `GET /v1/negocios`, `POST /v1/negocios`) usan `EnUsuario`: pasos 6 y 9, sin 7 ni 8.
 - Errores: `400`/`422` validación, `401` token, `402` plan, `403` rol, sucursal o sin membresía, `404` no existe o es de otro negocio (indistinguibles a propósito), `409` conflicto de negocio (sin stock, anulación imposible, email ya usado, límite al bajar de plan).
 
@@ -128,14 +128,14 @@ sequenceDiagram
 
 1. `INSERT ... ON CONFLICT (id) DO NOTHING` con el UUID del cliente; si ya existía, devolver la existente ([ADR-0015](../adr/0015-convenciones-api.md)).
 2. Correlativo: `UPDATE contadores SET ultimo = ultimo + 1 ... RETURNING ultimo` ([ADR-0009](../adr/0009-uuid-v7.md)).
-3. Precios: el servidor toma el precio de lista de cada variante y valida cada promoción elegida (vigente, aplicable a esa línea o al medio de pago, una por línea). Un precio distinto del de lista sin promoción solo se acepta si el rol es encargado o dueño. El descuento por medio de pago se reparte entre las líneas. **El total lo calcula el servidor**; el que manda el cliente solo se compara.
+3. Precios: el servidor toma el precio de lista de cada variante **en la sucursal de la venta** y valida cada promoción elegida (vigente, de esa sucursal o de todas, aplicable a esa línea). **Un solo descuento por línea**: promoción, descuento por medio de pago o precio manual, nunca dos. Una promoción de cantidad que combina variantes se evalúa sobre todas las líneas de su alcance. Un precio distinto del de lista sin promoción solo se acepta si el rol es encargado o dueño. El descuento por medio de pago se reparte entre las líneas sin otro descuento. Cada línea guarda la alícuota de IVA vigente (0 si el negocio es monotributista). **El total lo calcula el servidor**; el que manda el cliente solo se compara.
 4. Líneas ordenadas por `variante_id`; por cada una, el hook de inventario descuenta stock con el `UPDATE` condicional, inserta el movimiento y devuelve el `costo_promedio`, que se fija en `venta_lineas.costo_unitario` ([ADR-0013](../adr/0013-anulacion-compras-y-concurrencia-stock.md)).
 5. Si alguna línea no tiene stock: `ROLLBACK` y `409` con la variante que falló.
 6. Los pagos (`venta_pagos`) deben sumar el total.
 
 **Devolución**: bloquea la venta (`SELECT ... FOR UPDATE`), verifica que la cantidad no supere lo vendido menos lo ya devuelto, calcula el reintegro con el precio cobrado por unidad de cada línea, y reingresa el stock al `costo_unitario` fijado en la venta (movimiento `devolucion`).
 
-**Anular una venta**: `UPDATE ventas SET anulado_* WHERE id = $1 AND anulado_en IS NULL` y sin devoluciones; por cada línea, movimiento `anulacion_venta` que reingresa al costo fijado.
+**Anular una venta**: solo hasta el último día del mes de la venta, en la zona del negocio (RN-17). `SELECT ... FROM ventas WHERE id = $1 FOR UPDATE`; después, en sentencias aparte, verificar que no tenga devoluciones y que siga en su mes; `UPDATE ventas SET anulado_*`; por cada línea, movimiento `anulacion_venta` que reingresa al costo fijado. La devolución toma el mismo bloqueo y verifica `anulado_en IS NULL`, así las dos no pueden pasar a la vez.
 
 **Anular una compra**: rechazada si hubo salidas posteriores ([ADR-0013](../adr/0013-anulacion-compras-y-concurrencia-stock.md)).
 
@@ -156,24 +156,25 @@ Todas las tablas: `id uuid` v7, `negocio_id` (salvo `usuarios`, `negocios` y los
 
 | Tabla | Columnas clave | `app_api` puede |
 |-------|----------------|-----------------|
-| `negocios` | `nombre`, `plan`, `plan_vence_en`, `prueba_hasta`, `estado`, `baja_solicitada_en`, `zona_horaria` | SELECT, INSERT, UPDATE |
+| `negocios` | `nombre`, `plan`, `plan_vence_en`, `prueba_hasta`, `estado`, `baja_solicitada_en`, `zona_horaria`, `condicion_iva` (`monotributo`, `responsable_inscripto`) | SELECT, INSERT, UPDATE |
 | `usuarios` | `auth0_sub` UNIQUE, `email` UNIQUE, `nombre` | SELECT, INSERT, UPDATE |
 | `membresias` | `usuario_id`, `rol` (`dueno`, `encargado`, `empleado`), `sucursal_id` (null para el dueño), `baja_en`; UNIQUE `(negocio_id, usuario_id)` | SELECT, INSERT, UPDATE |
 | `invitaciones` | `token_hash` UNIQUE, `rol`, `sucursal_id`, `vence_en`, `usada_en`, `usada_por`, `revocada_en` | SELECT, INSERT, UPDATE |
 | `sucursales` | `nombre`, `archivado_en` | SELECT, INSERT, UPDATE |
 | `contadores` | `sucursal_id`, `tipo`, `ultimo` | SELECT, INSERT, UPDATE |
 | `categorias`, `gasto_categorias` | `nombre` UNIQUE por negocio, `archivado_en` | SELECT, INSERT, UPDATE |
-| `productos` | `categoria_id`, `unidad`, `descripcion`, `atributos` (hasta 3 nombres), `archivado_en` | SELECT, INSERT, UPDATE |
-| `variantes` | `producto_id`, `valores` (uno por atributo), `precio`, `sku` y `codigo_barras` UNIQUE por negocio, `archivado_en` | SELECT, INSERT, UPDATE |
+| `productos` | `categoria_id`, `unidad`, `descripcion`, `atributos` (hasta 3 nombres), `alicuota_iva`, `archivado_en` | SELECT, INSERT, UPDATE |
+| `variantes` | `producto_id`, `valores` (uno por atributo), `sku` y `codigo_barras` UNIQUE por negocio, `archivado_en` | SELECT, INSERT, UPDATE |
+| `precios` | PK `(negocio_id, sucursal_id, variante_id)`, `precio` | SELECT, INSERT, UPDATE |
 | `proveedores` | `nombre`, `archivado_en` | SELECT, INSERT, UPDATE |
-| `promociones` | `tipo` (`porcentaje`, `cantidad`, `medio_pago`), `porcentaje` o `lleva`/`paga`, `medio_pago`, alcance (`producto_id`s o `categoria_id`s), `desde`, `hasta`, `activa` | SELECT, INSERT, UPDATE |
+| `promociones` | `sucursal_id` (null = todas, solo el dueño), `tipo` (`porcentaje`, `cantidad`, `medio_pago`), `porcentaje` o `lleva`/`paga`, `combina_variantes`, `medio_pago`, alcance (`producto_id`s o `categoria_id`s), `desde`, `hasta`, `activa` | SELECT, INSERT, UPDATE |
 | `stock` | PK `(negocio_id, sucursal_id, variante_id)`, `cantidad ≥ 0`, `costo_promedio ≥ 0`, `minimo` | SELECT, INSERT, UPDATE |
 | `movimientos_stock` | `orden` identity, `tipo`, `cantidad` con signo, `costo_unitario`, documento de origen | SELECT, INSERT |
 | `ventas`, `compras`, `gastos`, `ajustes`, `transferencias` | `sucursal_id`, `numero`, `total`, `anulado_*` | SELECT, INSERT, UPDATE solo de `anulado_*` |
-| `venta_lineas` | `variante_id`, `cantidad`, `precio_lista`, `precio_cobrado`, `promocion_id`, `descuento_medio_pago`, `total`, `costo_unitario` | SELECT, INSERT |
+| `venta_lineas` | `variante_id`, `cantidad`, `precio_lista`, `precio_cobrado`, `promocion_id` o `descuento_medio_pago` (no los dos), `total`, `alicuota_iva`, `costo_unitario` | SELECT, INSERT |
 | `venta_pagos` | `medio`, `monto`, `promocion_id` | SELECT, INSERT |
 | `devoluciones`, `devolucion_lineas` | `venta_id`, `numero`, `medio_reintegro`, `total`; por línea `venta_linea_id`, `cantidad`, `monto` | SELECT, INSERT |
-| `compra_lineas` | `variante_id`, `cantidad`, `costo_unitario` | SELECT, INSERT |
+| `compra_lineas` | `variante_id`, `cantidad`, `costo_unitario` (sin IVA si el negocio es Responsable Inscripto) | SELECT, INSERT |
 | `cotizaciones_dolar` | PK `(fecha, tipo)`, `compra`, `venta` | SELECT, INSERT |
 | `ipc_mensual` | PK `mes`, `indice` | SELECT, INSERT |
 
@@ -208,7 +209,7 @@ Reunidos de los ADR y los requisitos; todos con Postgres real (testcontainers) y
 6. Matriz plan × función, bordes de la prueba y bajar de plan ([guía de permisos](../guias/permisos-por-plan.md)).
 7. Matriz rol × acción de los [requisitos](../requisitos/mvp.md#2-roles), incluida la operación sobre otra sucursal (`403`).
 8. Idempotencia: el mismo `POST /v1/ventas` dos veces crea una venta ([ADR-0015](../adr/0015-convenciones-api.md)).
-9. Precios: un total manipulado por el cliente se rechaza; promociones fuera de vigencia, dos por línea o de medio de pago con pago mixto se rechazan; el reparto del descuento suma exacto al centavo.
+9. Precios: un total manipulado por el cliente se rechaza; promociones fuera de vigencia, de otra sucursal, dos descuentos en la misma línea o de medio de pago con pago mixto se rechazan; el 2x1 que combina variantes regala las más baratas; la ganancia de un Responsable Inscripto sale sin IVA; el reparto del descuento suma exacto al centavo.
 10. Devoluciones: no se devuelve más de lo vendido, incluso con dos devoluciones concurrentes de la misma venta.
 11. Invitaciones: vencida, revocada, usada, de otro negocio y con el plan completo.
 12. Código generado al día (`oapi-codegen`, `sqlc`) y `depguard`.

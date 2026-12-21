@@ -3,6 +3,7 @@
 > Qué hace el producto en su primera versión. Surge de la entrevista de requisitos del 15/12/2026.
 > El **cómo** está en el [diseño del sistema](../arquitectura/diseno-del-sistema.md) y en los [ADR](../adr/README.md); los planes y precios, en la [estrategia de precios](../negocio/estrategia-precios.md).
 > Los puntos marcados *(supuesto, confirmar)* son detalles que no se discutieron y se resolvieron por defecto.
+> Actualizado el 21/12/2026 con las decisiones de la [revisión del backend](../revisiones/2026-12-21-revision-backend.md) (D-1 a D-7).
 
 ---
 
@@ -44,16 +45,19 @@ Una persona puede pertenecer a varios negocios (por ejemplo, dueña de uno y emp
 |--------|:--------:|:---------:|:-----:|
 | Vender y aplicar promociones | ✅ | ✅ | ✅ |
 | Ver stock y precios de venta | ✅ | ✅ | ✅ |
+| Ver ventas y reimprimir comprobantes | ✅ | ✅ | ✅ |
 | Precio manual en una línea de venta | ❌ | ✅ | ✅ |
 | Anular ventas y registrar devoluciones | ❌ | ✅ | ✅ |
 | Compras, ajustes y transferencias de stock | ❌ | ✅ | ✅ |
-| Productos, categorías, precios de lista, promociones | ❌ | ✅ | ✅ |
-| Aumento masivo de precios | ❌ | ✅ | ✅ |
+| Productos y categorías (catálogo común del negocio) | ❌ | ✅ | ✅ |
+| Precios de lista y promociones | ❌ | ✅ de su sucursal | ✅ de todas |
+| Aumento masivo de precios | ❌ | ✅ de su sucursal | ✅ de todas |
 | Reporte de ventas del día | ❌ | ✅ | ✅ |
 | Ver costos promedio, márgenes, precio sugerido por margen | ❌ | ❌ | ✅ |
 | Dashboard, ganancia, gastos, inflación y dólar | ❌ | ❌ | ✅ |
 | Equipo, sucursales, plan, exportar datos, baja de cuenta | ❌ | ❌ | ✅ |
 
+- **Su sucursal es todo lo que ven y tocan**: el empleado y el encargado ven las ventas, el stock y el reporte **solo de su sucursal**, y el encargado cambia precios y promociones **solo de su sucursal** (decidido el 21/12/2026). El catálogo (productos, variantes, categorías) es común a todo el negocio: el encargado puede crear productos, pero no archivar ni renombrar los que ya se venden en otras sucursales *(supuesto, confirmar)*.
 - El encargado ve el costo que **él mismo** escribe al cargar una compra, pero no el costo promedio ni los márgenes. Por eso el precio sugerido por margen (que muestra costos) es solo del dueño, y el aumento masivo por porcentaje es de los dos.
 - El reporte del día muestra montos por medio de pago, sin costos *(supuesto, confirmar)*.
 
@@ -64,13 +68,13 @@ Una persona puede pertenecer a varios negocios (por ejemplo, dueña de uno y emp
 **Generales**
 
 - **RN-01** Nada se edita ni se borra: se anula o se devuelve. Los datos maestros (productos, categorías, sucursales, promociones) se archivan.
-- **RN-02** Todos los precios y montos son **finales, con IVA incluido**. Grizz no separa IVA.
+- **RN-02** Todos los precios de venta son **finales, con IVA incluido**. Cómo se calcula la ganancia depende de la condición frente al IVA (RN-32).
 - **RN-03** Los cortes de día y de mes usan la **zona horaria del negocio** ([ADR-0015](../adr/0015-convenciones-api.md)).
 
 **Productos y stock**
 
 - **RN-04** Un producto tiene **hasta 3 atributos** de nombre libre (por ejemplo "Talle" y "Color" en un casco, "Medida" en una cubierta). Cada combinación de valores es una **variante** con su propio stock. Un producto sin atributos tiene una sola variante.
-- **RN-05** Cada producto tiene una **categoría** (lista del negocio), una **unidad** (`unidad`, `kg`, `litro`, `metro`) y una **descripción libre** (para datos que no son variantes, como "compatible con Honda CB190").
+- **RN-05** Cada producto tiene una **categoría** (lista del negocio), una **unidad** (`unidad`, `kg`, `litro`, `metro`), una **descripción libre** (para datos que no son variantes, como "compatible con Honda CB190") y una **alícuota de IVA** (21% por defecto; 10,5%, 27% o exento), que solo se usa si el negocio es Responsable Inscripto (RN-32).
 - **RN-06** El SKU y el código de barras son opcionales y únicos dentro del negocio.
 - **RN-07** Una venta se **rechaza** si el stock registrado no alcanza. Se corrige con un ajuste ([ADR-0007](../adr/0007-stock-movimientos-saldo.md)).
 - **RN-08** Una sucursal **con stock** no se puede archivar: primero se transfiere o se ajusta a cero.
@@ -80,20 +84,20 @@ Una persona puede pertenecer a varios negocios (por ejemplo, dueña de uno y emp
 **Ventas, promociones y devoluciones**
 
 - **RN-11** Medios de pago, lista fija: efectivo, débito, crédito, transferencia, Mercado Pago, otro. Una venta puede pagarse con **varios** medios; la suma de los pagos es igual al total.
-- **RN-12** Cada línea guarda el **precio de lista** y el **precio cobrado**. Solo el dueño y el encargado pueden escribir un precio manual.
-- **RN-13** Promociones que crea el dueño o el encargado, con **vigencia** (desde, hasta) y activables:
+- **RN-12** El **precio de lista es por sucursal**: cada variante tiene un precio en cada sucursal. Al crear una variante se fija para todas las sucursales (el encargado, solo para la suya); al crear una sucursal, se copian los precios de otra que elige el dueño. Cada línea de venta guarda el **precio de lista** de la sucursal y el **precio cobrado**. Solo el dueño y el encargado pueden escribir un precio manual.
+- **RN-13** Promociones con **vigencia** (desde, hasta) y activables. Las crea el dueño (para una sucursal o para todas) o el encargado (solo para la suya):
   - **Porcentaje** sobre productos o categorías elegidos.
-  - **Cantidad** (lleve N, pague M) sobre productos o categorías elegidos; las unidades gratis son las de menor precio *(supuesto, confirmar)*.
+  - **Cantidad** (lleve N, pague M) sobre productos o categorías elegidos. Quien la crea elige si **combina variantes** (un talle S y un talle M cuentan juntos para el 2x1) o si cuenta solo unidades de la misma variante (decidido el 21/12/2026). Al combinar, las unidades gratis son las de menor precio *(supuesto, confirmar)*.
   - **Porcentaje por medio de pago**; aplica solo si la venta se paga **entera** con ese medio *(supuesto, confirmar)*.
-- **RN-14** El vendedor **elige** qué promoción aplicar entre las vigentes que corresponden. Como máximo **una promoción por línea** y **una por medio de pago**. Una línea con precio manual no lleva promoción.
-- **RN-15** El descuento por medio de pago se **reparte entre las líneas** en proporción a su monto, para que el margen por producto sea real. El redondeo a centavos se ajusta en la última línea.
-- **RN-16** Una **devolución** se registra sobre una venta, por algunas líneas o parte de su cantidad (nunca más de lo vendido menos lo ya devuelto). Reintegra **lo efectivamente cobrado** por esa cantidad, reingresa el stock al costo fijado en la venta y descuenta de las ventas del **mes en que se devuelve**. Se registra el medio por el que se reintegra el dinero.
-- **RN-17** Anular una venta la deja sin efecto completa. Una venta con devoluciones no se anula: se devuelve el resto *(supuesto, confirmar)*.
+- **RN-14** **Un solo descuento por línea**, sin acumular (decidido el 21/12/2026). El vendedor **elige** qué promoción aplicar entre las vigentes que corresponden. Una línea puede llevar una promoción de producto o categoría, o el descuento por medio de pago, pero no los dos. Una línea con precio manual no lleva ningún descuento. Las líneas que entran en una promoción de cantidad combinada cuentan como líneas con promoción.
+- **RN-15** El descuento por medio de pago se aplica solo a las líneas **sin otro descuento** y se **reparte entre ellas** en proporción a su monto, para que el margen por producto sea real. El redondeo a centavos se ajusta en la última línea.
+- **RN-16** Una **devolución** se registra sobre una venta **no anulada**, por algunas líneas o parte de su cantidad (nunca más de lo vendido menos lo ya devuelto). Reintegra **lo efectivamente cobrado** por esa cantidad (la devolución que completa la línea reintegra lo que falta del total, para no perder centavos), reingresa el stock al costo fijado en la venta y descuenta de las ventas del **mes en que se devuelve**. Se registra el medio por el que se reintegra el dinero.
+- **RN-17** Anular una venta la deja sin efecto completa. Solo se puede anular **hasta el último día del mes de la venta**, en la zona horaria del negocio (decidido el 21/12/2026): así un mes que ya terminó no cambia. Después, se registra una devolución. Una venta con devoluciones no se anula: se devuelve el resto *(supuesto, confirmar)*.
 - **RN-18** El comprobante es un PDF que arma el front (A4 o ticket de 80 mm), con número correlativo por sucursal y la leyenda **"Documento no válido como factura"**.
 
 **Gastos y dashboard**
 
-- **RN-19** Ganancia del mes = ventas − devoluciones − costo de lo vendido (neto de devoluciones) − gastos. Las compras **no** son gasto: entran como costo al vender.
+- **RN-19** Ganancia del mes = ventas − devoluciones − costo de lo vendido (neto de devoluciones) − gastos. Las compras **no** son gasto: entran como costo al vender. Para un Responsable Inscripto, todos los términos van sin IVA (RN-32).
 - **RN-20** Los gastos cuentan en el mes de la **fecha que carga el usuario** y tienen una **categoría**. Lista inicial: Alquiler, Sueldos, Servicios, Impuestos, Comisiones, Envíos, Publicidad, Mantenimiento, Otros. El dueño puede agregar más.
 - **RN-21** (Pro) Inflación: IPC nacional del INDEC. Los meses anteriores se expresan **en pesos del último mes con IPC publicado**; un mes sin publicar figura como "pendiente".
 - **RN-22** (Pro) Dólar: oficial y blue. Cada venta se convierte a la cotización (venta) **de su día**; si ese día no hay cotización, la del último día anterior. Sin datos antes del lanzamiento ([ADR-0018](../adr/0018-datos-externos-cotizaciones-ipc.md)).
@@ -110,6 +114,14 @@ Una persona puede pertenecer a varios negocios (por ejemplo, dueña de uno y emp
 - **RN-30** **Baja pedida por el dueño**: la cuenta pasa a solo lectura y se borra a los **30 días**; el dueño puede arrepentirse en ese plazo.
 - **RN-31** El dueño puede **exportar todos sus datos** (CSV) siempre, en cualquier plan y estado. La exportación a Excel con formato es de Pro.
 
+**IVA**
+
+- **RN-32** Al crear el negocio, el dueño elige su **condición frente al IVA**: **monotributista** o **Responsable Inscripto**, y puede cambiarla después (decidido el 21/12/2026).
+  - **Monotributista**: todo con IVA incluido, como en RN-02; el IVA es parte del costo.
+  - **Responsable Inscripto**: los precios de venta siguen siendo finales, pero la venta cuenta para la ganancia **sin IVA** (precio ÷ (1 + alícuota del producto)). Los costos de compra se cargan **sin IVA** (el neto de la factura A). Los gastos se cargan por su total, sin separar IVA *(supuesto, confirmar)*.
+  - Cada línea de venta guarda la alícuota con la que se vendió (0 para un monotributista): cambiar la condición rige **desde ese momento** y no modifica los meses anteriores. El costo promedio del stock que ya había no se recalcula *(supuesto, confirmar)*.
+  - Grizz sigue sin facturar ni liquidar IVA: solo lo separa para que la ganancia sea real.
+
 ---
 
 ## 4. Casos de uso
@@ -120,7 +132,7 @@ Formato: quién, qué hace y cuándo se considera cumplido. Los códigos de erro
 
 **CU-01 Registrarse y crear un negocio** — cualquier persona
 - Se registra con Google o email y contraseña; sin email verificado no entra ([ADR-0016](../adr/0016-identidad-usuarios-auth0.md)).
-- Crea un negocio con nombre y zona horaria; queda como dueño, con una sucursal inicial y la prueba de 30 días.
+- Crea un negocio con nombre, zona horaria y condición frente al IVA (RN-32); queda como dueño, con una sucursal inicial y la prueba de 30 días.
 - ✔️ Si el email ya tiene cuenta con otro método, recibe `409` con el método a usar.
 
 **CU-02 Invitar a un encargado o empleado** — dueño
@@ -141,10 +153,12 @@ Formato: quién, qué hace y cuándo se considera cumplido. Los códigos de erro
 
 **CU-06 Gestionar categorías y productos** — encargado, dueño
 - Producto con categoría, unidad, descripción, hasta 3 atributos y sus valores; las variantes se generan por combinación y cada una tiene precio, SKU y código de barras.
+- Los precios de lista son por sucursal (RN-12): el encargado los fija y cambia solo en la suya.
 - ✔️ Un SKU o código de barras repetido en el negocio da `409`.
 
 **CU-07 Carga inicial por CSV** — dueño
 - Descarga la plantilla, sube el archivo (hasta 2 MB y 5.000 filas), elige la sucursal y ve un **informe de errores por fila** antes de confirmar.
+- **Pendiente**: el límite de filas y columnas del CSV gratis (Básico) frente al de Pro. Está anotado en el vault y falta copiarlo acá (D-6 de la [revisión](../revisiones/2026-12-21-revision-backend.md)).
 - Columnas: `producto, categoria, unidad, descripcion, atributo1, valor1, atributo2, valor2, atributo3, valor3, sku, codigo_barras, precio, costo, cantidad`.
 - ✔️ Con algún error, no se importa nada. El costo es obligatorio ([ADR-0008](../adr/0008-costo-promedio-ponderado.md)).
 
@@ -174,14 +188,14 @@ Formato: quién, qué hace y cuándo se considera cumplido. Los códigos de erro
 - Crear, activar, desactivar y archivar promociones (RN-13).
 
 **CU-14 Anular una venta** — encargado, dueño
-- Con motivo. ✔️ Reingresa el stock al costo fijado; anularla dos veces responde con la venta ya anulada.
+- Con motivo, hasta fin del mes de la venta (RN-17). ✔️ Después de ese mes: `409` "registrá una devolución". ✔️ Reingresa el stock al costo fijado; anularla dos veces responde con la venta ya anulada.
 
 **CU-15 Registrar una devolución** — encargado, dueño
 - Busca la venta por número o fecha, elige líneas y cantidades, y el medio de reintegro (RN-16).
 - ✔️ Devolver más de lo vendido (menos lo ya devuelto) da `409`.
 
 **CU-16 Emitir el comprobante** — todos los roles
-- La API devuelve los datos de la venta; el front genera el PDF (RN-18).
+- La API devuelve los datos de la venta, sin costos; el front genera el PDF (RN-18). El empleado y el encargado ven y reimprimen solo las ventas de su sucursal.
 
 ### Gastos y análisis
 
@@ -197,7 +211,7 @@ Formato: quién, qué hace y cuándo se considera cumplido. Los códigos de erro
 - Total vendido y devuelto por medio de pago, para controlar la caja a mano.
 
 **CU-20 Actualizar precios** — (Pro) encargado (aumento masivo), dueño
-- Aumento masivo por porcentaje sobre una categoría o productos elegidos. Precio sugerido por margen objetivo (solo dueño).
+- Aumento masivo por porcentaje sobre una categoría o productos elegidos, en una sucursal o en todas (el encargado, solo en la suya). Precio sugerido por margen objetivo (solo dueño).
 - ✔️ Nada cambia hasta confirmar la vista previa (RN-23).
 
 **CU-21 Ver alertas de stock** — (Pro) encargado (su sucursal), dueño

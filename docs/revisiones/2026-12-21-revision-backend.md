@@ -203,6 +203,20 @@
 
 Se suman a los cuatro supuestos que ya estaban marcados en los requisitos.
 
+**Respondidas el 21/12/2026** (incorporadas a los [requisitos](../requisitos/mvp.md) y al [diseño](../arquitectura/diseno-del-sistema.md)):
+
+| # | Decisión |
+|---|----------|
+| D-1 | **No**: el encargado cambia precios y promociones solo de su sucursal. El precio de lista pasa a ser **por sucursal** (tabla `precios`); las promociones llevan `sucursal_id` (RN-12, RN-13) |
+| D-2 | **Los dos**: el dueño elige monotributista o Responsable Inscripto al crear el negocio y puede cambiarlo. Para RI, la ganancia va sin IVA (RN-32) |
+| D-3 | Se anula **hasta fin del mes de la venta**; después, devolución (RN-17) |
+| D-4 | **Sí**: quien crea el 2x1 elige si combina variantes (RN-13) |
+| D-5 | **Un solo descuento por línea**: el de medio de pago va solo a las líneas sin otra promoción ni precio manual (RN-14, RN-15). En el repo no había una regla que dijera que no se acumulan; RN-14 permitía uno por línea y otro por medio de pago |
+| D-6 | **Pendiente**: el límite del CSV de Básico frente al de Pro está en el vault y falta copiarlo. En el repo solo figura un límite único (2 MB, 5.000 filas) |
+| D-7 | El empleado ve **todas las ventas de su sucursal**, no las de otras |
+
+Lo que sigue es el planteo original de cada pregunta.
+
 | # | Pregunta | Por qué importa | Propuesta por defecto |
 |---|----------|-----------------|------------------------|
 | D-1 | ¿El encargado puede cambiar precios y promociones que afectan a **todas** las sucursales? (I-5) | Los precios son del negocio, no de la sucursal | Sí, y se escribe en la matriz |
