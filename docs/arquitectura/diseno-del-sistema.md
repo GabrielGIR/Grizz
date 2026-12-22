@@ -69,7 +69,8 @@ Un repositorio, dos binarios Go ([ADR-0001](../adr/0001-monolito-modular.md), [A
 ```
 api/
   cmd/api/main.go            arranque: config, pool, registro de módulos, http.Server
-  cmd/grizz-admin/           purgar, activar-plan (con app_migraciones, nunca desde la API)
+  cmd/grizz-admin/           purgar, activar-plan (plan, vencimiento y sucursales contratadas;
+                             con app_migraciones, nunca desde la API)
   openapi.yaml → generado    oapi-codegen (strict-server) + tipos
   migraciones/               goose, embebidas
   internal/
@@ -117,6 +118,7 @@ sequenceDiagram
 
 - Todo request con datos de negocio corre en **una** transacción, incluidas las lecturas ([guía de RLS](../guias/rls.md), sección 4).
 - **Rol y sucursal**: la membresía da el rol y, para encargado y empleado, su única sucursal. El permiso del rol se chequea al inicio de cada caso de uso con la [matriz de los requisitos](../requisitos/mvp.md#2-roles); una operación sobre otra sucursal responde `403`, y los listados (ventas, stock, precios, promociones, reportes) se filtran por su sucursal en la consulta.
+- **Costos según el rol**: las respuestas a encargados y empleados no incluyen costos (`costo_unitario`, `costo_promedio`, márgenes). Se decide en un solo lugar del servidor, con esquemas separados en el contrato; el front no esconde nada.
 - Las rutas sin negocio (`GET /v1/me`, `GET /v1/negocios`, `POST /v1/negocios`) usan `EnUsuario`: pasos 6 y 9, sin 7 ni 8.
 - Errores: `400`/`422` validación, `401` token, `402` plan, `403` rol, sucursal o sin membresía, `404` no existe o es de otro negocio (indistinguibles a propósito), `409` conflicto de negocio (sin stock, anulación imposible, email ya usado, límite al bajar de plan).
 
@@ -126,9 +128,11 @@ sequenceDiagram
 
 **Registrar una venta** (una transacción):
 
-1. `INSERT ... ON CONFLICT (id) DO NOTHING` con el UUID del cliente; si ya existía, devolver la existente ([ADR-0015](../adr/0015-convenciones-api.md)).
+El orden importa ([ADR-0026](../adr/0026-ids-del-cliente-y-venta-idempotente.md)): primero lo que solo lee, después el número, después la cabecera, y recién entonces el stock. Antes de abrir la transacción, el ID del cliente se valida (UUID v7, a ±10 minutos de la hora del servidor).
+
+1. Precios: el servidor toma el precio de lista de cada variante **en la sucursal de la venta** y valida cada promoción elegida (vigente, de esa sucursal o de todas, aplicable a esa línea). **Un solo descuento por línea**: promoción, descuento por medio de pago o precio manual, nunca dos. Una promoción de cantidad que combina variantes se evalúa sobre todas las líneas de su alcance. Un precio distinto del de lista sin promoción solo se acepta si el rol es encargado o dueño. El descuento por medio de pago se reparte entre las líneas sin otro descuento. Cada línea guarda la alícuota de IVA vigente (0 si el negocio es monotributista). **El total lo calcula el servidor**; el que manda el cliente solo se compara. El empleado no manda precios: solo variante, cantidad y promoción elegida; el servidor usa el precio de lista vigente.
 2. Correlativo: `UPDATE contadores SET ultimo = ultimo + 1 ... RETURNING ultimo` ([ADR-0009](../adr/0009-uuid-v7.md)).
-3. Precios: el servidor toma el precio de lista de cada variante **en la sucursal de la venta** y valida cada promoción elegida (vigente, de esa sucursal o de todas, aplicable a esa línea). **Un solo descuento por línea**: promoción, descuento por medio de pago o precio manual, nunca dos. Una promoción de cantidad que combina variantes se evalúa sobre todas las líneas de su alcance. Un precio distinto del de lista sin promoción solo se acepta si el rol es encargado o dueño. El descuento por medio de pago se reparte entre las líneas sin otro descuento. Cada línea guarda la alícuota de IVA vigente (0 si el negocio es monotributista). **El total lo calcula el servidor**; el que manda el cliente solo se compara.
+3. Cabecera: `INSERT ... ON CONFLICT (id) DO NOTHING`, con `hash_pedido`. Si no insertó: `ROLLBACK` y devolver la venta existente; si el hash es otro, `422`; si es de otro negocio, `409`.
 4. Líneas ordenadas por `variante_id`; por cada una, el hook de inventario descuenta stock con el `UPDATE` condicional, inserta el movimiento y devuelve el `costo_promedio`, que se fija en `venta_lineas.costo_unitario` ([ADR-0013](../adr/0013-anulacion-compras-y-concurrencia-stock.md)).
 5. Si alguna línea no tiene stock: `ROLLBACK` y `409` con la variante que falló.
 6. Los pagos (`venta_pagos`) deben sumar el total.
@@ -158,9 +162,9 @@ Todas las tablas: `id uuid` v7, `negocio_id` (salvo `usuarios`, `negocios` y los
 
 | Tabla | Columnas clave | `app_api` puede |
 |-------|----------------|-----------------|
-| `negocios` | `nombre`, `plan`, `plan_vence_en`, `prueba_hasta`, `baja_solicitada_en` (el estado se calcula, [ADR-0023](../adr/0023-estado-suscripcion-y-solo-lectura.md)), `zona_horaria`, `condicion_iva` (`monotributo`, `responsable_inscripto`) | SELECT, INSERT, UPDATE |
+| `negocios` | `nombre`, `plan`, `plan_vence_en`, `prueba_hasta`, `baja_solicitada_en` (el estado se calcula, [ADR-0023](../adr/0023-estado-suscripcion-y-solo-lectura.md)), `zona_horaria`, `condicion_iva` (`monotributo`, `responsable_inscripto`), `sucursales_contratadas` (la fija `grizz-admin`) | SELECT, INSERT, UPDATE |
 | `usuarios` | `auth0_sub` UNIQUE, `email` UNIQUE, `nombre` | SELECT, INSERT, UPDATE |
-| `membresias` | `usuario_id`, `rol` (`dueno`, `encargado`, `empleado`), `sucursal_id` (null para el dueño), `baja_en`; UNIQUE `(negocio_id, usuario_id)` | SELECT, INSERT, UPDATE |
+| `membresias` | `usuario_id`, `rol` (`dueno`, `encargado`, `empleado`), `sucursal_id` (null para el dueño), `baja_en`; UNIQUE `(negocio_id, usuario_id) WHERE baja_en IS NULL` (quien vuelve tiene una membresía nueva) | SELECT, INSERT, UPDATE |
 | `invitaciones` | `token_hash` UNIQUE, `rol`, `sucursal_id`, `vence_en`, `usada_en`, `usada_por`, `revocada_en` | SELECT, INSERT, UPDATE |
 | `sucursales` | `nombre`, `archivado_en` | SELECT, INSERT, UPDATE |
 | `contadores` | `sucursal_id`, `tipo`, `ultimo` | SELECT, INSERT, UPDATE |
@@ -172,7 +176,7 @@ Todas las tablas: `id uuid` v7, `negocio_id` (salvo `usuarios`, `negocios` y los
 | `promociones` | `sucursal_id` (null = todas, solo el dueño), `tipo` (`porcentaje`, `cantidad`, `medio_pago`), `porcentaje` o `lleva`/`paga`, `combina_variantes`, `medio_pago`, alcance (`producto_id`s o `categoria_id`s), `desde`, `hasta`, `activa` | SELECT, INSERT, UPDATE |
 | `stock` | PK `(negocio_id, sucursal_id, variante_id)`, `cantidad ≥ 0`, `costo_promedio ≥ 0`, `minimo` | SELECT, INSERT, UPDATE |
 | `movimientos_stock` | `orden` identity, `tipo`, `cantidad` con signo, `costo_unitario`, documento de origen | SELECT, INSERT |
-| `ventas`, `compras`, `gastos`, `ajustes`, `transferencias` | `sucursal_id`, `numero`, `total`, `anulado_*` | SELECT, INSERT, UPDATE solo de `anulado_*` |
+| `ventas`, `compras`, `gastos`, `ajustes`, `transferencias` | `sucursal_id`, `numero`, `total`, `hash_pedido`, `anulado_*` | SELECT, INSERT, UPDATE solo de `anulado_*` |
 | `venta_lineas` | `variante_id`, `cantidad`, `precio_lista`, `precio_cobrado`, `promocion_id` o `descuento_medio_pago` (no los dos), `total`, `alicuota_iva`, `costo_unitario` | SELECT, INSERT |
 | `venta_pagos` | `medio`, `monto`, `promocion_id` | SELECT, INSERT |
 | `devoluciones`, `devolucion_lineas` | `venta_id`, `numero`, `medio_reintegro`, `total`; por línea `venta_linea_id`, `cantidad`, `monto` | SELECT, INSERT |
@@ -209,8 +213,8 @@ Reunidos de los ADR y los requisitos; todos con Postgres real (testcontainers) y
 4. Invariante de stock: `SUM(movimientos) = stock` ([ADR-0007](../adr/0007-stock-movimientos-saldo.md)).
 5. Concurrencia: última unidad, orden inverso sin deadlock, anulación de compra con salidas posteriores ([ADR-0013](../adr/0013-anulacion-compras-y-concurrencia-stock.md)).
 6. Matriz plan × función, bordes de la prueba y bajar de plan ([guía de permisos](../guias/permisos-por-plan.md)).
-7. Matriz rol × acción de los [requisitos](../requisitos/mvp.md#2-roles), incluida la operación sobre otra sucursal (`403`).
-8. Idempotencia: el mismo `POST /v1/ventas` dos veces crea una venta ([ADR-0015](../adr/0015-convenciones-api.md)).
+7. Matriz rol × acción de los [requisitos](../requisitos/mvp.md#2-roles), incluida la operación sobre otra sucursal (`403`), y ninguna respuesta a un empleado o encargado contiene costos.
+8. Idempotencia: el mismo `POST /v1/ventas` dos veces, incluso concurrentes, crea una venta y descuenta stock una vez; mismo ID con otro cuerpo o con la hora corrida, `422` ([ADR-0026](../adr/0026-ids-del-cliente-y-venta-idempotente.md)).
 9. Precios: un total manipulado por el cliente se rechaza; promociones fuera de vigencia, de otra sucursal, dos descuentos en la misma línea o de medio de pago con pago mixto se rechazan; el 2x1 que combina variantes regala las más baratas; la ganancia de un Responsable Inscripto sale sin IVA; el reparto del descuento suma exacto al centavo.
 10. Devoluciones: no se devuelve más de lo vendido, incluso con dos devoluciones concurrentes de la misma venta.
 11. Invitaciones: vencida, revocada, usada, de otro negocio y con el plan completo, incluso cuando el invitado es miembro de otros negocios ([ADR-0023](../adr/0023-estado-suscripcion-y-solo-lectura.md)).

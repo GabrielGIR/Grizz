@@ -58,6 +58,7 @@ Una persona puede pertenecer a varios negocios (por ejemplo, dueña de uno y emp
 | Equipo, sucursales, plan, exportar datos, baja de cuenta | ❌ | ❌ | ✅ |
 
 - **Su sucursal es todo lo que ven y tocan**: el empleado y el encargado ven las ventas, el stock y el reporte **solo de su sucursal**, y el encargado cambia precios y promociones **solo de su sucursal** (decidido el 21/12/2026). El catálogo (productos, variantes, categorías) es común a todo el negocio: el encargado puede crear productos, pero no archivar ni renombrar los que ya se venden en otras sucursales *(supuesto, confirmar)*.
+- Ningún dato de costo sale del servidor hacia un empleado o un encargado: el servidor lo omite de las respuestas, no el front.
 - El encargado ve el costo que **él mismo** escribe al cargar una compra, pero no el costo promedio ni los márgenes. Por eso el precio sugerido por margen (que muestra costos) es solo del dueño, y el aumento masivo por porcentaje es de los dos.
 - El reporte del día muestra montos por medio de pago, sin costos *(supuesto, confirmar)*.
 
@@ -77,7 +78,7 @@ Una persona puede pertenecer a varios negocios (por ejemplo, dueña de uno y emp
 - **RN-05** Cada producto tiene una **categoría** (lista del negocio), una **unidad** (`unidad`, `kg`, `litro`, `metro`), una **descripción libre** (para datos que no son variantes, como "compatible con Honda CB190") y una **alícuota de IVA** (21% por defecto; 10,5%, 27% o exento), que solo se usa si el negocio es Responsable Inscripto (RN-32). La **unidad no se cambia** después de crear el producto: cambiaría el significado de lo ya vendido.
 - **RN-06** El SKU y el código de barras son opcionales y únicos dentro del negocio.
 - **RN-07** Una venta se **rechaza** si el stock registrado no alcanza. Se corrige con un ajuste ([ADR-0007](../adr/0007-stock-movimientos-saldo.md)).
-- **RN-08** Una sucursal **con stock** no se puede archivar: primero se transfiere o se ajusta a cero. Excepción: al pasar a un plan más chico (RN-29), la sucursal se archiva con su stock, que vuelve si se desarchiva ([ADR-0023](../adr/0023-estado-suscripcion-y-solo-lectura.md)).
+- **RN-08** Una sucursal **con stock** o **con miembros activos** no se puede archivar: primero se transfiere o se ajusta a cero, y se da de baja a sus miembros. Al archivarla se revocan sus invitaciones pendientes. Excepción: al pasar a un plan más chico (RN-29), la sucursal se archiva con su stock, que vuelve si se desarchiva ([ADR-0023](../adr/0023-estado-suscripcion-y-solo-lectura.md)).
 - **RN-09** Una compra con salidas posteriores de esa mercadería no se puede anular ([ADR-0013](../adr/0013-anulacion-compras-y-concurrencia-stock.md)).
 - **RN-10** El costo de lo vendido es el **costo promedio ponderado** vigente al vender ([ADR-0008](../adr/0008-costo-promedio-ponderado.md)).
 
@@ -108,7 +109,8 @@ Una persona puede pertenecer a varios negocios (por ejemplo, dueña de uno y emp
 **Equipo, planes y cuenta**
 
 - **RN-25** Invitación por **link**: lo genera el dueño con un rol y una sucursal fijos; vale **7 días** y **un solo uso**; el dueño puede revocarlo.
-- **RN-26** El límite de usuarios del plan **no cuenta al dueño** y se verifica **al aceptar** la invitación.
+- **RN-26** El límite de usuarios del plan **no cuenta al dueño** y se verifica **al aceptar** la invitación. Un miembro dado de baja puede volver con una invitación nueva.
+- **RN-33** **Sucursales contratadas**: cada negocio tiene un número de sucursales contratadas, que fija el administrador al activar el plan (las incluidas más las extras pagas). Para sumar una, el dueño la pide desde la app, la paga por fuera y el administrador sube el número. Durante la prueba, una sola.
 - **RN-27** Prueba de 30 días con funciones de Pro. Contratar un plan termina la prueba ([guía de permisos](../guias/permisos-por-plan.md)).
 - **RN-28** Sin plan vigente, la cuenta queda **vencida**: solo lectura y exportación. El estado se calcula con las fechas de la prueba y del plan, no se guarda ([ADR-0023](../adr/0023-estado-suscripcion-y-solo-lectura.md)). A los **150 días** se muestra un aviso en la app; a los **180 días** se borran todos los datos del negocio.
 - **RN-29** **Bajar de plan**, también con la cuenta vencida o al terminar la prueba: el dueño elige el plan y, en el mismo paso, **qué sucursales archiva y a qué miembros da de baja** (decidido el 21/12/2026). Si lo que queda no entra en el plan nuevo, se rechaza con la lista de lo que sobra y no cambia nada.
@@ -148,7 +150,9 @@ Formato: quién, qué hace y cuándo se considera cumplido. Los códigos de erro
 - ✔️ Desde ese momento, sus requests a ese negocio reciben `403`; lo que registró sigue a su nombre.
 
 **CU-05 Gestionar sucursales** — dueño
-- Crear y archivar (RN-08). En Básico, una sola; en Pro, las incluidas más extras pagas.
+- Crear y archivar (RN-08, RN-33). En Básico, una sola; en Pro y Avanzado, las incluidas más las extras contratadas.
+- ✔️ Crear una sucursal por encima de las contratadas: `402` "pedí una sucursal extra".
+- ✔️ Archivar una sucursal con miembros activos: `409` con sus nombres. Sus invitaciones pendientes se revocan al archivarla.
 
 ### Catálogo
 
@@ -169,7 +173,7 @@ Formato: quién, qué hace y cuándo se considera cumplido. Los códigos de erro
 - Proveedor (opcional), líneas con variante, cantidad y costo unitario. Sube el stock y recalcula el costo promedio.
 
 **CU-09 Registrar un ajuste** — encargado, dueño
-- Positivo o negativo, con motivo (merma, rotura, conteo, otro). Un ajuste positivo pide costo.
+- Positivo o negativo, con motivo (merma, rotura, conteo, otro). El ajuste positivo entra **al costo promedio vigente**, sin pedir costo: así nadie cambia el promedio con un número inventado (decidido el 22/12/2026). Si no hay promedio (stock en cero y nunca hubo costo), solo el dueño puede ajustar, y con costo. Para mercadería con un costo nuevo está la compra (CU-08).
 
 **CU-10 Transferir entre sucursales** — encargado (desde su sucursal), dueño
 - ✔️ Sale de A y entra en B en la misma operación; sin stock suficiente en A, `409`.
@@ -183,7 +187,9 @@ Formato: quién, qué hace y cuándo se considera cumplido. Los códigos de erro
 - Busca por nombre, SKU o código de barras; agrega líneas; aplica promociones (RN-13, RN-14); el encargado o el dueño puede poner un precio manual; elige uno o varios medios de pago.
 - ✔️ Reintentar con el mismo ID no duplica ([ADR-0015](../adr/0015-convenciones-api.md)).
 - ✔️ Sin stock suficiente: `409` indicando la variante.
-- ✔️ Un empleado que manda un precio distinto del de lista sin promoción: `403`.
+- El empleado **no manda precios**: solo variante, cantidad y promoción elegida. El servidor usa el precio de lista vigente en ese momento.
+- ✔️ Un empleado que manda un precio manual: `403`.
+- ✔️ Un ID con la hora del dispositivo corrida más de 10 minutos: `422` ([ADR-0026](../adr/0026-ids-del-cliente-y-venta-idempotente.md)).
 
 **CU-13 Gestionar promociones** — encargado, dueño
 - Crear, activar, desactivar y archivar promociones (RN-13).

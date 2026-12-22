@@ -15,16 +15,16 @@ Vista de conjunto: [diseño del sistema](../arquitectura/diseno-del-sistema.md).
 | [0006](0006-contrato-openapi.md) | Contrato OpenAPI escrito primero | modificada por 0015 |
 | [0007](0007-stock-movimientos-saldo.md) | Stock como movimientos + saldo, con `numeric` | modificada por 0013 |
 | [0008](0008-costo-promedio-ponderado.md) | Costo de lo vendido por promedio ponderado | modificada por 0013 |
-| [0009](0009-uuid-v7.md) | UUID v7 como identificador | aceptada |
+| [0009](0009-uuid-v7.md) | UUID v7 como identificador | modificada por 0026 |
 | [0010](0010-auth0.md) | Autenticación con Auth0 | modificada por 0016 |
 | [0011](0011-deploy-lambda-amplify.md) | Deploy: API en Lambda, front en Amplify Hosting | modificada por 0017 |
 | [0012](0012-terraform.md) | Infraestructura como código con Terraform | aceptada |
 | [0013](0013-anulacion-compras-y-concurrencia-stock.md) | Anulación de compras y escritura concurrente del stock | aceptada |
 | [0014](0014-roles-y-endurecimiento-rls.md) | Roles de base de datos y endurecimiento de RLS | modificada por 0025 |
-| [0015](0015-convenciones-api.md) | Convenciones de la API: validación, decimales, idempotencia, paginación | modificada por 0024 |
+| [0015](0015-convenciones-api.md) | Convenciones de la API: validación, decimales, idempotencia, paginación | modificada por 0024 y 0026 |
 | [0016](0016-identidad-usuarios-auth0.md) | Identidad con Auth0: claims, email verificado, una cuenta por email | aceptada |
 | [0017](0017-observabilidad-y-operacion.md) | Observabilidad y operación del despliegue | aceptada |
-| [0018](0018-datos-externos-cotizaciones-ipc.md) | Tareas programadas: cotizaciones del dólar, IPC y borrado de negocios | modificada por 0023 |
+| [0018](0018-datos-externos-cotizaciones-ipc.md) | Tareas programadas: cotizaciones del dólar, IPC y borrado de negocios | modificada por 0023 y 0027 |
 | [0019](0019-landing-react-vite.md) | Landing en React + Vite dentro del repo, no en Framer | modificada por 0020 |
 | [0020](0020-prerender-landing.md) | Prerender de la landing en el build | modificada por 0021 |
 | [0021](0021-bosque-dibujado-tema-oscuro.md) | Bosque dibujado en el tema oscuro, en lugar de fotos | modificada por 0022 |
@@ -32,6 +32,8 @@ Vista de conjunto: [diseño del sistema](../arquitectura/diseno-del-sistema.md).
 | [0023](0023-estado-suscripcion-y-solo-lectura.md) | Estado de la suscripción calculado y salida del modo solo lectura | aceptada |
 | [0024](0024-versiones-minimas-validacion.md) | Versiones mínimas de las librerías de validación de la API | aceptada |
 | [0025](0025-permisos-por-columna.md) | `UPDATE` por columna en todas las tablas | aceptada |
+| [0026](0026-ids-del-cliente-y-venta-idempotente.md) | IDs generados por el cliente y orden de la venta idempotente | aceptada |
+| [0027](0027-tareas-programadas-reintentos-y-avisos.md) | Tareas programadas: reintentos, fuente de respaldo y avisos de la purga | aceptada |
 
 ## Plantilla para nuevos ADRs
 

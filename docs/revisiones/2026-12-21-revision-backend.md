@@ -104,6 +104,27 @@
 
 ## 🟠 Importantes
 
+**Estado al 22/12/2026**
+
+| # | Estado |
+|---|--------|
+| I-1 | ✅ [ADR-0026](../adr/0026-ids-del-cliente-y-venta-idempotente.md) y diseño, sección 5 |
+| I-2 | ✅ [ADR-0026](../adr/0026-ids-del-cliente-y-venta-idempotente.md): UUID v7 a ±10 minutos; orden por `(creado_en, id)` |
+| I-3 | ✅ CU-12: el empleado no manda precios |
+| I-4 | ✅ RN-16 |
+| I-5 | ✅ Por la decisión D-1 (precios por sucursal) |
+| I-6 | ✅ CU-09: el ajuste positivo entra al costo promedio vigente |
+| I-7 | ✅ Diseño, sección 4, y matriz de roles |
+| I-8 | ⏳ Sin decidir: la respuesta (prueba con tarjeta) contradice lo escrito; ver abajo |
+| I-9 | ✅ Diseño, sección 6: único solo entre membresías activas |
+| I-10 | ✅ RN-08 y CU-05 |
+| I-11 | ✅ RN-33 y CU-05: sucursales contratadas |
+| I-12 | ✅ Por la decisión D-2 (RN-32) |
+| I-13 | ✅ [ADR-0027](../adr/0027-tareas-programadas-reintentos-y-avisos.md); las fuentes de respaldo hay que verificarlas |
+| I-14 | ✅ [ADR-0027](../adr/0027-tareas-programadas-reintentos-y-avisos.md): la purga avisa al administrador y él borra en Auth0 |
+
+**I-8, pendiente**: la respuesta fue «la prueba gratuita va con tarjeta de crédito y usuario». Hoy `PRODUCT.md`, la [estrategia de precios](../negocio/estrategia-precios.md) y la landing dicen «prueba **sin tarjeta**», y el MVP no cobra con tarjeta (el pago es manual, CU-22). Pedir tarjeta obliga a integrar Mercado Pago en el MVP.
+
 ### I-1. El orden de la venta idempotente contradice el esquema
 
 - **Dónde**: diseño, sección 5, pasos 1 y 2.

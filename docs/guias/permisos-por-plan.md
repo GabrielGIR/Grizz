@@ -206,7 +206,7 @@ Un middleware: si la suscripción está `vencida` (o el dueño pidió la baja) y
 - **Test de tabla** que recorre todas las combinaciones plan × función y compara con una matriz esperada escrita a mano. Si alguien cambia el catálogo sin querer, el test falla.
 - Casos de borde de la prueba: el día 29, el día 30 a las 23:59 en la zona horaria del negocio, el día 31; contratar Avanzado durante la prueba da Avanzado, no Pro.
 - Bajar de Pro a Básico con 2 sucursales activas → `409`.
-- Básico que intenta crear una segunda sucursal → `402` (no admite sucursales extra); Pro → se crea y se suma al cobro.
+- Básico que intenta crear una segunda sucursal → `402` (no admite sucursales extra). Pro con 1 sucursal contratada → `402` "pedí una sucursal extra"; con 2 contratadas → se crea. El número de contratadas lo fija `grizz-admin activar-plan` (RN-33).
 - Límite de sucursales con dos requests concurrentes (test de integración).
 - Un empleado con plan Pro que intenta anular → `403`; un dueño con plan Básico que intenta exportar a Excel → `402`; el mismo dueño exporta sus datos en CSV → `200`.
 - Básico con dueño + 2 usuarios: una tercera invitación se crea, pero aceptarla → `402`.
