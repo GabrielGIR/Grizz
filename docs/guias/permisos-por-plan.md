@@ -26,7 +26,7 @@ Mantenelas separadas en el código: cambian por motivos distintos (el plan, por 
 
 1. **Funciones on/off**: `exportar_excel`, `alertas_stock`, `ajuste_inflacion`, `actualizar_precios`, `flujo_de_caja`, `integraciones`, `comparacion_periodos`.
 2. **Límites y cuotas**: sucursales incluidas, usuarios máximos, importaciones CSV permitidas.
-3. **Estado de la suscripción**: `en_prueba` (30 días, con permisos de Pro), `activa`, `vencida` (solo lectura), `baja_pedida`. No se guarda: se calcula con las fechas ([ADR-0023](../adr/0023-estado-suscripcion-y-solo-lectura.md)). **Contratar cualquier plan termina la prueba**: desde ese momento rige el plan pagado. Así, quien contrata Avanzado el día 10 no queda limitado a Pro hasta el día 30.
+3. **Estado de la suscripción**: `en_prueba` (30 días, con permisos de Pro), `activa`, `vencida` (solo lectura), `baja_pedida`. No se guarda: se calcula con las fechas ([ADR-0023](../adr/0023-estado-suscripcion-y-solo-lectura.md)). **Contratar cualquier plan termina la prueba**: desde ese momento rige el plan pagado. Así, quien contrata Avanzado el día 10 no queda limitado a Pro hasta el día 30. La prueba es **sin tarjeta y una por persona**: el segundo negocio de un mismo dueño arranca sin prueba (RN-27).
 
 **Dos exportaciones distintas**, que no hay que confundir:
 
@@ -210,6 +210,7 @@ Un middleware: si la suscripción está `vencida` (o el dueño pidió la baja) y
 - Límite de sucursales con dos requests concurrentes (test de integración).
 - Un empleado con plan Pro que intenta anular → `403`; un dueño con plan Básico que intenta exportar a Excel → `402`; el mismo dueño exporta sus datos en CSV → `200`.
 - Básico con dueño + 2 usuarios: una tercera invitación se crea, pero aceptarla → `402`.
+- Un usuario que ya fue dueño crea un segundo negocio: arranca sin prueba, en solo lectura. Dos altas simultáneas del mismo usuario: solo una tiene prueba.
 
 ---
 

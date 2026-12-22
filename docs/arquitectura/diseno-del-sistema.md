@@ -145,7 +145,7 @@ El orden importa ([ADR-0026](../adr/0026-ids-del-cliente-y-venta-idempotente.md)
 
 **Transferencia**: salida en A y entrada en B en la misma transacción, bloqueando en orden `(sucursal_id, variante_id)`.
 
-**Alta de negocio**: el ID se genera en Go, se fija como contexto, se inserta el negocio, la sucursal inicial, la membresía de dueño, los contadores y las categorías de gastos iniciales; `prueba_hasta` = 30 días en la zona horaria del negocio.
+**Alta de negocio**: el ID se genera en Go, se fija como contexto, se inserta el negocio, la sucursal inicial, la membresía de dueño, los contadores y las categorías de gastos iniciales. **Prueba una por persona** (RN-27): se bloquea la fila del usuario (`SELECT ... FROM usuarios WHERE id = $1 FOR UPDATE`, para que dos altas simultáneas no ganen dos pruebas) y se busca alguna membresía suya con rol `dueno`, incluso dada de baja. Si no hay, `prueba_hasta` = fin del día 30 en la zona horaria del negocio; si hay, `prueba_hasta` = `creado_en` (sin prueba). Si la purga borró sus negocios anteriores, se borraron también esas membresías y la persona vuelve a tener prueba: es aceptable, porque tuvo que esperar al menos 180 días.
 
 **Invitación**:
 

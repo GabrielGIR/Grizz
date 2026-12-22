@@ -115,7 +115,7 @@
 | I-5 | ✅ Por la decisión D-1 (precios por sucursal) |
 | I-6 | ✅ CU-09: el ajuste positivo entra al costo promedio vigente |
 | I-7 | ✅ Diseño, sección 4, y matriz de roles |
-| I-8 | ⏳ Sin decidir: la respuesta (prueba con tarjeta) contradice lo escrito; ver abajo |
+| I-8 | ✅ RN-27: se sigue el MVP, prueba sin tarjeta y una por persona (22/12/2026) |
 | I-9 | ✅ Diseño, sección 6: único solo entre membresías activas |
 | I-10 | ✅ RN-08 y CU-05 |
 | I-11 | ✅ RN-33 y CU-05: sucursales contratadas |
@@ -123,7 +123,7 @@
 | I-13 | ✅ [ADR-0027](../adr/0027-tareas-programadas-reintentos-y-avisos.md); las fuentes de respaldo hay que verificarlas |
 | I-14 | ✅ [ADR-0027](../adr/0027-tareas-programadas-reintentos-y-avisos.md): la purga avisa al administrador y él borra en Auth0 |
 
-**I-8, pendiente**: la respuesta fue «la prueba gratuita va con tarjeta de crédito y usuario». Hoy `PRODUCT.md`, la [estrategia de precios](../negocio/estrategia-precios.md) y la landing dicen «prueba **sin tarjeta**», y el MVP no cobra con tarjeta (el pago es manual, CU-22). Pedir tarjeta obliga a integrar Mercado Pago en el MVP.
+**I-8, resuelto el 22/12/2026** (se siguió el MVP). Planteo original: la respuesta fue «la prueba gratuita va con tarjeta de crédito y usuario». Hoy `PRODUCT.md`, la [estrategia de precios](../negocio/estrategia-precios.md) y la landing dicen «prueba **sin tarjeta**», y el MVP no cobra con tarjeta (el pago es manual, CU-22). Pedir tarjeta obliga a integrar Mercado Pago en el MVP.
 
 ### I-1. El orden de la venta idempotente contradice el esquema
 
