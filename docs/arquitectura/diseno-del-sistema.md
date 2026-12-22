@@ -149,7 +149,7 @@ El orden importa ([ADR-0026](../adr/0026-ids-del-cliente-y-venta-idempotente.md)
 
 **Invitación**:
 
-- **Crear** (dueño): token aleatorio de 32 bytes; en la base se guarda solo su hash SHA-256, con rol, sucursal y `vence_en` = 7 días. El link es `app.dominio/invitacion/<negocio_id>.<token>`.
+- **Crear** (dueño): token aleatorio de 32 bytes; en la base se guarda solo su hash SHA-256, con rol, sucursal y `vence_en` = 7 días. El link es `app.dominio/invitacion#<negocio_id>.<token>`: el secreto va en el fragmento (después de `#`), que el navegador no manda al servidor, así no queda en el historial del hosting ni en sus logs. La app sirve `Referrer-Policy: no-referrer`.
 - **Aceptar** (`POST /v1/invitaciones/aceptar`, con el link en el cuerpo): `EnUsuario`, luego se fija `app.negocio_id` con el ID del link **solo para leer esa invitación** por el hash. Si está vigente y sin usar, se bloquea la fila del negocio, se cuentan las membresías activas sin el dueño ([guía de permisos](../guias/permisos-por-plan.md)), se inserta la membresía y se marca la invitación usada. Un hash que no existe responde `404`, igual que uno de otro negocio.
 
 ---
@@ -181,8 +181,8 @@ Todas las tablas: `id uuid` v7, `negocio_id` (salvo `usuarios`, `negocios` y los
 | `venta_pagos` | `medio`, `monto`, `promocion_id` | SELECT, INSERT |
 | `devoluciones`, `devolucion_lineas` | `venta_id`, `numero`, `medio_reintegro`, `total`; por línea `venta_linea_id`, `cantidad`, `monto` | SELECT, INSERT |
 | `compra_lineas` | `variante_id`, `cantidad`, `costo_unitario` (sin IVA si el negocio es Responsable Inscripto) | SELECT, INSERT |
-| `cotizaciones_dolar` | PK `(fecha, tipo)`, `compra`, `venta` | SELECT, INSERT |
-| `ipc_mensual` | PK `mes`, `indice` | SELECT, INSERT |
+| `cotizaciones_dolar` | PK `(fecha, tipo)`, `compra`, `venta` | SELECT (escribe `app_datos`, [ADR-0028](../adr/0028-ajustes-menores-revision.md)) |
+| `ipc_mensual` | PK `mes`, `indice` | SELECT (escribe `app_datos`) |
 
 Nadie tiene `DELETE` salvo `app_migraciones`, que lo usa solo en la purga. Lo que "se borra" se archiva (`archivado_en`) o se da de baja (`baja_en`). La forma exacta de `atributos`, `valores` y del alcance de una promoción (columnas o tablas puente) se decide al escribir la primera migración.
 
@@ -234,7 +234,15 @@ Reunidos de los ADR y los requisitos; todos con Postgres real (testcontainers) y
 
 ---
 
-## 10. Riesgos conocidos (no se actúa hasta que pasen)
+## 10. Verificar antes de construir
+
+| Qué | Cómo | Paso |
+|-----|------|------|
+| `app_migraciones` tiene `BYPASSRLS` **en el rol mismo**: en Postgres los atributos no se heredan por membresía, así que no alcanza con que sea miembro de `neon_superuser`. Si no lo tiene, las migraciones de datos afectan 0 filas | `SELECT rolbypassrls FROM pg_roles WHERE rolname = 'app_migraciones'` debe dar `true` | 1 |
+| `app_migraciones` puede crear `app_backup` con `BYPASSRLS` ([ADR-0014](../adr/0014-roles-y-endurecimiento-rls.md)) | Correr `infra/sql/roles.sql` en una branch de Neon | 1 |
+| ID de la serie del IPC en datos.gob.ar; endpoints con historial del BCRA y de ArgentinaDatos ([ADR-0027](../adr/0027-tareas-programadas-reintentos-y-avisos.md)) | Consultarlos a mano | 9 |
+
+## 11. Riesgos conocidos (no se actúa hasta que pasen)
 
 | Riesgo | Cómo se ve si pasa | Qué hacer |
 |--------|--------------------|-----------|

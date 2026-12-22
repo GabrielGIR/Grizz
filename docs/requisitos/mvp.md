@@ -234,6 +234,8 @@ Formato: quién, qué hace y cuándo se considera cumplido. Los códigos de erro
 
 **CU-23 Exportar datos** — dueño
 - CSV de todos los datos del negocio, en cualquier estado (RN-31). (Pro) Reportes en Excel.
+- ✔️ Una celda que empieza con `=`, `+`, `-`, `@`, tabulación o retorno de carro se exporta con un `'` adelante, para que Excel no la ejecute como fórmula (OWASP, *CSV Injection*). Vale para el CSV y para el Excel.
+- La forma de exportar un negocio grande está sin decidir (C-5 de la [revisión](../revisiones/2026-12-21-revision-backend.md)).
 
 **CU-24 Dar de baja la cuenta** — dueño
 - Pide la baja, la cuenta queda en solo lectura y se borra a los 30 días; puede cancelarla antes (RN-30).

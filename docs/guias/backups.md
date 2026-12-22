@@ -105,9 +105,9 @@ Un CSV o Excel por negocio, que el usuario descarga.
 | 4 | Backups en la **misma** cuenta, región y credenciales que producción | Bucket en otra región, con **Object Lock en modo compliance**: ni un administrador ni un `terraform destroy` pueden borrar un dump antes de 30 días. El rol de CI solo puede **escribir** (`s3:PutObject`) |
 | 5 | Nunca probar la restauración | Job mensual automático (sección 4.3) |
 | 6 | GitHub desactiva los workflows programados de repos públicos sin actividad durante 60 días. Si se apaga el backup, se apaga también el test de restauración: ninguno de los dos avisa | El backup publica la métrica `BackupOk` en CloudWatch; una alarma avisa por email si falta 26 h ([ADR-0017](../adr/0017-observabilidad-y-operacion.md)) |
-| 9 | Restaurar en un Postgres que no tiene los roles de producción (`app_api`, `app_backup`) | `pg_restore --no-owner --no-privileges`: sin eso, los `GRANT` fallan |
-| 7 | Datos personales (clientes) en los backups | Cifrado, acceso mínimo y retención acotada (30 días). En Argentina rige la Ley 25.326 de Protección de Datos Personales |
+| 7 | Datos personales en los backups: email y nombre de los usuarios, y nombres de proveedores que sean personas | Cifrado, acceso mínimo y retención acotada (30 días). En Argentina rige la Ley 25.326 de Protección de Datos Personales. Grizz no guarda datos de compradores |
 | 8 | Cron en UTC | `0 6 * * *` = 03:00 en Argentina (UTC−3) |
+| 9 | Restaurar en un Postgres que no tiene los roles de producción (`app_api`, `app_backup`, `app_datos`) | `pg_restore --no-owner --no-privileges`: sin eso, los `GRANT` fallan |
 
 ---
 

@@ -30,8 +30,8 @@
 | C-3 | ✅ Resuelto en [ADR-0025](../adr/0025-permisos-por-columna.md): `UPDATE` por columna en todas las tablas |
 | C-4 | ✅ Resuelto en [ADR-0023](../adr/0023-estado-suscripcion-y-solo-lectura.md) y la guía de permisos: filtrar siempre por negocio |
 | C-5 | ⏳ Sin decidir: material de estudio en la [bibliografía](../guias/bibliografia.md), sección 11 |
-| C-6 | 📝 Documentado como riesgo conocido en el [diseño](../arquitectura/diseno-del-sistema.md), sección 10; se actúa si pasa |
-| C-7 | 📝 Propuesta en el diseño, sección 10; postergable hasta antes de abrir el registro al público |
+| C-6 | 📝 Documentado como riesgo conocido en el [diseño](../arquitectura/diseno-del-sistema.md), sección 11; se actúa si pasa |
+| C-7 | 📝 Propuesta en el diseño, sección 11; postergable hasta antes de abrir el registro al público |
 | C-8 | ✅ Resuelto en el diseño, sección 5 |
 | C-9 | ✅ Resuelto en [ADR-0024](../adr/0024-versiones-minimas-validacion.md) |
 
@@ -216,6 +216,18 @@
 ---
 
 ## 🟡 Menores
+
+**Estado al 22/12/2026**: todos resueltos.
+
+| # | Dónde quedó |
+|---|-------------|
+| M-1, M-3, M-4, M-7, M-9, M-10 | [ADR-0028](../adr/0028-ajustes-menores-revision.md) |
+| M-2 | [ADR-0027](../adr/0027-tareas-programadas-reintentos-y-avisos.md) (`treat_missing_data = breaching`) |
+| M-5 | Diseño, sección 5: el token va en el fragmento del link |
+| M-6 | CU-23: celdas con `'` adelante |
+| M-8 | Diseño, sección 10: «Verificar antes de construir» |
+| M-11 | Guía de backups, trampas 7 a 9 |
+| M-12 | Índice de ADR: 0002 modificada por 0016, y nota sobre las menciones a clientes y caja |
 
 | # | Dónde | Hallazgo | Corrección |
 |---|-------|----------|------------|
