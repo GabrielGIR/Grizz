@@ -36,15 +36,15 @@ Opción 1. Es declarativa, se ve en la migración y Postgres la verifica antes d
 
 | Tabla | `UPDATE` permitido | Lo que queda fuera, y quién lo escribe |
 |-------|--------------------|-----------------------------------------|
-| `negocios` | `nombre`, `condicion_iva`, `baja_solicitada_en` | `plan`, `plan_vence_en`: solo `grizz-admin`. `prueba_hasta`: solo al crear. `zona_horaria`: fija al crear, porque cambiarla mueve los cortes de los meses pasados *(supuesto, confirmar)* |
+| `negocios` | `nombre`, `condicion_iva`, `baja_solicitada_en` | `plan`, `plan_vence_en`: solo `grizz-admin`. `prueba_hasta`: solo al crear. `zona_horaria`: fija al crear, porque cambiarla mueve los cortes de los meses pasados (confirmado el 22/12/2026) |
 | `usuarios` | `email`, `nombre` | `auth0_sub`: solo al crear |
 | `membresias` | `baja_en` | `rol`, `sucursal_id`, `usuario_id`: para cambiarlos, baja y nueva invitación |
 | `invitaciones` | `usada_en`, `usada_por`, `revocada_en` | `rol`, `sucursal_id`, `token_hash`, `vence_en` |
 | `sucursales`, `categorias`, `gasto_categorias`, `proveedores` | `nombre`, `archivado_en` | — |
-| `productos` | `categoria_id`, `descripcion`, `atributos`, `alicuota_iva`, `archivado_en` | `unidad`: cambiarla cambia el significado de las cantidades ya vendidas *(supuesto, confirmar)* |
+| `productos` | `categoria_id`, `descripcion`, `atributos`, `alicuota_iva`, `archivado_en` | `unidad`: cambiarla cambia el significado de las cantidades ya vendidas (confirmado el 22/12/2026) |
 | `variantes` | `valores`, `sku`, `codigo_barras`, `archivado_en` | `producto_id` |
 | `precios` | `precio` | — |
-| `promociones` | `activa`, `hasta`, `archivado_en` | El resto: una promoción usada en ventas no cambia sus condiciones; se archiva y se crea otra *(supuesto, confirmar)* |
+| `promociones` | `activa`, `hasta`, `archivado_en` | El resto: una promoción usada en ventas no cambia sus condiciones; se archiva y se crea otra (confirmado el 22/12/2026) |
 | `stock` | `cantidad`, `costo_promedio`, `minimo` | — |
 | `contadores` | `ultimo` | — |
 | Documentos (ADR-0014) | `anulado_por`, `anulado_en`, `motivo_anulacion` | — |

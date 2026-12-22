@@ -69,12 +69,12 @@ Una persona puede pertenecer a varios negocios (por ejemplo, dueña de uno y emp
 
 - **RN-01** Nada se edita ni se borra: se anula o se devuelve. Los datos maestros (productos, categorías, sucursales, promociones) se archivan.
 - **RN-02** Todos los precios de venta son **finales, con IVA incluido**. Cómo se calcula la ganancia depende de la condición frente al IVA (RN-32).
-- **RN-03** Los cortes de día y de mes usan la **zona horaria del negocio** ([ADR-0015](../adr/0015-convenciones-api.md)).
+- **RN-03** Los cortes de día y de mes usan la **zona horaria del negocio** ([ADR-0015](../adr/0015-convenciones-api.md)). Se elige al crear el negocio y **no se cambia**, para que los meses pasados no se muevan ([ADR-0025](../adr/0025-permisos-por-columna.md)).
 
 **Productos y stock**
 
 - **RN-04** Un producto tiene **hasta 3 atributos** de nombre libre (por ejemplo "Talle" y "Color" en un casco, "Medida" en una cubierta). Cada combinación de valores es una **variante** con su propio stock. Un producto sin atributos tiene una sola variante.
-- **RN-05** Cada producto tiene una **categoría** (lista del negocio), una **unidad** (`unidad`, `kg`, `litro`, `metro`), una **descripción libre** (para datos que no son variantes, como "compatible con Honda CB190") y una **alícuota de IVA** (21% por defecto; 10,5%, 27% o exento), que solo se usa si el negocio es Responsable Inscripto (RN-32).
+- **RN-05** Cada producto tiene una **categoría** (lista del negocio), una **unidad** (`unidad`, `kg`, `litro`, `metro`), una **descripción libre** (para datos que no son variantes, como "compatible con Honda CB190") y una **alícuota de IVA** (21% por defecto; 10,5%, 27% o exento), que solo se usa si el negocio es Responsable Inscripto (RN-32). La **unidad no se cambia** después de crear el producto: cambiaría el significado de lo ya vendido.
 - **RN-06** El SKU y el código de barras son opcionales y únicos dentro del negocio.
 - **RN-07** Una venta se **rechaza** si el stock registrado no alcanza. Se corrige con un ajuste ([ADR-0007](../adr/0007-stock-movimientos-saldo.md)).
 - **RN-08** Una sucursal **con stock** no se puede archivar: primero se transfiere o se ajusta a cero. Excepción: al pasar a un plan más chico (RN-29), la sucursal se archiva con su stock, que vuelve si se desarchiva ([ADR-0023](../adr/0023-estado-suscripcion-y-solo-lectura.md)).
@@ -89,6 +89,7 @@ Una persona puede pertenecer a varios negocios (por ejemplo, dueña de uno y emp
   - **Porcentaje** sobre productos o categorías elegidos.
   - **Cantidad** (lleve N, pague M) sobre productos o categorías elegidos. Quien la crea elige si **combina variantes** (un talle S y un talle M cuentan juntos para el 2x1) o si cuenta solo unidades de la misma variante (decidido el 21/12/2026). Al combinar, las unidades gratis son las de menor precio *(supuesto, confirmar)*.
   - **Porcentaje por medio de pago**; aplica solo si la venta se paga **entera** con ese medio *(supuesto, confirmar)*.
+- Una promoción creada **no cambia sus condiciones**: solo se activa, se desactiva, se acorta su vigencia o se archiva. Para cambiar el porcentaje o el alcance, se archiva y se crea otra ([ADR-0025](../adr/0025-permisos-por-columna.md)).
 - **RN-14** **Un solo descuento por línea**, sin acumular (decidido el 21/12/2026). El vendedor **elige** qué promoción aplicar entre las vigentes que corresponden. Una línea puede llevar una promoción de producto o categoría, o el descuento por medio de pago, pero no los dos. Una línea con precio manual no lleva ningún descuento. Las líneas que entran en una promoción de cantidad combinada cuentan como líneas con promoción.
 - **RN-15** El descuento por medio de pago se aplica solo a las líneas **sin otro descuento** y se **reparte entre ellas** en proporción a su monto, para que el margen por producto sea real. El redondeo a centavos se ajusta en la última línea.
 - **RN-16** Una **devolución** se registra sobre una venta **no anulada**, por algunas líneas o parte de su cantidad (nunca más de lo vendido menos lo ya devuelto). Reintegra **lo efectivamente cobrado** por esa cantidad (la devolución que completa la línea reintegra lo que falta del total, para no perder centavos), reingresa el stock al costo fijado en la venta y descuenta de las ventas del **mes en que se devuelve**. Se registra el medio por el que se reintegra el dinero.
