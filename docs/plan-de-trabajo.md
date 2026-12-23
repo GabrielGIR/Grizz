@@ -20,14 +20,18 @@
 
 ## Paso 1: esqueleto
 
-| Punto | Claude | Gabriel | Qué enseña | Cómo se comprueba | Hecho |
-|---|---|---|---|---|:---:|
-| 1 | Servidor y configuración | `GET /healthz` | Handlers y rutas | Responde en el navegador | ⬜ |
-| 2 | Docker Compose y roles | Ejercicio de la [guía de RLS](guias/rls.md), sección 7 | SQL y RLS | Sin negocio elegido se ven 0 filas | ⬜ |
-| 3 | Migraciones de `usuarios`, `negocios`, `membresias` | Migración de `sucursales` | Tablas, claves, permisos | El test de cobertura detecta si falta RLS | ⬜ |
-| 4 | `EnUsuario` y `EnNegocio` | Test: el negocio A no ve las sucursales de B | Tests en Go | Sin la política, el test falla | ⬜ |
-| 5 | JWT, contrato y `GET /v1/me` | Middleware de `request_id` | Middlewares | El ID aparece en los logs y en los errores | ⬜ |
-| 6 | CI | Control de formato en el CI | GitHub Actions | Un archivo mal formateado frena el CI | ⬜ |
+Cada tarea de Gabriel tiene su [guía paso a paso](guias/tareas/README.md). Lo de Claude está explicado en la [guía del esqueleto](guias/esqueleto.md).
+
+| Punto | Claude | | Gabriel | | Qué enseña | Cómo se comprueba |
+|---|---|:---:|---|:---:|---|---|
+| 1 | Servidor y configuración | ✅ | [`GET /healthz`](guias/tareas/01-healthz.md) | ⬜ | Handlers y rutas | Responde en el navegador |
+| 2 | Docker Compose y roles | ✅ | [Ejercicio de RLS](guias/tareas/02-ejercicio-rls.md) | ⬜ | SQL y RLS | Sin negocio elegido se ven 0 filas |
+| 3 | Migraciones de `usuarios`, `negocios`, `membresias` | ✅ | [Migración de `sucursales`](guias/tareas/03-migracion-sucursales.md) | ⬜ | Tablas, claves, permisos | El test de cobertura detecta si falta RLS |
+| 4 | `EnUsuario` y `EnNegocio` | ✅ | [Test: el negocio A no ve las sucursales de B](guias/tareas/04-test-aislamiento.md) | ⬜ | Tests en Go | Con una política que deja pasar todo, el test falla |
+| 5 | JWT, contrato y `GET /v1/me` | ✅ | [Middleware de `request_id`](guias/tareas/05-middleware-request-id.md) | ⬜ | Middlewares | El ID aparece en los logs y en los errores |
+| 6 | CI | ✅ | [Control de formato en el CI](guias/tareas/06-formato-en-ci.md) | ⬜ | GitHub Actions | Un archivo mal formateado frena el CI |
+
+**Adelantado por Claude**, porque no necesita tablas: el estado y los límites del plan (`nucleo/planes`), la validación de los IDs del cliente (`plataforma/ids`) y el total de una venta con sus descuentos (`nucleo/ventas`).
 
 ## Pasos 2 a 7
 
@@ -37,9 +41,9 @@
 | 3 | CRUD de categorías, después productos | Variantes, precios por sucursal y carga CSV | ⬜ |
 | 4 | CRUD de proveedores, después ajustes de stock | Movimientos de stock, compras y su anulación | ⬜ |
 | 5 | Listado y detalle de ventas, sin costos | Registrar y anular ventas, con los productos cargados | ⬜ |
-| 6 | Crear, activar y archivar promociones | Cálculo de descuentos y devoluciones | ⬜ |
+| 6 | Crear, activar y archivar promociones | Validar y aplicar promociones (el cálculo ya está) y devoluciones | ⬜ |
 | 7 | Gastos y sus categorías | Dashboard (resta los gastos) y reporte del día | ⬜ |
 
 El primer CRUD es el de sucursales. Los siguientes repiten el patrón, cada vez con menos ayuda. "Borrar" siempre es archivar o anular (RN-01): la API no tiene `DELETE`.
 
-Los pasos 8 a 12 se reparten al llegar.
+La guía de cada tarea se escribe al empezar su paso, junto con el test. Los pasos 8 a 12 se reparten al llegar.

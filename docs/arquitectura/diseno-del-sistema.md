@@ -69,8 +69,9 @@ Un repositorio, dos binarios Go ([ADR-0001](../adr/0001-monolito-modular.md), [A
 ```
 api/
   cmd/api/main.go            arranque: config, pool, registro de módulos, http.Server
-  cmd/grizz-admin/           purgar, avisar, activar-plan (plan, vencimiento y sucursales contratadas;
+  cmd/grizz-admin/           migrar, purgar, avisar, activar-plan (plan, vencimiento y sucursales contratadas;
                              con app_migraciones, nunca desde la API)
+  cmd/token-local/           firma tokens para probar en la compu, sin Auth0
   openapi.yaml → generado    oapi-codegen (strict-server) + tipos
   migraciones/               goose, embebidas
   internal/
@@ -240,6 +241,7 @@ Reunidos de los ADR y los requisitos; todos con Postgres real (testcontainers) y
 |-----|------|------|
 | `app_migraciones` tiene `BYPASSRLS` **en el rol mismo**: en Postgres los atributos no se heredan por membresía, así que no alcanza con que sea miembro de `neon_superuser`. Si no lo tiene, las migraciones de datos afectan 0 filas | `SELECT rolbypassrls FROM pg_roles WHERE rolname = 'app_migraciones'` debe dar `true` | 1 |
 | `app_migraciones` puede crear `app_backup` con `BYPASSRLS` ([ADR-0014](../adr/0014-roles-y-endurecimiento-rls.md)) | Correr `infra/sql/roles.sql` en una branch de Neon | 1 |
+| `app_migraciones` puede otorgar `pg_read_all_data` a `app_backup`. Si no, usar la alternativa de [ADR-0031](../adr/0031-decisiones-del-esqueleto.md) | Lo prueba el mismo `infra/sql/roles.sql` | 1 |
 | ID de la serie del IPC en datos.gob.ar; endpoints con historial del BCRA y de ArgentinaDatos ([ADR-0027](../adr/0027-tareas-programadas-reintentos-y-avisos.md)) | Consultarlos a mano | 9 |
 
 ## 11. Riesgos conocidos (no se actúa hasta que pasen)

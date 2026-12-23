@@ -1,7 +1,7 @@
 # Guía de estudio: Row-Level Security (RLS) en PostgreSQL
 
 > Material de estudio para entender la decisión de [ADR-0004](../adr/0004-multi-tenant-rls.md).
-> Orden sugerido: leé las secciones 1 a 3, hacé el ejercicio de la sección 7 en un Postgres local y recién ahí pasá a las trampas (sección 5).
+> Orden sugerido: leé las secciones 1 a 3, hacé el [ejercicio](tareas/02-ejercicio-rls.md) en un Postgres local y recién ahí pasá a las trampas (sección 5).
 
 ---
 
@@ -231,18 +231,7 @@ RLS y `GRANT` se complementan: RLS decide **qué filas** puede tocar un rol; `GR
 
 ## 7. Ejercicio práctico (30 minutos, local)
 
-```bash
-docker run --rm -d --name pg-rls -e POSTGRES_PASSWORD=pg -p 5432:5432 postgres:17
-docker exec -it pg-rls psql -U postgres
-```
-
-1. Creá `app_api` sin `BYPASSRLS`, la tabla `ventas` de la sección 3.2 (simplificada) y la política.
-2. Insertá filas de dos negocios como `postgres` (superusuario: saltea RLS).
-3. `SET ROLE app_api;` y hacé `SELECT * FROM ventas;` → 0 filas (sin contexto).
-4. `BEGIN; SELECT set_config('app.negocio_id', '<uuid A>', true); SELECT * FROM ventas; COMMIT;` → solo A.
-5. Repetí el `SELECT` después del `COMMIT` → 0 filas otra vez.
-6. Probá un `INSERT` con el `negocio_id` de B dentro del contexto de A → error.
-7. Sacá el `FORCE`, conectate como dueño y fijate cómo cambia todo.
+Está paso a paso, con lo que tenés que ver en cada uno, en la [tarea 2](tareas/02-ejercicio-rls.md).
 
 ---
 

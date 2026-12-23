@@ -1,14 +1,47 @@
 # API de Grizz
 
-Go 1.24 o superior. Los comandos se corren desde esta carpeta (`api/`).
+Los comandos se corren desde esta carpeta (`api/`). Hacen falta Go y Docker.
+
+## Levantarla
+
+```bash
+docker compose up -d --wait       # Postgres local
+go run ./cmd/grizz-admin migrar   # crea las tablas
+go run ./cmd/api                  # http://localhost:8080
+```
+
+No hay que configurar nada. Para probar `/v1/me` desde otra terminal, en PowerShell:
+
+```powershell
+$t = go run ./cmd/token-local
+curl.exe -H "Authorization: Bearer $t" http://localhost:8080/v1/me
+```
+
+`token-local -email ana@ejemplo.com -nombre Ana` da un token de otra persona.
+
+## Comandos
 
 | Para | Comando |
 |------|---------|
-| Levantar la API en http://localhost:8080 | `go run ./cmd/api` |
-| Correr todos los tests | `go test ./...` |
-| Correr solo los de `/healthz` | `go test ./internal/plataforma/servidor -run Healthz` |
+| Correr todos los tests (con Docker abierto) | `go test ./...` |
+| Correr los obligatorios, sin las tareas pendientes | `go test -skip "^TestTarea" ./...` |
 | Dar formato al código | `gofmt -w .` |
+| Regenerar, después de tocar `openapi.yaml` o un `.sql` | `go generate ./...` (la primera vez tarda unos minutos) |
+| Borrar la base local y empezar de cero | `docker compose down -v` |
 
-`PUERTO` cambia el puerto (por defecto, 8080). La API se apaga con Ctrl+C.
+## Variables de entorno
 
-Quién hace qué: [plan de trabajo](../docs/plan-de-trabajo.md).
+En una compu son todas opcionales. En AWS, las tres primeras son obligatorias.
+
+| Variable | Qué es | Por defecto |
+|----------|--------|-------------|
+| `BASE_DATOS_URL` | Conexión con el rol `app_api` | La base local |
+| `AUTH0_DOMINIO` | Por ejemplo `grizz.us.auth0.com`, sin `https://` | Vacía: acepta los tokens de `token-local` |
+| `AUTH0_AUDIENCIA` | El identificador de la API en Auth0. Va junto con la anterior | Vacía |
+| `PUERTO` | Dónde escucha la API | `8080` |
+| `BASE_DATOS_ADMIN_URL` | Conexión de `app_migraciones`, para `grizz-admin` | La base local |
+
+## Para seguir
+
+- Cómo funciona y por qué: [guía del esqueleto](../docs/guias/esqueleto.md).
+- Quién hace qué: [plan de trabajo](../docs/plan-de-trabajo.md) y [guías de tareas](../docs/guias/tareas/README.md).

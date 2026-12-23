@@ -1,5 +1,5 @@
 ---
-status: aceptada, modificada por ADR-0024, ADR-0026 y ADR-0028
+status: aceptada, modificada por ADR-0024, ADR-0026, ADR-0028 y ADR-0031
 date: 2026-12-14
 ---
 

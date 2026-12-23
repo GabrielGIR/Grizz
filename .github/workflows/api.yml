@@ -25,7 +25,8 @@ jobs:
       - uses: actions/setup-go@v7
         with: { go-version-file: api/go.mod, cache-dependency-path: api/go.sum }
       # Los TestTarea son de tareas sin terminar: corren aparte, abajo.
-      - run: go test -race -skip '^TestTarea' ./...
+      # -count=1: sin resultados guardados. Go no nota los cambios en infra/.
+      - run: go test -count=1 -race -skip '^TestTarea' ./...
 
   # Muestra qué tareas del plan de trabajo faltan. Que fallen es lo esperado, así
   # que no pone en rojo el resto. Al terminar una, su test pierde el prefijo
