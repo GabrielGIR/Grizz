@@ -5,10 +5,13 @@ package ventas
 import (
 	"cmp"
 	"errors"
+	"net/http"
 	"slices"
 
 	"github.com/google/uuid"
 	"github.com/shopspring/decimal"
+
+	"github.com/GabrielGIR/Grizz/api/internal/plataforma/problema"
 )
 
 // Linea es un producto de la venta, con el precio de lista de la sucursal.
@@ -47,9 +50,12 @@ func (Porcentaje) esDescuento()   {}
 func (Cantidad) esDescuento()     {}
 
 var (
-	// ErrPromocionNoAlcanza: se eligió un "llevá N" con menos de N unidades.
-	ErrPromocionNoAlcanza = errors.New("no hay unidades suficientes para la promoción")
-	errDatosInvalidos     = errors.New("cantidades, precios o porcentajes fuera de rango")
+	// ErrPromocionNoAlcanza: se eligió un "llevá N" con menos de N unidades. Se
+	// rechaza en lugar de cobrar el precio de lista, para que el vendedor se
+	// entere de que falta una (RN-13).
+	ErrPromocionNoAlcanza = problema.Nuevo(http.StatusUnprocessableEntity, "promocion_no_alcanza",
+		"no hay unidades suficientes para la promoción: agregá las que faltan o sacala")
+	errDatosInvalidos = errors.New("cantidades, precios o porcentajes fuera de rango")
 )
 
 var cien = decimal.NewFromInt(100)
