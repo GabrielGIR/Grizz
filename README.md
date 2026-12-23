@@ -10,7 +10,7 @@ SaaS de análisis para comercios de Argentina: con lo que el negocio ya registra
 |-------|---------|--------|
 | Documentación (requisitos, arquitectura, ADRs, guías) | [`docs/`](docs/) | Lista |
 | Landing (React + Vite, prerenderizada) | [`landing/`](landing/) | Lista |
-| API (Go + `net/http`, Postgres/Neon) | `api/` | Sin empezar |
+| API (Go + `net/http`, Postgres/Neon) | [`api/`](api/) | En construcción |
 | App web (React + Vite) | `client/` | Sin empezar |
 | Infraestructura (Terraform, AWS) | `infra/` | Sin empezar |
 
