@@ -336,6 +336,33 @@ select:focus-visible {
   border-color: var(--ink);
 }
 
+.fila-campo .campo-monto {
+  max-width: 220px;
+}
+
+.fila-campo .campo-archivo {
+  padding: 10px 12px;
+}
+
+.fila-campo textarea.campo {
+  padding: 10px 12px;
+  resize: vertical;
+}
+
+.atributos {
+  display: grid;
+  gap: 14px;
+  justify-items: start;
+}
+
+.atributo {
+  display: grid;
+  grid-template-columns: minmax(120px, 1fr) minmax(0, 2fr) auto;
+  gap: 12px;
+  align-items: end;
+  width: 100%;
+}
+
 .campo[aria-invalid='true'] {
   border: 2px solid var(--error);
 }
