@@ -149,4 +149,26 @@ func TestFinDePruebaEntraEnElLimiteDeLaBase(t *testing.T) {
 			t.Errorf("creado el %s, termina el %s", creado, fin)
 		}
 	}
+
+	// En octubre, Madrid atrasa los relojes: el mes dura una hora más.
+	madrid, err := time.LoadLocation("Europe/Madrid")
+	if err != nil {
+		t.Fatal(err)
+	}
+	creado := time.Date(2026, 10, 1, 0, 10, 0, 0, madrid)
+	if dura := FinDePrueba(creado, madrid).Sub(creado); dura != 31*24*time.Hour {
+		t.Errorf("creado en Madrid justo antes del cambio de hora, dura %s", dura)
+	}
+}
+
+func TestSucursalesDelPlan(t *testing.T) {
+	casos := map[Plan]struct {
+		incluidas int
+		extra     bool
+	}{Basico: {1, false}, Pro: {1, true}, Avanzado: {2, true}, "": {0, false}}
+	for plan, c := range casos {
+		if incluidas, extra := plan.Sucursales(); incluidas != c.incluidas || extra != c.extra {
+			t.Errorf("%q incluye %d (extra: %v), se esperaba %d (%v)", plan, incluidas, extra, c.incluidas, c.extra)
+		}
+	}
 }
