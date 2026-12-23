@@ -25,6 +25,7 @@ curl.exe -H "Authorization: Bearer $t" http://localhost:8080/v1/me
 |------|---------|
 | Correr todos los tests (con Docker abierto) | `go test ./...` |
 | Correr los obligatorios, sin las tareas pendientes | `go test -skip "^TestTarea" ./...` |
+| Traer las cotizaciones del dólar y el IPC a la base local | `go run ./cmd/datos-externos` |
 | Dar formato al código | `gofmt -w .` |
 | Regenerar, después de tocar `openapi.yaml` o un `.sql` | `go generate ./...` (la primera vez tarda unos minutos) |
 | Borrar la base local y empezar de cero | `docker compose down -v` |
