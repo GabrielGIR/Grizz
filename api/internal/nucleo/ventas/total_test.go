@@ -24,7 +24,17 @@ func linea(variante uuid.UUID, cantidad, precio string, d Descuento) Linea {
 	return Linea{VarianteID: variante, Cantidad: n(cantidad), PrecioLista: n(precio), Descuento: d}
 }
 
-func TestTotales(t *testing.T) {
+// totales deja solo el total de cada línea, que es lo que miran estos tests.
+func totales(lineas []Linea, pct decimal.Decimal) ([]decimal.Decimal, error) {
+	cobros, err := Cobrar(lineas, pct)
+	var ts []decimal.Decimal
+	for _, c := range cobros {
+		ts = append(ts, c.Total())
+	}
+	return ts, err
+}
+
+func TestCobrar(t *testing.T) {
 	dosPorUno := Cantidad{PromocionID: promo1, Lleva: 2, Paga: 1}
 	combinado := Cantidad{PromocionID: promo1, Lleva: 2, Paga: 1, Combina: true}
 	caras := Cantidad{PromocionID: promo1, Lleva: 2, Paga: 1, Combina: true, GratisMayorPrecio: true}
@@ -67,42 +77,59 @@ func TestTotales(t *testing.T) {
 	}
 	for _, c := range casos {
 		t.Run(c.nombre, func(t *testing.T) {
-			totales, err := Totales(c.lineas, n(c.medio))
+			cobros, err := Cobrar(c.lineas, n(c.medio))
 			if err != nil {
 				t.Fatal(err)
 			}
 			for i, esperado := range c.esperados {
-				if !totales[i].Equal(n(esperado)) {
-					t.Errorf("línea %d = %s, se esperaba %s", i, totales[i], esperado)
+				if got := cobros[i].Total(); !got.Equal(n(esperado)) || cobros[i].FaltanUnidades {
+					t.Errorf("línea %d = %s (faltan unidades: %v), se esperaba %s", i, got, cobros[i].FaltanUnidades, esperado)
 				}
 			}
 		})
 	}
 }
 
-func TestTotalesRechaza(t *testing.T) {
+// Mientras se arma la venta, un 2x1 incompleto se muestra a precio de lista y
+// marcado. Las otras líneas no se enteran.
+func TestCobrarPromocionIncompleta(t *testing.T) {
 	combinado := Cantidad{PromocionID: promo1, Lleva: 2, Paga: 1, Combina: true}
-	separado := Cantidad{PromocionID: promo1, Lleva: 2, Paga: 1}
+	separado := Cantidad{PromocionID: promo2, Lleva: 2, Paga: 1}
+	cobros, err := Cobrar([]Linea{
+		linea(gorra, "1", "10", combinado),
+		linea(remeraS, "1", "20", separado), linea(remeraM, "1", "20", separado), // sin combinar, no se juntan
+		linea(gorra, "1", "30", nil),
+	}, n("50"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, esperado := range []struct {
+		total  string
+		faltan bool
+	}{{"10", true}, {"20", true}, {"20", true}, {"15", false}} {
+		if !cobros[i].Total().Equal(n(esperado.total)) || cobros[i].FaltanUnidades != esperado.faltan {
+			t.Errorf("línea %d = %+v, se esperaba %+v", i, cobros[i], esperado)
+		}
+	}
+}
+
+func TestCobrarRechaza(t *testing.T) {
 	casos := map[string]struct {
-		lineas   []Linea
-		medio    string
-		esperado error
+		linea Linea
+		medio string
 	}{
-		"2x1 con una unidad": {[]Linea{linea(gorra, "1", "10", combinado)}, "0", ErrPromocionNoAlcanza},
-		"2x1 sin combinar, con dos variantes": {
-			[]Linea{linea(remeraS, "1", "10", separado), linea(remeraM, "1", "10", separado)}, "0", ErrPromocionNoAlcanza},
-		"cantidad cero":          {[]Linea{linea(gorra, "0", "10", nil)}, "0", errDatosInvalidos},
-		"cantidad negativa":      {[]Linea{linea(gorra, "-1", "10", nil)}, "0", errDatosInvalidos},
-		"precio manual negativo": {[]Linea{linea(gorra, "1", "10", PrecioManual{n("-1")})}, "0", errDatosInvalidos},
-		"más de 100%":            {[]Linea{linea(gorra, "1", "10", Porcentaje{n("101")})}, "0", errDatosInvalidos},
-		"medio de pago negativo": {[]Linea{linea(gorra, "1", "10", nil)}, "-5", errDatosInvalidos},
-		"llevá 0":                {[]Linea{linea(gorra, "1", "10", Cantidad{PromocionID: promo1})}, "0", errDatosInvalidos},
-		"llevá 2, pagá 3":        {[]Linea{linea(gorra, "4", "10", Cantidad{PromocionID: promo1, Lleva: 2, Paga: 3})}, "0", errDatosInvalidos},
+		"cantidad cero":          {linea(gorra, "0", "10", nil), "0"},
+		"cantidad negativa":      {linea(gorra, "-1", "10", nil), "0"},
+		"precio manual negativo": {linea(gorra, "1", "10", PrecioManual{n("-1")}), "0"},
+		"más de 100%":            {linea(gorra, "1", "10", Porcentaje{n("101")}), "0"},
+		"medio de pago negativo": {linea(gorra, "1", "10", nil), "-5"},
+		"llevá 0":                {linea(gorra, "1", "10", Cantidad{PromocionID: promo1}), "0"},
+		"llevá 2, pagá 3":        {linea(gorra, "4", "10", Cantidad{PromocionID: promo1, Lleva: 2, Paga: 3}), "0"},
 	}
 	for nombre, c := range casos {
 		t.Run(nombre, func(t *testing.T) {
-			if _, err := Totales(c.lineas, n(c.medio)); !errors.Is(err, c.esperado) {
-				t.Errorf("error = %v, se esperaba %v", err, c.esperado)
+			if _, err := Cobrar([]Linea{c.linea}, n(c.medio)); !errors.Is(err, errDatosInvalidos) {
+				t.Errorf("error = %v", err)
 			}
 		})
 	}
@@ -110,7 +137,7 @@ func TestTotalesRechaza(t *testing.T) {
 
 // Con ventas al azar: el reparto suma exacto, ninguna línea queda negativa ni
 // se aleja más de un centavo, y el orden de carga no cambia el total.
-func TestTotalesConVentasAlAzar(t *testing.T) {
+func TestCobrarVentasAlAzar(t *testing.T) {
 	azar := rand.New(rand.NewPCG(1, 2)) // semilla fija: si falla, se repite igual
 	centavo := n("0.01")
 	for range 3000 {
@@ -123,12 +150,12 @@ func TestTotalesConVentasAlAzar(t *testing.T) {
 			lineas[i] = Linea{VarianteID: id, Cantidad: decimal.NewFromInt(1), PrecioLista: decimal.New(azar.Int64N(500), -2)}
 			bruto = bruto.Add(lineas[i].PrecioLista)
 		}
-		totales, err := Totales(lineas, pct)
+		cobrado, err := totales(lineas, pct)
 		if err != nil {
 			t.Fatal(err)
 		}
 		suma := decimal.Zero
-		for i, total := range totales {
+		for i, total := range cobrado {
 			suma = suma.Add(total)
 			justo := lineas[i].PrecioLista.Mul(cien.Sub(pct)).Div(cien)
 			if total.IsNegative() || total.Sub(justo).Abs().GreaterThan(centavo) {
@@ -148,8 +175,8 @@ func TestTotalesConVentasAlAzar(t *testing.T) {
 		}
 		alReves := slices.Clone(lineas)
 		slices.Reverse(alReves)
-		a, err1 := Totales(lineas, decimal.Zero)
-		b, err2 := Totales(alReves, decimal.Zero)
+		a, err1 := totales(lineas, decimal.Zero)
+		b, err2 := totales(alReves, decimal.Zero)
 		if err := errors.Join(err1, err2); err != nil {
 			t.Fatal(err)
 		}

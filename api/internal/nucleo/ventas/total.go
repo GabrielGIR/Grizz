@@ -59,12 +59,25 @@ var (
 
 var cien = decimal.NewFromInt(100)
 
-// Totales calcula cuánto se cobra por cada línea, en el mismo orden. La suma es
-// el total de la venta, exacta al centavo.
+// Cobro es lo que se cobra por una línea.
+type Cobro struct {
+	Importe        decimal.Decimal // con su promoción o precio manual
+	DescuentoMedio decimal.Decimal // lo que le toca del descuento por medio de pago
+	// FaltanUnidades es si eligió un "llevá N" que no se completa: el importe va
+	// a precio de lista. Sirve para mostrarlo mientras se arma la venta; al
+	// registrarla se rechaza (RN-13).
+	FaltanUnidades bool
+}
+
+// Total es lo que se cobra por la línea.
+func (c Cobro) Total() decimal.Decimal { return c.Importe.Sub(c.DescuentoMedio) }
+
+// Cobrar calcula cuánto se cobra por cada línea, en el mismo orden. La suma de
+// los totales es el total de la venta, exacta al centavo.
 //
 // porMedioDePago es el tanto por ciento de descuento por pagar con cierto medio,
 // o cero. Se aplica solo a las líneas sin otro descuento (RN-15).
-func Totales(lineas []Linea, porMedioDePago decimal.Decimal) ([]decimal.Decimal, error) {
+func Cobrar(lineas []Linea, porMedioDePago decimal.Decimal) ([]Cobro, error) {
 	if !esPorcentaje(porMedioDePago) {
 		return nil, errDatosInvalidos
 	}
@@ -73,25 +86,22 @@ func Totales(lineas []Linea, porMedioDePago decimal.Decimal) ([]decimal.Decimal,
 			return nil, errDatosInvalidos
 		}
 	}
-	gratis, err := unidadesGratis(lineas)
-	if err != nil {
-		return nil, err
-	}
 
-	totales := make([]decimal.Decimal, len(lineas))
+	cobros := make([]Cobro, len(lineas))
+	gratis := unidadesGratis(lineas, cobros)
 	for i, l := range lineas {
 		switch d := l.Descuento.(type) {
 		case PrecioManual:
-			totales[i] = l.Cantidad.Mul(d.Precio).Round(2)
+			cobros[i].Importe = l.Cantidad.Mul(d.Precio).Round(2)
 		case Porcentaje:
 			bruto := l.Cantidad.Mul(l.PrecioLista).Round(2)
-			totales[i] = bruto.Sub(porciento(bruto, d.Valor))
+			cobros[i].Importe = bruto.Sub(porciento(bruto, d.Valor))
 		default: // sin descuento, o de cantidad (sin descuento, gratis es 0)
-			totales[i] = l.Cantidad.Sub(gratis[i]).Mul(l.PrecioLista).Round(2)
+			cobros[i].Importe = l.Cantidad.Sub(gratis[i]).Mul(l.PrecioLista).Round(2)
 		}
 	}
-	repartir(lineas, totales, porMedioDePago)
-	return totales, nil
+	repartir(lineas, cobros, porMedioDePago)
+	return cobros, nil
 }
 
 // repartir descuenta el porcentaje por medio de pago entre las líneas que no
@@ -100,22 +110,22 @@ func Totales(lineas []Linea, porMedioDePago decimal.Decimal) ([]decimal.Decimal,
 // Redondear cada línea por su cuenta no suma el descuento exacto. Acá cada una
 // recibe la diferencia entre lo acumulado con ella y sin ella: la suma da justo,
 // y ninguna línea se aleja más de un centavo de lo que le toca.
-func repartir(lineas []Linea, totales []decimal.Decimal, pct decimal.Decimal) {
+func repartir(lineas []Linea, cobros []Cobro, pct decimal.Decimal) {
 	acumulado, repartido := decimal.Zero, decimal.Zero
 	for i, l := range lineas {
 		if l.Descuento != nil {
 			continue
 		}
-		acumulado = acumulado.Add(totales[i])
+		acumulado = acumulado.Add(cobros[i].Importe)
 		hastaAca := porciento(acumulado, pct)
-		totales[i] = totales[i].Sub(hastaAca.Sub(repartido))
+		cobros[i].DescuentoMedio = hastaAca.Sub(repartido)
 		repartido = hastaAca
 	}
 }
 
 // unidadesGratis dice cuántas unidades de cada línea no se cobran por las
-// promociones de cantidad.
-func unidadesGratis(lineas []Linea) ([]decimal.Decimal, error) {
+// promociones de cantidad. Marca en cobros las líneas de las que no se completan.
+func unidadesGratis(lineas []Linea, cobros []Cobro) []decimal.Decimal {
 	type grupo struct {
 		promocion Cantidad
 		variante  uuid.UUID // vacío si la promoción combina variantes
@@ -139,7 +149,10 @@ func unidadesGratis(lineas []Linea) ([]decimal.Decimal, error) {
 		}
 		veces := unidades.Div(decimal.NewFromInt(g.promocion.Lleva)).Floor()
 		if veces.IsZero() {
-			return nil, ErrPromocionNoAlcanza
+			for _, i := range indices {
+				cobros[i].FaltanUnidades = true
+			}
+			continue
 		}
 		faltan := veces.Mul(decimal.NewFromInt(g.promocion.Lleva - g.promocion.Paga))
 
@@ -157,7 +170,7 @@ func unidadesGratis(lineas []Linea) ([]decimal.Decimal, error) {
 			faltan = faltan.Sub(gratis[i])
 		}
 	}
-	return gratis, nil
+	return gratis
 }
 
 func valida(l Linea) bool {

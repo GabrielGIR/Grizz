@@ -7,15 +7,680 @@ package sqlcgen
 
 import (
 	"context"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/shopspring/decimal"
 )
 
-const provisoria = `-- name: Provisoria :one
-SELECT 1::int
+const anularVenta = `-- name: AnularVenta :exec
+UPDATE ventas SET anulado_por = $3, anulado_en = now(), motivo_anulacion = $4 WHERE negocio_id = $1 AND id = $2
 `
 
-func (q *Queries) Provisoria(ctx context.Context) (int32, error) {
-	row := q.db.QueryRow(ctx, provisoria)
-	var column_1 int32
-	err := row.Scan(&column_1)
-	return column_1, err
+type AnularVentaParams struct {
+	NegocioID       uuid.UUID
+	ID              uuid.UUID
+	AnuladoPor      *uuid.UUID
+	MotivoAnulacion *string
+}
+
+func (q *Queries) AnularVenta(ctx context.Context, arg AnularVentaParams) error {
+	_, err := q.db.Exec(ctx, anularVenta,
+		arg.NegocioID,
+		arg.ID,
+		arg.AnuladoPor,
+		arg.MotivoAnulacion,
+	)
+	return err
+}
+
+const aplicarPromocionACategorias = `-- name: AplicarPromocionACategorias :exec
+INSERT INTO promocion_categorias (negocio_id, promocion_id, categoria_id)
+SELECT DISTINCT $1::uuid, $2::uuid, unnest($3::uuid[])
+`
+
+type AplicarPromocionACategoriasParams struct {
+	NegocioID   uuid.UUID
+	PromocionID uuid.UUID
+	Categorias  []uuid.UUID
+}
+
+func (q *Queries) AplicarPromocionACategorias(ctx context.Context, arg AplicarPromocionACategoriasParams) error {
+	_, err := q.db.Exec(ctx, aplicarPromocionACategorias, arg.NegocioID, arg.PromocionID, arg.Categorias)
+	return err
+}
+
+const aplicarPromocionAProductos = `-- name: AplicarPromocionAProductos :exec
+INSERT INTO promocion_productos (negocio_id, promocion_id, producto_id)
+SELECT DISTINCT $1::uuid, $2::uuid, unnest($3::uuid[])
+`
+
+type AplicarPromocionAProductosParams struct {
+	NegocioID   uuid.UUID
+	PromocionID uuid.UUID
+	Productos   []uuid.UUID
+}
+
+func (q *Queries) AplicarPromocionAProductos(ctx context.Context, arg AplicarPromocionAProductosParams) error {
+	_, err := q.db.Exec(ctx, aplicarPromocionAProductos, arg.NegocioID, arg.PromocionID, arg.Productos)
+	return err
+}
+
+const bloquearVenta = `-- name: BloquearVenta :one
+SELECT sucursal_id, creado_en, anulado_en FROM ventas WHERE negocio_id = $1 AND id = $2 FOR UPDATE
+`
+
+type BloquearVentaParams struct {
+	NegocioID uuid.UUID
+	ID        uuid.UUID
+}
+
+type BloquearVentaRow struct {
+	SucursalID uuid.UUID
+	CreadoEn   time.Time
+	AnuladoEn  *time.Time
+}
+
+// Anular y devolver la misma venta a la vez: el segundo espera al primero.
+func (q *Queries) BloquearVenta(ctx context.Context, arg BloquearVentaParams) (BloquearVentaRow, error) {
+	row := q.db.QueryRow(ctx, bloquearVenta, arg.NegocioID, arg.ID)
+	var i BloquearVentaRow
+	err := row.Scan(&i.SucursalID, &i.CreadoEn, &i.AnuladoEn)
+	return i, err
+}
+
+const cambiarPromocion = `-- name: CambiarPromocion :exec
+UPDATE promociones SET activa = $3, hasta = $4, archivado_en = $5 WHERE negocio_id = $1 AND id = $2
+`
+
+type CambiarPromocionParams struct {
+	NegocioID   uuid.UUID
+	ID          uuid.UUID
+	Activa      bool
+	Hasta       time.Time
+	ArchivadoEn *time.Time
+}
+
+func (q *Queries) CambiarPromocion(ctx context.Context, arg CambiarPromocionParams) error {
+	_, err := q.db.Exec(ctx, cambiarPromocion,
+		arg.NegocioID,
+		arg.ID,
+		arg.Activa,
+		arg.Hasta,
+		arg.ArchivadoEn,
+	)
+	return err
+}
+
+const crearDevolucion = `-- name: CrearDevolucion :execrows
+INSERT INTO devoluciones (id, negocio_id, sucursal_id, venta_id, numero, medio_reintegro, total, hash_pedido, creado_por)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+ON CONFLICT (id) DO NOTHING
+`
+
+type CrearDevolucionParams struct {
+	ID             uuid.UUID
+	NegocioID      uuid.UUID
+	SucursalID     uuid.UUID
+	VentaID        uuid.UUID
+	Numero         int64
+	MedioReintegro string
+	Total          decimal.Decimal
+	HashPedido     []byte
+	CreadoPor      uuid.UUID
+}
+
+func (q *Queries) CrearDevolucion(ctx context.Context, arg CrearDevolucionParams) (int64, error) {
+	result, err := q.db.Exec(ctx, crearDevolucion,
+		arg.ID,
+		arg.NegocioID,
+		arg.SucursalID,
+		arg.VentaID,
+		arg.Numero,
+		arg.MedioReintegro,
+		arg.Total,
+		arg.HashPedido,
+		arg.CreadoPor,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const crearPromocion = `-- name: CrearPromocion :exec
+INSERT INTO promociones (id, negocio_id, sucursal_id, nombre, tipo, porcentaje, lleva, paga, combina_variantes, gratis, medio_pago, desde, hasta, creado_por)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+`
+
+type CrearPromocionParams struct {
+	ID               uuid.UUID
+	NegocioID        uuid.UUID
+	SucursalID       *uuid.UUID
+	Nombre           string
+	Tipo             string
+	Porcentaje       *decimal.Decimal
+	Lleva            *int32
+	Paga             *int32
+	CombinaVariantes *bool
+	Gratis           *string
+	MedioPago        *string
+	Desde            time.Time
+	Hasta            time.Time
+	CreadoPor        uuid.UUID
+}
+
+func (q *Queries) CrearPromocion(ctx context.Context, arg CrearPromocionParams) error {
+	_, err := q.db.Exec(ctx, crearPromocion,
+		arg.ID,
+		arg.NegocioID,
+		arg.SucursalID,
+		arg.Nombre,
+		arg.Tipo,
+		arg.Porcentaje,
+		arg.Lleva,
+		arg.Paga,
+		arg.CombinaVariantes,
+		arg.Gratis,
+		arg.MedioPago,
+		arg.Desde,
+		arg.Hasta,
+		arg.CreadoPor,
+	)
+	return err
+}
+
+const crearVenta = `-- name: CrearVenta :execrows
+INSERT INTO ventas (id, negocio_id, sucursal_id, numero, subtotal, descuento_medio_pago, total, promocion_medio_id, hash_pedido, creado_por)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+ON CONFLICT (id) DO NOTHING
+`
+
+type CrearVentaParams struct {
+	ID                 uuid.UUID
+	NegocioID          uuid.UUID
+	SucursalID         uuid.UUID
+	Numero             int64
+	Subtotal           decimal.Decimal
+	DescuentoMedioPago decimal.Decimal
+	Total              decimal.Decimal
+	PromocionMedioID   *uuid.UUID
+	HashPedido         []byte
+	CreadoPor          uuid.UUID
+}
+
+func (q *Queries) CrearVenta(ctx context.Context, arg CrearVentaParams) (int64, error) {
+	result, err := q.db.Exec(ctx, crearVenta,
+		arg.ID,
+		arg.NegocioID,
+		arg.SucursalID,
+		arg.Numero,
+		arg.Subtotal,
+		arg.DescuentoMedioPago,
+		arg.Total,
+		arg.PromocionMedioID,
+		arg.HashPedido,
+		arg.CreadoPor,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const devolucionesDeVenta = `-- name: DevolucionesDeVenta :many
+SELECT d.id, s.numero AS sucursal_numero, d.numero, d.medio_reintegro, d.total, u.nombre AS usuario, d.creado_en
+FROM devoluciones d
+JOIN sucursales s ON s.negocio_id = d.negocio_id AND s.id = d.sucursal_id
+JOIN usuarios u ON u.id = d.creado_por
+WHERE d.negocio_id = $1 AND d.venta_id = $2
+ORDER BY d.creado_en, d.id
+`
+
+type DevolucionesDeVentaParams struct {
+	NegocioID uuid.UUID
+	VentaID   uuid.UUID
+}
+
+type DevolucionesDeVentaRow struct {
+	ID             uuid.UUID
+	SucursalNumero int32
+	Numero         int64
+	MedioReintegro string
+	Total          decimal.Decimal
+	Usuario        string
+	CreadoEn       time.Time
+}
+
+func (q *Queries) DevolucionesDeVenta(ctx context.Context, arg DevolucionesDeVentaParams) ([]DevolucionesDeVentaRow, error) {
+	rows, err := q.db.Query(ctx, devolucionesDeVenta, arg.NegocioID, arg.VentaID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []DevolucionesDeVentaRow
+	for rows.Next() {
+		var i DevolucionesDeVentaRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.SucursalNumero,
+			&i.Numero,
+			&i.MedioReintegro,
+			&i.Total,
+			&i.Usuario,
+			&i.CreadoEn,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const hashDeDevolucion = `-- name: HashDeDevolucion :one
+SELECT hash_pedido FROM devoluciones WHERE negocio_id = $1 AND id = $2
+`
+
+type HashDeDevolucionParams struct {
+	NegocioID uuid.UUID
+	ID        uuid.UUID
+}
+
+func (q *Queries) HashDeDevolucion(ctx context.Context, arg HashDeDevolucionParams) ([]byte, error) {
+	row := q.db.QueryRow(ctx, hashDeDevolucion, arg.NegocioID, arg.ID)
+	var hash_pedido []byte
+	err := row.Scan(&hash_pedido)
+	return hash_pedido, err
+}
+
+const hashDeVenta = `-- name: HashDeVenta :one
+SELECT hash_pedido FROM ventas WHERE negocio_id = $1 AND id = $2
+`
+
+type HashDeVentaParams struct {
+	NegocioID uuid.UUID
+	ID        uuid.UUID
+}
+
+func (q *Queries) HashDeVenta(ctx context.Context, arg HashDeVentaParams) ([]byte, error) {
+	row := q.db.QueryRow(ctx, hashDeVenta, arg.NegocioID, arg.ID)
+	var hash_pedido []byte
+	err := row.Scan(&hash_pedido)
+	return hash_pedido, err
+}
+
+const lineasDeVenta = `-- name: LineasDeVenta :many
+SELECT l.id, l.variante_id, l.descripcion, l.cantidad, l.precio_lista, l.precio_cobrado, p.nombre AS promocion,
+  l.importe, l.descuento_medio_pago, l.total, l.costo_unitario,
+  coalesce(d.cantidad, 0)::numeric(12, 3) AS devuelto, coalesce(d.monto, 0)::numeric(14, 2) AS reintegrado
+FROM venta_lineas l
+LEFT JOIN promociones p ON p.negocio_id = l.negocio_id AND p.id = l.promocion_id
+LEFT JOIN LATERAL (
+  SELECT sum(x.cantidad) AS cantidad, sum(x.monto) AS monto FROM devolucion_lineas x
+  WHERE x.negocio_id = l.negocio_id AND x.venta_linea_id = l.id
+) d ON true
+WHERE l.negocio_id = $1 AND l.venta_id = $2
+ORDER BY l.orden
+`
+
+type LineasDeVentaParams struct {
+	NegocioID uuid.UUID
+	VentaID   uuid.UUID
+}
+
+type LineasDeVentaRow struct {
+	ID                 uuid.UUID
+	VarianteID         uuid.UUID
+	Descripcion        string
+	Cantidad           decimal.Decimal
+	PrecioLista        decimal.Decimal
+	PrecioCobrado      decimal.Decimal
+	Promocion          *string
+	Importe            decimal.Decimal
+	DescuentoMedioPago decimal.Decimal
+	Total              decimal.Decimal
+	CostoUnitario      decimal.Decimal
+	Devuelto           decimal.Decimal
+	Reintegrado        decimal.Decimal
+}
+
+func (q *Queries) LineasDeVenta(ctx context.Context, arg LineasDeVentaParams) ([]LineasDeVentaRow, error) {
+	rows, err := q.db.Query(ctx, lineasDeVenta, arg.NegocioID, arg.VentaID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LineasDeVentaRow
+	for rows.Next() {
+		var i LineasDeVentaRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.VarianteID,
+			&i.Descripcion,
+			&i.Cantidad,
+			&i.PrecioLista,
+			&i.PrecioCobrado,
+			&i.Promocion,
+			&i.Importe,
+			&i.DescuentoMedioPago,
+			&i.Total,
+			&i.CostoUnitario,
+			&i.Devuelto,
+			&i.Reintegrado,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listarPromociones = `-- name: ListarPromociones :many
+SELECT p.id, p.sucursal_id, p.nombre, p.tipo, p.porcentaje, p.lleva, p.paga, p.combina_variantes, p.gratis,
+  p.medio_pago, p.desde, p.hasta, p.activa, (p.archivado_en IS NOT NULL)::bool AS archivada,
+  ARRAY(SELECT x.producto_id FROM promocion_productos x WHERE x.negocio_id = p.negocio_id AND x.promocion_id = p.id)::uuid[] AS producto_ids,
+  ARRAY(SELECT x.categoria_id FROM promocion_categorias x WHERE x.negocio_id = p.negocio_id AND x.promocion_id = p.id)::uuid[] AS categoria_ids
+FROM promociones p
+WHERE p.negocio_id = $1
+  AND ($2::uuid IS NULL OR p.sucursal_id IS NULL OR p.sucursal_id = $2)
+  AND ($3::uuid IS NULL OR p.id = $3)
+  AND (NOT $4::bool OR (p.activa AND p.archivado_en IS NULL AND $5::date BETWEEN p.desde AND p.hasta))
+ORDER BY p.creado_en DESC, p.id DESC
+`
+
+type ListarPromocionesParams struct {
+	NegocioID    uuid.UUID
+	SucursalID   *uuid.UUID
+	ID           *uuid.UUID
+	SoloVigentes bool
+	Hoy          time.Time
+}
+
+type ListarPromocionesRow struct {
+	ID               uuid.UUID
+	SucursalID       *uuid.UUID
+	Nombre           string
+	Tipo             string
+	Porcentaje       *decimal.Decimal
+	Lleva            *int32
+	Paga             *int32
+	CombinaVariantes *bool
+	Gratis           *string
+	MedioPago        *string
+	Desde            time.Time
+	Hasta            time.Time
+	Activa           bool
+	Archivada        bool
+	ProductoIds      []uuid.UUID
+	CategoriaIds     []uuid.UUID
+}
+
+func (q *Queries) ListarPromociones(ctx context.Context, arg ListarPromocionesParams) ([]ListarPromocionesRow, error) {
+	rows, err := q.db.Query(ctx, listarPromociones,
+		arg.NegocioID,
+		arg.SucursalID,
+		arg.ID,
+		arg.SoloVigentes,
+		arg.Hoy,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListarPromocionesRow
+	for rows.Next() {
+		var i ListarPromocionesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.SucursalID,
+			&i.Nombre,
+			&i.Tipo,
+			&i.Porcentaje,
+			&i.Lleva,
+			&i.Paga,
+			&i.CombinaVariantes,
+			&i.Gratis,
+			&i.MedioPago,
+			&i.Desde,
+			&i.Hasta,
+			&i.Activa,
+			&i.Archivada,
+			&i.ProductoIds,
+			&i.CategoriaIds,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listarVentas = `-- name: ListarVentas :many
+SELECT v.id, v.sucursal_id, s.numero AS sucursal_numero, s.nombre AS sucursal, v.numero, u.nombre AS vendedor,
+  v.total, v.creado_en, v.anulado_en,
+  ARRAY(SELECT p.medio FROM venta_pagos p WHERE p.negocio_id = v.negocio_id AND p.venta_id = v.id ORDER BY p.monto DESC, p.medio)::text[] AS medios,
+  coalesce((SELECT sum(d.total) FROM devoluciones d WHERE d.negocio_id = v.negocio_id AND d.venta_id = v.id), 0)::numeric(14, 2) AS devuelto
+FROM ventas v
+JOIN sucursales s ON s.negocio_id = v.negocio_id AND s.id = v.sucursal_id
+JOIN usuarios u ON u.id = v.creado_por
+WHERE v.negocio_id = $1
+  AND ($2::uuid IS NULL OR v.sucursal_id = $2)
+  AND ($3::int IS NULL OR s.numero = $3)
+  AND ($4::bigint IS NULL OR v.numero = $4)
+  AND ($5::timestamptz IS NULL OR v.creado_en >= $5)
+  AND ($6::timestamptz IS NULL OR v.creado_en < $6)
+  AND ($7::timestamptz IS NULL OR (v.creado_en, v.id) < ($7, $8::uuid))
+ORDER BY v.creado_en DESC, v.id DESC
+LIMIT $9
+`
+
+type ListarVentasParams struct {
+	NegocioID      uuid.UUID
+	SucursalID     *uuid.UUID
+	SucursalNumero *int32
+	Numero         *int64
+	Desde          *time.Time
+	Hasta          *time.Time
+	CursorFecha    *time.Time
+	CursorID       *uuid.UUID
+	Limite         int32
+}
+
+type ListarVentasRow struct {
+	ID             uuid.UUID
+	SucursalID     uuid.UUID
+	SucursalNumero int32
+	Sucursal       string
+	Numero         int64
+	Vendedor       string
+	Total          decimal.Decimal
+	CreadoEn       time.Time
+	AnuladoEn      *time.Time
+	Medios         []string
+	Devuelto       decimal.Decimal
+}
+
+func (q *Queries) ListarVentas(ctx context.Context, arg ListarVentasParams) ([]ListarVentasRow, error) {
+	rows, err := q.db.Query(ctx, listarVentas,
+		arg.NegocioID,
+		arg.SucursalID,
+		arg.SucursalNumero,
+		arg.Numero,
+		arg.Desde,
+		arg.Hasta,
+		arg.CursorFecha,
+		arg.CursorID,
+		arg.Limite,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListarVentasRow
+	for rows.Next() {
+		var i ListarVentasRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.SucursalID,
+			&i.SucursalNumero,
+			&i.Sucursal,
+			&i.Numero,
+			&i.Vendedor,
+			&i.Total,
+			&i.CreadoEn,
+			&i.AnuladoEn,
+			&i.Medios,
+			&i.Devuelto,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const pagosDeVenta = `-- name: PagosDeVenta :many
+SELECT medio, monto FROM venta_pagos WHERE negocio_id = $1 AND venta_id = $2 ORDER BY monto DESC, medio
+`
+
+type PagosDeVentaParams struct {
+	NegocioID uuid.UUID
+	VentaID   uuid.UUID
+}
+
+type PagosDeVentaRow struct {
+	Medio string
+	Monto decimal.Decimal
+}
+
+func (q *Queries) PagosDeVenta(ctx context.Context, arg PagosDeVentaParams) ([]PagosDeVentaRow, error) {
+	rows, err := q.db.Query(ctx, pagosDeVenta, arg.NegocioID, arg.VentaID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PagosDeVentaRow
+	for rows.Next() {
+		var i PagosDeVentaRow
+		if err := rows.Scan(&i.Medio, &i.Monto); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const promocionParaCambiar = `-- name: PromocionParaCambiar :one
+SELECT sucursal_id, activa, desde, hasta, archivado_en FROM promociones WHERE negocio_id = $1 AND id = $2 FOR UPDATE
+`
+
+type PromocionParaCambiarParams struct {
+	NegocioID uuid.UUID
+	ID        uuid.UUID
+}
+
+type PromocionParaCambiarRow struct {
+	SucursalID  *uuid.UUID
+	Activa      bool
+	Desde       time.Time
+	Hasta       time.Time
+	ArchivadoEn *time.Time
+}
+
+func (q *Queries) PromocionParaCambiar(ctx context.Context, arg PromocionParaCambiarParams) (PromocionParaCambiarRow, error) {
+	row := q.db.QueryRow(ctx, promocionParaCambiar, arg.NegocioID, arg.ID)
+	var i PromocionParaCambiarRow
+	err := row.Scan(
+		&i.SucursalID,
+		&i.Activa,
+		&i.Desde,
+		&i.Hasta,
+		&i.ArchivadoEn,
+	)
+	return i, err
+}
+
+const tieneDevoluciones = `-- name: TieneDevoluciones :one
+SELECT EXISTS (SELECT FROM devoluciones WHERE negocio_id = $1 AND venta_id = $2)
+`
+
+type TieneDevolucionesParams struct {
+	NegocioID uuid.UUID
+	VentaID   uuid.UUID
+}
+
+// Va aparte de BloquearVenta: una subconsulta ahí adentro miraría los datos de
+// antes de esperar, y no vería la devolución que acaba de terminar.
+func (q *Queries) TieneDevoluciones(ctx context.Context, arg TieneDevolucionesParams) (bool, error) {
+	row := q.db.QueryRow(ctx, tieneDevoluciones, arg.NegocioID, arg.VentaID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const verVenta = `-- name: VerVenta :one
+SELECT v.id, v.sucursal_id, s.numero AS sucursal_numero, s.nombre AS sucursal, v.numero, u.nombre AS vendedor,
+  v.subtotal, v.descuento_medio_pago, v.total, p.nombre AS promocion_medio, v.creado_en, v.anulado_en, v.motivo_anulacion
+FROM ventas v
+JOIN sucursales s ON s.negocio_id = v.negocio_id AND s.id = v.sucursal_id
+JOIN usuarios u ON u.id = v.creado_por
+LEFT JOIN promociones p ON p.negocio_id = v.negocio_id AND p.id = v.promocion_medio_id
+WHERE v.negocio_id = $1 AND v.id = $2
+`
+
+type VerVentaParams struct {
+	NegocioID uuid.UUID
+	ID        uuid.UUID
+}
+
+type VerVentaRow struct {
+	ID                 uuid.UUID
+	SucursalID         uuid.UUID
+	SucursalNumero     int32
+	Sucursal           string
+	Numero             int64
+	Vendedor           string
+	Subtotal           decimal.Decimal
+	DescuentoMedioPago decimal.Decimal
+	Total              decimal.Decimal
+	PromocionMedio     *string
+	CreadoEn           time.Time
+	AnuladoEn          *time.Time
+	MotivoAnulacion    *string
+}
+
+func (q *Queries) VerVenta(ctx context.Context, arg VerVentaParams) (VerVentaRow, error) {
+	row := q.db.QueryRow(ctx, verVenta, arg.NegocioID, arg.ID)
+	var i VerVentaRow
+	err := row.Scan(
+		&i.ID,
+		&i.SucursalID,
+		&i.SucursalNumero,
+		&i.Sucursal,
+		&i.Numero,
+		&i.Vendedor,
+		&i.Subtotal,
+		&i.DescuentoMedioPago,
+		&i.Total,
+		&i.PromocionMedio,
+		&i.CreadoEn,
+		&i.AnuladoEn,
+		&i.MotivoAnulacion,
+	)
+	return i, err
 }
