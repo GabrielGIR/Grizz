@@ -7,15 +7,87 @@ package sqlcgen
 
 import (
 	"context"
+	"time"
+
+	"github.com/shopspring/decimal"
 )
 
-const provisoria = `-- name: Provisoria :one
-SELECT 1::int
+const contarDesde = `-- name: ContarDesde :one
+SELECT count(*) FROM cotizaciones_dolar WHERE tipo = $1 AND fecha >= $2
 `
 
-func (q *Queries) Provisoria(ctx context.Context) (int32, error) {
-	row := q.db.QueryRow(ctx, provisoria)
-	var column_1 int32
-	err := row.Scan(&column_1)
-	return column_1, err
+type ContarDesdeParams struct {
+	Tipo  string
+	Fecha time.Time
+}
+
+func (q *Queries) ContarDesde(ctx context.Context, arg ContarDesdeParams) (int64, error) {
+	row := q.db.QueryRow(ctx, contarDesde, arg.Tipo, arg.Fecha)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const guardarCotizaciones = `-- name: GuardarCotizaciones :execrows
+
+INSERT INTO cotizaciones_dolar (tipo, fecha, compra, venta)
+SELECT $1::text, unnest($2::date[]), unnest($3::numeric[]), unnest($4::numeric[])
+ON CONFLICT DO NOTHING
+`
+
+type GuardarCotizacionesParams struct {
+	Tipo    string
+	Fechas  []time.Time
+	Compras []decimal.Decimal
+	Ventas  []decimal.Decimal
+}
+
+// La tarea corre con app_datos, que solo puede leer e insertar. Lo ya guardado no
+// cambia: correrla de más no hace nada (ADR-0018).
+func (q *Queries) GuardarCotizaciones(ctx context.Context, arg GuardarCotizacionesParams) (int64, error) {
+	result, err := q.db.Exec(ctx, guardarCotizaciones,
+		arg.Tipo,
+		arg.Fechas,
+		arg.Compras,
+		arg.Ventas,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const guardarIndices = `-- name: GuardarIndices :execrows
+INSERT INTO ipc_mensual (mes, indice)
+SELECT unnest($1::date[]), unnest($2::numeric[])
+ON CONFLICT DO NOTHING
+`
+
+type GuardarIndicesParams struct {
+	Meses   []time.Time
+	Indices []decimal.Decimal
+}
+
+func (q *Queries) GuardarIndices(ctx context.Context, arg GuardarIndicesParams) (int64, error) {
+	result, err := q.db.Exec(ctx, guardarIndices, arg.Meses, arg.Indices)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const ultimaCotizacion = `-- name: UltimaCotizacion :one
+SELECT fecha, venta FROM cotizaciones_dolar WHERE tipo = $1 ORDER BY fecha DESC LIMIT 1
+`
+
+type UltimaCotizacionRow struct {
+	Fecha time.Time
+	Venta decimal.Decimal
+}
+
+func (q *Queries) UltimaCotizacion(ctx context.Context, tipo string) (UltimaCotizacionRow, error) {
+	row := q.db.QueryRow(ctx, ultimaCotizacion, tipo)
+	var i UltimaCotizacionRow
+	err := row.Scan(&i.Fecha, &i.Venta)
+	return i, err
 }

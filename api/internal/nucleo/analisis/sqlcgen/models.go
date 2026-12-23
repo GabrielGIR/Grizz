@@ -3,3 +3,14 @@
 //   sqlc v1.32.0
 
 package sqlcgen
+
+import (
+	"time"
+
+	"github.com/shopspring/decimal"
+)
+
+type IpcMensual struct {
+	Mes    time.Time
+	Indice decimal.Decimal
+}
