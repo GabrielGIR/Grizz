@@ -100,6 +100,36 @@ export function sumar(a: string, b: string): string {
   return (t < 0n ? '-' : '') + (abs / 100n).toString() + '.' + (abs % 100n).toString().padStart(2, '0')
 }
 
+/** What a person types as a unit cost: like an amount, with up to four decimals (what a supplier's per-unit price needs). */
+export function leerCosto(texto: string): string | null {
+  const [entero, decimales = ''] = texto.replace(/[\s$]/g, '').split(',')
+  const e = decimales || /^\d{1,3}(\.\d{3})+$/.test(entero) ? entero.replace(/\./g, '') : entero
+  const t = decimales ? `${e}.${decimales}` : e
+  return /^\d{1,10}(\.\d{1,4})?$/.test(t) ? t : null
+}
+
+const enteroDe = (decimal: string, decimales: number) => {
+  const { negativo, entero, fraccion } = partes(decimal)
+  const v = BigInt(entero + fraccion.padEnd(decimales, '0').slice(0, decimales))
+  return negativo ? -v : v
+}
+
+/** cantidad × costo to the cent, exact, as the server rounds each line. Only to check against the supplier's bill while typing. */
+export function multiplicar(cantidad: string, costo: string): string {
+  const centavos = (enteroDe(cantidad, 3) * enteroDe(costo, 4) + 50_000n) / 100_000n
+  return `${centavos / 100n}.${String(centavos % 100n).padStart(2, '0')}`
+}
+
+/** a − b, two quantities, exact: what a count changes. */
+export function restarCantidad(a: string, b: string): string {
+  const d = enteroDe(a, 3) - enteroDe(b, 3)
+  const abs = d < 0n ? -d : d
+  return `${d < 0n ? '-' : ''}${abs / 1000n}.${String(abs % 1000n).padStart(3, '0')}`
+}
+
+/** A quantity that came in or went out: +10, −2. */
+export const conSigno = (c: string) => (c.startsWith('-') ? MENOS : '+') + cantidad(c.replace('-', ''))
+
 /** For an input, as a person would type it: 60000.50 → 60.000,50; leerMonto reads it back. */
 export function paraEditar(decimal: string): string {
   const { negativo, entero, fraccion } = partes(decimal)

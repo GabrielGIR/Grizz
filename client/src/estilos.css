@@ -1578,6 +1578,35 @@ main {
   margin-top: 0;
 }
 
+.formulario-ancho {
+  max-width: none;
+}
+
+.formulario-ancho > * {
+  min-width: 0;
+}
+
+.renglones {
+  display: grid;
+  gap: 16px;
+}
+
+.renglones > * {
+  min-width: 0;
+}
+
+/* Fields inside a table: small, and only as wide as a number. */
+.tabla-campos td .campo {
+  width: 100%;
+  min-width: 96px;
+  max-width: 160px;
+  min-height: 40px;
+}
+
+.campo[aria-invalid='true'] {
+  border: 2px solid var(--error);
+}
+
 .fila-campo {
   display: grid;
   gap: 6px;
