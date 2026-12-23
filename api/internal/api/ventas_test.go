@@ -317,14 +317,8 @@ func TestVentasALaVez(t *testing.T) {
 	l := abrirLocal(t)
 	var espera sync.WaitGroup
 	estados := make(chan int, 10)
-	for i := range 10 {
-		// La mitad manda las líneas al revés: si no se bloquearan siempre en el
-		// mismo orden, dos ventas podrían quedar esperándose una a la otra.
-		lineas := []objeto{linea(l.s(), "3"), linea(l.m(), "3")}
-		if i%2 == 0 {
-			lineas[0], lineas[1] = lineas[1], lineas[0]
-		}
-		pedido := venta(t, l.centro, "5400", lineas...)
+	for range 10 {
+		pedido := venta(t, l.centro, "5400", linea(l.s(), "3"), linea(l.m(), "3"))
 		espera.Go(func() {
 			estado, _ := l.empleado.mandar(t, "POST", "/v1/ventas", pedido)
 			estados <- estado
@@ -341,6 +335,37 @@ func TestVentasALaVez(t *testing.T) {
 	}
 	if got := l.base.Valor(t, `SELECT string_agg(numero::text, ',' ORDER BY numero) FROM ventas WHERE negocio_id = $1`, l.n.ID); got != "1,2,3" {
 		t.Errorf("números = %s", got)
+	}
+	l.n.RevisarStock(t)
+}
+
+// Anular a la vez ventas con los mismos productos cargados al revés. Si el stock
+// no se bloqueara siempre en el mismo orden, dos anulaciones podrían quedar
+// esperándose una a la otra, y Postgres cortaría una con un error.
+func TestAnularALaVez(t *testing.T) {
+	l := abrirLocal(t)
+	for range 4 { // el cruce no se da siempre: se prueba varias veces
+		var rutas []string
+		for i := range 8 {
+			lineas := []objeto{linea(l.s(), "1"), linea(l.m(), "1")}
+			if i%2 == 0 {
+				lineas[0], lineas[1] = lineas[1], lineas[0]
+			}
+			v := l.empleado.espera(t, 201, "", "POST", "/v1/ventas", venta(t, l.centro, "1800", lineas...))
+			rutas = append(rutas, "/v1/ventas/"+v["id"].(string)+"/anular")
+		}
+		var espera sync.WaitGroup
+		for _, ruta := range rutas {
+			espera.Go(func() {
+				if estado, resp := l.dueno.mandar(t, "POST", ruta, objeto{"motivo": "Prueba"}); estado != 200 {
+					t.Errorf("anular: %d %v", estado, resp)
+				}
+			})
+		}
+		espera.Wait()
+	}
+	if s, m := l.n.Stock(t, l.centro, l.s()), l.n.Stock(t, l.centro, l.m()); s != "10.000 a 400.0000" || m != "10.000 a 300.0000" {
+		t.Errorf("stock = %s y %s", s, m)
 	}
 	l.n.RevisarStock(t)
 }
