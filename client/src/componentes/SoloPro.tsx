@@ -6,7 +6,7 @@ export function SoloPro({ titulo, texto }: { titulo: string; texto: string }) {
   const { rol } = useNegocio()
   return (
     <div className="estado">
-      <h2>{titulo}</h2>
+      <p className="estado-titulo">{titulo}</p>
       <p>{texto}</p>
       {rol === 'dueno' ? (
         <Link className="btn" to="/negocio">
