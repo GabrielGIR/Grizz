@@ -1,0 +1,62 @@
+# Controles de la API en cada push. No publica nada.
+name: API
+
+on:
+  push:
+    paths: [api/**, infra/**, .github/workflows/api.yml]
+
+permissions:
+  contents: read
+
+# Un push nuevo cancela los controles del anterior en la misma rama.
+concurrency:
+  group: api-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: api
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with: { go-version-file: api/go.mod, cache-dependency-path: api/go.sum }
+      # Los TestTarea son de tareas sin terminar: corren aparte, abajo.
+      - run: go test -race -skip '^TestTarea' ./...
+
+  # Muestra qué tareas del plan de trabajo faltan. Que fallen es lo esperado, así
+  # que no pone en rojo el resto. Al terminar una, su test pierde el prefijo
+  # "TestTarea" y pasa a ser obligatorio.
+  tareas-pendientes:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with: { go-version-file: api/go.mod, cache-dependency-path: api/go.sum }
+      - run: go test -run '^TestTarea' ./...
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with: { go-version-file: api/go.mod, cache-dependency-path: api/go.sum }
+      - uses: golangci/golangci-lint-action@v10
+        with: { version: v2.16.0, working-directory: api }
+
+  # Falla si alguien cambió openapi.yaml o un .sql y no corrió go generate.
+  generado:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with: { go-version-file: api/go.mod, cache-dependency-path: api/go.sum }
+      - run: go generate ./...
+      - name: Comparar con lo que está en el repo
+        run: |
+          git add --all .
+          git diff --cached --exit-code
