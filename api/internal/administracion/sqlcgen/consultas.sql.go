@@ -7,15 +7,327 @@ package sqlcgen
 
 import (
 	"context"
+	"time"
+
+	"github.com/google/uuid"
 )
 
-const provisoria = `-- name: Provisoria :one
-SELECT 1::int
+const activarPlan = `-- name: ActivarPlan :one
+UPDATE negocios SET
+  -- Contratar termina la prueba: si no, seguiría siendo Pro hasta el final (RN-27).
+  prueba_hasta = LEAST(prueba_hasta, $1::timestamptz),
+  plan = $2::text,
+  plan_vence_en = $3::timestamptz,
+  sucursales_contratadas = $4,
+  plan_elegido = NULL, sucursales_elegidas = NULL, plan_elegido_en = NULL,
+  aviso_borrado_en = NULL -- para que un vencimiento futuro vuelva a avisar (ADR-0029)
+WHERE id = $5
+RETURNING id, nombre, zona_horaria, condicion_iva, prueba_hasta, plan, plan_vence_en, baja_solicitada_en, sucursales_contratadas, aviso_borrado_en, creado_por, creado_en, plan_elegido, sucursales_elegidas, plan_elegido_en
 `
 
-func (q *Queries) Provisoria(ctx context.Context) (int32, error) {
-	row := q.db.QueryRow(ctx, provisoria)
-	var column_1 int32
-	err := row.Scan(&column_1)
-	return column_1, err
+type ActivarPlanParams struct {
+	Ahora      time.Time
+	Plan       string
+	Vence      time.Time
+	Sucursales int32
+	ID         uuid.UUID
+}
+
+func (q *Queries) ActivarPlan(ctx context.Context, arg ActivarPlanParams) (Negocio, error) {
+	row := q.db.QueryRow(ctx, activarPlan,
+		arg.Ahora,
+		arg.Plan,
+		arg.Vence,
+		arg.Sucursales,
+		arg.ID,
+	)
+	var i Negocio
+	err := row.Scan(
+		&i.ID,
+		&i.Nombre,
+		&i.ZonaHoraria,
+		&i.CondicionIva,
+		&i.PruebaHasta,
+		&i.Plan,
+		&i.PlanVenceEn,
+		&i.BajaSolicitadaEn,
+		&i.SucursalesContratadas,
+		&i.AvisoBorradoEn,
+		&i.CreadoPor,
+		&i.CreadoEn,
+		&i.PlanElegido,
+		&i.SucursalesElegidas,
+		&i.PlanElegidoEn,
+	)
+	return i, err
+}
+
+const bloquearNegocio = `-- name: BloquearNegocio :one
+SELECT id, nombre, zona_horaria, condicion_iva, prueba_hasta, plan, plan_vence_en, baja_solicitada_en, sucursales_contratadas, aviso_borrado_en, creado_por, creado_en, plan_elegido, sucursales_elegidas, plan_elegido_en FROM negocios WHERE id = $1 FOR UPDATE
+`
+
+// La API también bloquea esta fila antes de sumar una sucursal o una persona, así
+// que lo que se cuente después no cambia hasta terminar.
+func (q *Queries) BloquearNegocio(ctx context.Context, id uuid.UUID) (Negocio, error) {
+	row := q.db.QueryRow(ctx, bloquearNegocio, id)
+	var i Negocio
+	err := row.Scan(
+		&i.ID,
+		&i.Nombre,
+		&i.ZonaHoraria,
+		&i.CondicionIva,
+		&i.PruebaHasta,
+		&i.Plan,
+		&i.PlanVenceEn,
+		&i.BajaSolicitadaEn,
+		&i.SucursalesContratadas,
+		&i.AvisoBorradoEn,
+		&i.CreadoPor,
+		&i.CreadoEn,
+		&i.PlanElegido,
+		&i.SucursalesElegidas,
+		&i.PlanElegidoEn,
+	)
+	return i, err
+}
+
+const borrarNegocio = `-- name: BorrarNegocio :exec
+DELETE FROM negocios WHERE id = $1
+`
+
+// Lo demás se va solo: todas las tablas tienen ON DELETE CASCADE hacia negocios.
+func (q *Queries) BorrarNegocio(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, borrarNegocio, id)
+	return err
+}
+
+const borrarUsuario = `-- name: BorrarUsuario :one
+DELETE FROM usuarios WHERE id = $1 RETURNING auth0_sub
+`
+
+func (q *Queries) BorrarUsuario(ctx context.Context, id uuid.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, borrarUsuario, id)
+	var auth0_sub string
+	err := row.Scan(&auth0_sub)
+	return auth0_sub, err
+}
+
+const emailDelDueno = `-- name: EmailDelDueno :one
+SELECT u.email FROM membresias m JOIN usuarios u ON u.id = m.usuario_id
+WHERE m.negocio_id = $1 AND m.rol = 'dueno' AND m.baja_en IS NULL
+`
+
+func (q *Queries) EmailDelDueno(ctx context.Context, negocioID uuid.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, emailDelDueno, negocioID)
+	var email string
+	err := row.Scan(&email)
+	return email, err
+}
+
+const marcarAviso = `-- name: MarcarAviso :exec
+UPDATE negocios SET aviso_borrado_en = $1::timestamptz WHERE id = $2
+`
+
+type MarcarAvisoParams struct {
+	Ahora time.Time
+	ID    uuid.UUID
+}
+
+func (q *Queries) MarcarAviso(ctx context.Context, arg MarcarAvisoParams) error {
+	_, err := q.db.Exec(ctx, marcarAviso, arg.Ahora, arg.ID)
+	return err
+}
+
+const miembrosActivos = `-- name: MiembrosActivos :many
+SELECT u.email FROM membresias m JOIN usuarios u ON u.id = m.usuario_id
+WHERE m.negocio_id = $1 AND m.rol <> 'dueno' AND m.baja_en IS NULL ORDER BY m.creado_en, m.id
+`
+
+// Sin el dueño, que no cuenta para el límite (RN-26).
+func (q *Queries) MiembrosActivos(ctx context.Context, negocioID uuid.UUID) ([]string, error) {
+	rows, err := q.db.Query(ctx, miembrosActivos, negocioID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var email string
+		if err := rows.Scan(&email); err != nil {
+			return nil, err
+		}
+		items = append(items, email)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const negocio = `-- name: Negocio :one
+SELECT id, nombre, zona_horaria, condicion_iva, prueba_hasta, plan, plan_vence_en, baja_solicitada_en, sucursales_contratadas, aviso_borrado_en, creado_por, creado_en, plan_elegido, sucursales_elegidas, plan_elegido_en FROM negocios WHERE id = $1
+`
+
+func (q *Queries) Negocio(ctx context.Context, id uuid.UUID) (Negocio, error) {
+	row := q.db.QueryRow(ctx, negocio, id)
+	var i Negocio
+	err := row.Scan(
+		&i.ID,
+		&i.Nombre,
+		&i.ZonaHoraria,
+		&i.CondicionIva,
+		&i.PruebaHasta,
+		&i.Plan,
+		&i.PlanVenceEn,
+		&i.BajaSolicitadaEn,
+		&i.SucursalesContratadas,
+		&i.AvisoBorradoEn,
+		&i.CreadoPor,
+		&i.CreadoEn,
+		&i.PlanElegido,
+		&i.SucursalesElegidas,
+		&i.PlanElegidoEn,
+	)
+	return i, err
+}
+
+const negocios = `-- name: Negocios :many
+
+SELECT id, nombre, zona_horaria, condicion_iva, prueba_hasta, plan, plan_vence_en, baja_solicitada_en, sucursales_contratadas, aviso_borrado_en, creado_por, creado_en, plan_elegido, sucursales_elegidas, plan_elegido_en FROM negocios ORDER BY creado_en, id
+`
+
+// app_migraciones saltea RLS: acá el WHERE es lo único que separa un negocio de
+// otro.
+func (q *Queries) Negocios(ctx context.Context) ([]Negocio, error) {
+	rows, err := q.db.Query(ctx, negocios)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Negocio
+	for rows.Next() {
+		var i Negocio
+		if err := rows.Scan(
+			&i.ID,
+			&i.Nombre,
+			&i.ZonaHoraria,
+			&i.CondicionIva,
+			&i.PruebaHasta,
+			&i.Plan,
+			&i.PlanVenceEn,
+			&i.BajaSolicitadaEn,
+			&i.SucursalesContratadas,
+			&i.AvisoBorradoEn,
+			&i.CreadoPor,
+			&i.CreadoEn,
+			&i.PlanElegido,
+			&i.SucursalesElegidas,
+			&i.PlanElegidoEn,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const pendientes = `-- name: Pendientes :many
+SELECT n.id, n.nombre, n.zona_horaria, u.email, n.plan_elegido::text AS plan,
+  n.sucursales_elegidas::int AS sucursales, n.plan_elegido_en::timestamptz AS desde
+FROM negocios n
+JOIN membresias m ON m.negocio_id = n.id AND m.rol = 'dueno' AND m.baja_en IS NULL
+JOIN usuarios u ON u.id = m.usuario_id
+WHERE n.plan_elegido IS NOT NULL AND n.baja_solicitada_en IS NULL
+ORDER BY n.plan_elegido_en, n.id
+`
+
+type PendientesRow struct {
+	ID          uuid.UUID
+	Nombre      string
+	ZonaHoraria string
+	Email       string
+	Plan        string
+	Sucursales  int32
+	Desde       time.Time
+}
+
+// Quien pidió la baja no está: no hay que cobrarle.
+func (q *Queries) Pendientes(ctx context.Context) ([]PendientesRow, error) {
+	rows, err := q.db.Query(ctx, pendientes)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PendientesRow
+	for rows.Next() {
+		var i PendientesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Nombre,
+			&i.ZonaHoraria,
+			&i.Email,
+			&i.Plan,
+			&i.Sucursales,
+			&i.Desde,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const personasDelNegocio = `-- name: PersonasDelNegocio :many
+SELECT DISTINCT usuario_id FROM membresias WHERE negocio_id = $1
+`
+
+// También las que ya no trabajan ahí.
+func (q *Queries) PersonasDelNegocio(ctx context.Context, negocioID uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, personasDelNegocio, negocioID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var usuario_id uuid.UUID
+		if err := rows.Scan(&usuario_id); err != nil {
+			return nil, err
+		}
+		items = append(items, usuario_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const sucursalesActivas = `-- name: SucursalesActivas :many
+SELECT nombre FROM sucursales WHERE negocio_id = $1 AND archivado_en IS NULL ORDER BY numero
+`
+
+func (q *Queries) SucursalesActivas(ctx context.Context, negocioID uuid.UUID) ([]string, error) {
+	rows, err := q.db.Query(ctx, sucursalesActivas, negocioID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var nombre string
+		if err := rows.Scan(&nombre); err != nil {
+			return nil, err
+		}
+		items = append(items, nombre)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
