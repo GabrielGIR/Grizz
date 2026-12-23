@@ -10,16 +10,1069 @@ import (
 	"compress/flate"
 	"context"
 	"encoding/base64"
+	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"path"
 	"strings"
+	"time"
 
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/oapi-codegen/runtime"
 	openapi_types "github.com/oapi-codegen/runtime/types"
+	"github.com/shopspring/decimal"
 )
+
+// Defines values for AlicuotaIva.
+const (
+	AlicuotaIvaN0   AlicuotaIva = "0"
+	AlicuotaIvaN105 AlicuotaIva = "10.5"
+	AlicuotaIvaN21  AlicuotaIva = "21"
+	AlicuotaIvaN27  AlicuotaIva = "27"
+)
+
+// Valid indicates whether the value is a known member of the AlicuotaIva enum.
+func (e AlicuotaIva) Valid() bool {
+	switch e {
+	case AlicuotaIvaN0:
+		return true
+	case AlicuotaIvaN105:
+		return true
+	case AlicuotaIvaN21:
+		return true
+	case AlicuotaIvaN27:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CondicionIva.
+const (
+	Monotributo          CondicionIva = "monotributo"
+	ResponsableInscripto CondicionIva = "responsable_inscripto"
+)
+
+// Valid indicates whether the value is a known member of the CondicionIva enum.
+func (e CondicionIva) Valid() bool {
+	switch e {
+	case Monotributo:
+		return true
+	case ResponsableInscripto:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for EstadoCuenta.
+const (
+	Activa     EstadoCuenta = "activa"
+	BajaPedida EstadoCuenta = "baja_pedida"
+	EnPrueba   EstadoCuenta = "en_prueba"
+	Vencida    EstadoCuenta = "vencida"
+)
+
+// Valid indicates whether the value is a known member of the EstadoCuenta enum.
+func (e EstadoCuenta) Valid() bool {
+	switch e {
+	case Activa:
+		return true
+	case BajaPedida:
+		return true
+	case EnPrueba:
+		return true
+	case Vencida:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for Expresado.
+const (
+	ExpresadoBlue    Expresado = "blue"
+	ExpresadoOficial Expresado = "oficial"
+	ExpresadoPesos   Expresado = "pesos"
+	ExpresadoReales  Expresado = "reales"
+)
+
+// Valid indicates whether the value is a known member of the Expresado enum.
+func (e Expresado) Valid() bool {
+	switch e {
+	case ExpresadoBlue:
+		return true
+	case ExpresadoOficial:
+		return true
+	case ExpresadoPesos:
+		return true
+	case ExpresadoReales:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for Funcion.
+const (
+	ActualizarPrecios   Funcion = "actualizar_precios"
+	AjusteInflacion     Funcion = "ajuste_inflacion"
+	AlertasStock        Funcion = "alertas_stock"
+	ComparacionPeriodos Funcion = "comparacion_periodos"
+	ExportarExcel       Funcion = "exportar_excel"
+	FlujoDeCaja         Funcion = "flujo_de_caja"
+	ImportarCsv         Funcion = "importar_csv"
+	Integraciones       Funcion = "integraciones"
+)
+
+// Valid indicates whether the value is a known member of the Funcion enum.
+func (e Funcion) Valid() bool {
+	switch e {
+	case ActualizarPrecios:
+		return true
+	case AjusteInflacion:
+		return true
+	case AlertasStock:
+		return true
+	case ComparacionPeriodos:
+		return true
+	case ExportarExcel:
+		return true
+	case FlujoDeCaja:
+		return true
+	case ImportarCsv:
+		return true
+	case Integraciones:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for MedioPago.
+const (
+	MedioPagoCredito       MedioPago = "credito"
+	MedioPagoDebito        MedioPago = "debito"
+	MedioPagoEfectivo      MedioPago = "efectivo"
+	MedioPagoMercadoPago   MedioPago = "mercado_pago"
+	MedioPagoOtro          MedioPago = "otro"
+	MedioPagoTransferencia MedioPago = "transferencia"
+)
+
+// Valid indicates whether the value is a known member of the MedioPago enum.
+func (e MedioPago) Valid() bool {
+	switch e {
+	case MedioPagoCredito:
+		return true
+	case MedioPagoDebito:
+		return true
+	case MedioPagoEfectivo:
+		return true
+	case MedioPagoMercadoPago:
+		return true
+	case MedioPagoOtro:
+		return true
+	case MedioPagoTransferencia:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for MotivoAjuste.
+const (
+	MotivoAjusteConteo MotivoAjuste = "conteo"
+	MotivoAjusteMerma  MotivoAjuste = "merma"
+	MotivoAjusteOtro   MotivoAjuste = "otro"
+	MotivoAjusteRotura MotivoAjuste = "rotura"
+)
+
+// Valid indicates whether the value is a known member of the MotivoAjuste enum.
+func (e MotivoAjuste) Valid() bool {
+	switch e {
+	case MotivoAjusteConteo:
+		return true
+	case MotivoAjusteMerma:
+		return true
+	case MotivoAjusteOtro:
+		return true
+	case MotivoAjusteRotura:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for Plan.
+const (
+	Avanzado Plan = "avanzado"
+	Basico   Plan = "basico"
+	Pro      Plan = "pro"
+)
+
+// Valid indicates whether the value is a known member of the Plan enum.
+func (e Plan) Valid() bool {
+	switch e {
+	case Avanzado:
+		return true
+	case Basico:
+		return true
+	case Pro:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for Redondeo.
+const (
+	RedondeoN0    Redondeo = 0
+	RedondeoN1    Redondeo = 1
+	RedondeoN10   Redondeo = 10
+	RedondeoN100  Redondeo = 100
+	RedondeoN1000 Redondeo = 1000
+	RedondeoN50   Redondeo = 50
+	RedondeoN500  Redondeo = 500
+)
+
+// Valid indicates whether the value is a known member of the Redondeo enum.
+func (e Redondeo) Valid() bool {
+	switch e {
+	case RedondeoN0:
+		return true
+	case RedondeoN1:
+		return true
+	case RedondeoN10:
+		return true
+	case RedondeoN100:
+		return true
+	case RedondeoN1000:
+		return true
+	case RedondeoN50:
+		return true
+	case RedondeoN500:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for Rol.
+const (
+	RolDueno     Rol = "dueno"
+	RolEmpleado  Rol = "empleado"
+	RolEncargado Rol = "encargado"
+)
+
+// Valid indicates whether the value is a known member of the Rol enum.
+func (e Rol) Valid() bool {
+	switch e {
+	case RolDueno:
+		return true
+	case RolEmpleado:
+		return true
+	case RolEncargado:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RolInvitado.
+const (
+	RolInvitadoEmpleado  RolInvitado = "empleado"
+	RolInvitadoEncargado RolInvitado = "encargado"
+)
+
+// Valid indicates whether the value is a known member of the RolInvitado enum.
+func (e RolInvitado) Valid() bool {
+	switch e {
+	case RolInvitadoEmpleado:
+		return true
+	case RolInvitadoEncargado:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TipoMovimiento.
+const (
+	TipoMovimientoAjuste               TipoMovimiento = "ajuste"
+	TipoMovimientoAnulacionCompra      TipoMovimiento = "anulacion_compra"
+	TipoMovimientoAnulacionVenta       TipoMovimiento = "anulacion_venta"
+	TipoMovimientoCargaInicial         TipoMovimiento = "carga_inicial"
+	TipoMovimientoCompra               TipoMovimiento = "compra"
+	TipoMovimientoDevolucion           TipoMovimiento = "devolucion"
+	TipoMovimientoTransferenciaEntrada TipoMovimiento = "transferencia_entrada"
+	TipoMovimientoTransferenciaSalida  TipoMovimiento = "transferencia_salida"
+	TipoMovimientoVenta                TipoMovimiento = "venta"
+)
+
+// Valid indicates whether the value is a known member of the TipoMovimiento enum.
+func (e TipoMovimiento) Valid() bool {
+	switch e {
+	case TipoMovimientoAjuste:
+		return true
+	case TipoMovimientoAnulacionCompra:
+		return true
+	case TipoMovimientoAnulacionVenta:
+		return true
+	case TipoMovimientoCargaInicial:
+		return true
+	case TipoMovimientoCompra:
+		return true
+	case TipoMovimientoDevolucion:
+		return true
+	case TipoMovimientoTransferenciaEntrada:
+		return true
+	case TipoMovimientoTransferenciaSalida:
+		return true
+	case TipoMovimientoVenta:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TipoPromocion.
+const (
+	TipoPromocionCantidad   TipoPromocion = "cantidad"
+	TipoPromocionMedioPago  TipoPromocion = "medio_pago"
+	TipoPromocionPorcentaje TipoPromocion = "porcentaje"
+)
+
+// Valid indicates whether the value is a known member of the TipoPromocion enum.
+func (e TipoPromocion) Valid() bool {
+	switch e {
+	case TipoPromocionCantidad:
+		return true
+	case TipoPromocionMedioPago:
+		return true
+	case TipoPromocionPorcentaje:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for Unidad.
+const (
+	UnidadKg     Unidad = "kg"
+	UnidadLitro  Unidad = "litro"
+	UnidadMetro  Unidad = "metro"
+	UnidadUnidad Unidad = "unidad"
+)
+
+// Valid indicates whether the value is a known member of the Unidad enum.
+func (e Unidad) Valid() bool {
+	switch e {
+	case UnidadKg:
+		return true
+	case UnidadLitro:
+		return true
+	case UnidadMetro:
+		return true
+	case UnidadUnidad:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for UnidadesGratis.
+const (
+	MayorPrecio UnidadesGratis = "mayor_precio"
+	MenorPrecio UnidadesGratis = "menor_precio"
+)
+
+// Valid indicates whether the value is a known member of the UnidadesGratis enum.
+func (e UnidadesGratis) Valid() bool {
+	switch e {
+	case MayorPrecio:
+		return true
+	case MenorPrecio:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for VerDashboardParamsExpresado.
+const (
+	VerDashboardParamsExpresadoBlue    VerDashboardParamsExpresado = "blue"
+	VerDashboardParamsExpresadoOficial VerDashboardParamsExpresado = "oficial"
+	VerDashboardParamsExpresadoPesos   VerDashboardParamsExpresado = "pesos"
+	VerDashboardParamsExpresadoReales  VerDashboardParamsExpresado = "reales"
+)
+
+// Valid indicates whether the value is a known member of the VerDashboardParamsExpresado enum.
+func (e VerDashboardParamsExpresado) Valid() bool {
+	switch e {
+	case VerDashboardParamsExpresadoBlue:
+		return true
+	case VerDashboardParamsExpresadoOficial:
+		return true
+	case VerDashboardParamsExpresadoPesos:
+		return true
+	case VerDashboardParamsExpresadoReales:
+		return true
+	default:
+		return false
+	}
+}
+
+// Ajuste defines model for Ajuste.
+type Ajuste struct {
+	// Cantidad Example: -2
+	Cantidad    CantidadConSigno `json:"cantidad"`
+	CreadoEn    time.Time        `json:"creado_en"`
+	Descripcion string           `json:"descripcion"`
+	Detalle     string           `json:"detalle"`
+	Id          Id               `json:"id"`
+	Motivo      MotivoAjuste     `json:"motivo"`
+
+	// Sucursal Lo mínimo para nombrar algo.
+	Sucursal   Referencia `json:"sucursal"`
+	Usuario    string     `json:"usuario"`
+	VarianteId Id         `json:"variante_id"`
+}
+
+// AjusteNuevo defines model for AjusteNuevo.
+type AjusteNuevo struct {
+	// Cantidad Negativa si falta mercadería.
+	Cantidad CantidadConSigno `json:"cantidad"`
+
+	// CostoUnitario Solo el dueño, y solo si la variante nunca tuvo costo en esa sucursal.
+	CostoUnitario *Costo       `json:"costo_unitario,omitempty"`
+	Detalle       *string      `json:"detalle,omitempty"`
+	Id            Id           `json:"id"`
+	Motivo        MotivoAjuste `json:"motivo"`
+	SucursalId    Id           `json:"sucursal_id"`
+	VarianteId    Id           `json:"variante_id"`
+}
+
+// AjustesPagina defines model for AjustesPagina.
+type AjustesPagina struct {
+	Items []Ajuste `json:"items"`
+
+	// Siguiente Para pedir la página que sigue. null si no hay más.
+	Siguiente *string `json:"siguiente"`
+}
+
+// AlicuotaIva En por ciento. 0 es exento.
+type AlicuotaIva string
+
+// Atributos defines model for Atributos.
+type Atributos = []string
+
+// AumentoPedido defines model for AumentoPedido.
+type AumentoPedido struct {
+	CategoriaId *Id `json:"categoria_id"`
+
+	// Porcentaje Entre -90 y 1000.
+	Porcentaje  Porcentaje `json:"porcentaje"`
+	ProductoIds *[]Id      `json:"producto_ids,omitempty"`
+
+	// RedondearA Redondea al múltiplo más cercano. 0 deja los centavos.
+	RedondearA *Redondeo `json:"redondear_a,omitempty"`
+
+	// SucursalId Sin ella, todas las que puede cambiar la persona.
+	SucursalId *Id `json:"sucursal_id"`
+}
+
+// BorradorVenta defines model for BorradorVenta.
+type BorradorVenta struct {
+	Lineas []LineaPedida `json:"lineas"`
+	Pagos  []Pago        `json:"pagos"`
+
+	// PromocionMedioId Promoción por medio de pago: aplica si la venta se paga entera con ese medio, sobre las líneas sin otro descuento (RN-15).
+	PromocionMedioId *Id `json:"promocion_medio_id,omitempty"`
+	SucursalId       Id  `json:"sucursal_id"`
+}
+
+// Cantidad Example: 1.250
+type Cantidad = decimal.Decimal
+
+// CantidadConSigno Example: -2
+type CantidadConSigno = decimal.Decimal
+
+// Codigo Vacío es sin código.
+type Codigo = string
+
+// Compra defines model for Compra.
+type Compra struct {
+	AnuladoEn       *time.Time    `json:"anulado_en"`
+	CreadoEn        time.Time     `json:"creado_en"`
+	Id              Id            `json:"id"`
+	Lineas          []CompraLinea `json:"lineas"`
+	MotivoAnulacion *string       `json:"motivo_anulacion"`
+	Numero          string        `json:"numero"`
+	Proveedor       *Referencia   `json:"proveedor"`
+
+	// Sucursal Lo mínimo para nombrar algo.
+	Sucursal Referencia `json:"sucursal"`
+
+	// Total Para el dueño y para quien la cargó.
+	Total   *MontoPositivo `json:"total,omitempty"`
+	Usuario string         `json:"usuario"`
+}
+
+// CompraLinea defines model for CompraLinea.
+type CompraLinea struct {
+	// Cantidad Example: 1.250
+	Cantidad Cantidad `json:"cantidad"`
+
+	// CostoUnitario Example: 5123.4567
+	CostoUnitario *Costo `json:"costo_unitario,omitempty"`
+	Descripcion   string `json:"descripcion"`
+	VarianteId    Id     `json:"variante_id"`
+}
+
+// CompraLineaNueva defines model for CompraLineaNueva.
+type CompraLineaNueva struct {
+	// Cantidad Example: 1.250
+	Cantidad Cantidad `json:"cantidad"`
+
+	// CostoUnitario Sin IVA si el negocio es Responsable Inscripto.
+	CostoUnitario Costo `json:"costo_unitario"`
+	VarianteId    Id    `json:"variante_id"`
+}
+
+// CompraNueva defines model for CompraNueva.
+type CompraNueva struct {
+	// Id UUID v7 que genera el cliente.
+	Id          Id                 `json:"id"`
+	Lineas      []CompraLineaNueva `json:"lineas"`
+	ProveedorId *Id                `json:"proveedor_id"`
+	SucursalId  Id                 `json:"sucursal_id"`
+}
+
+// CompraResumen defines model for CompraResumen.
+type CompraResumen struct {
+	AnuladoEn *time.Time  `json:"anulado_en"`
+	CreadoEn  time.Time   `json:"creado_en"`
+	Id        Id          `json:"id"`
+	Numero    string      `json:"numero"`
+	Proveedor *Referencia `json:"proveedor"`
+
+	// Sucursal Lo mínimo para nombrar algo.
+	Sucursal Referencia `json:"sucursal"`
+
+	// Total Example: 82800
+	Total   *MontoPositivo `json:"total,omitempty"`
+	Usuario string         `json:"usuario"`
+}
+
+// ComprasPagina defines model for ComprasPagina.
+type ComprasPagina struct {
+	Items []CompraResumen `json:"items"`
+
+	// Siguiente Para pedir la página que sigue. null si no hay más.
+	Siguiente *string `json:"siguiente"`
+}
+
+// CondicionIva defines model for CondicionIva.
+type CondicionIva string
+
+// Costo Example: 5123.4567
+type Costo = decimal.Decimal
+
+// Dashboard defines model for Dashboard.
+type Dashboard struct {
+	// Anterior El mes anterior completo. null si no hay datos.
+	Anterior  *Resumen  `json:"anterior"`
+	EnCurso   bool      `json:"en_curso"`
+	Expresado Expresado `json:"expresado"`
+
+	// Hasta El último día incluido.
+	Hasta openapi_types.Date `json:"hasta"`
+
+	// Ipc Solo cuenta con expresado=reales.
+	Ipc Ipc `json:"ipc"`
+
+	// Mes Example: 2026-11
+	Mes          Mes          `json:"mes"`
+	PorCategoria []FilaMargen `json:"por_categoria"`
+
+	// PorMedio Netas de lo reintegrado por ese medio.
+	PorMedio []MontoPorMedio `json:"por_medio"`
+
+	// PorProducto De mayor a menor venta.
+	PorProducto []FilaMargen `json:"por_producto"`
+
+	// PrimerMes El primero con datos: no se puede ir más atrás.
+	PrimerMes Mes     `json:"primer_mes"`
+	Resumen   Resumen `json:"resumen"`
+
+	// Serie Este mes y hasta cinco anteriores.
+	Serie []MesDeSerie `json:"serie"`
+
+	// SinCotizacion En dólares, faltan cotizaciones de algunos días y esos montos no están sumados.
+	SinCotizacion bool `json:"sin_cotizacion"`
+}
+
+// Devolucion defines model for Devolucion.
+type Devolucion struct {
+	CreadoEn       time.Time `json:"creado_en"`
+	Id             Id        `json:"id"`
+	MedioReintegro MedioPago `json:"medio_reintegro"`
+	Numero         string    `json:"numero"`
+
+	// Total Example: 82800
+	Total   MontoPositivo `json:"total"`
+	Usuario string        `json:"usuario"`
+}
+
+// DevolucionLineaNueva defines model for DevolucionLineaNueva.
+type DevolucionLineaNueva struct {
+	// Cantidad Example: 1.250
+	Cantidad     Cantidad `json:"cantidad"`
+	VentaLineaId Id       `json:"venta_linea_id"`
+}
+
+// DevolucionNueva defines model for DevolucionNueva.
+type DevolucionNueva struct {
+	Id             Id                     `json:"id"`
+	Lineas         []DevolucionLineaNueva `json:"lineas"`
+	MedioReintegro MedioPago              `json:"medio_reintegro"`
+}
+
+// ErrorDeFila defines model for ErrorDeFila.
+type ErrorDeFila struct {
+	Columna string `json:"columna"`
+	Detalle string `json:"detalle"`
+
+	// Fila Como en la planilla: la 1 son los títulos.
+	Fila int `json:"fila"`
+}
+
+// EstadoCuenta vencida y baja_pedida son solo lectura.
+type EstadoCuenta string
+
+// Etiqueta Un ítem de una lista del negocio.
+type Etiqueta struct {
+	Archivada bool   `json:"archivada"`
+	Id        Id     `json:"id"`
+	Nombre    string `json:"nombre"`
+}
+
+// EtiquetaCambios defines model for EtiquetaCambios.
+type EtiquetaCambios struct {
+	Archivada *bool   `json:"archivada,omitempty"`
+	Nombre    *Nombre `json:"nombre,omitempty"`
+}
+
+// EtiquetaNueva defines model for EtiquetaNueva.
+type EtiquetaNueva struct {
+	Nombre Nombre `json:"nombre"`
+}
+
+// Expresado defines model for Expresado.
+type Expresado string
+
+// FilaMargen defines model for FilaMargen.
+type FilaMargen struct {
+	// Costo Puede ser negativo (una pérdida).
+	//
+	// Example: 4820000.00
+	Costo Monto `json:"costo"`
+
+	// Ganancia Bruta, sin gastos.
+	Ganancia Monto       `json:"ganancia"`
+	Id       Id          `json:"id"`
+	Margen   *Porcentaje `json:"margen"`
+	Nombre   string      `json:"nombre"`
+
+	// Ventas Netas de devoluciones.
+	Ventas Monto `json:"ventas"`
+}
+
+// Funcion defines model for Funcion.
+type Funcion string
+
+// Gasto defines model for Gasto.
+type Gasto struct {
+	AnuladoEn *time.Time `json:"anulado_en"`
+
+	// Categoria Lo mínimo para nombrar algo.
+	Categoria   Referencia         `json:"categoria"`
+	Descripcion string             `json:"descripcion"`
+	Fecha       openapi_types.Date `json:"fecha"`
+	Id          Id                 `json:"id"`
+
+	// Monto Example: 82800
+	Monto           MontoPositivo `json:"monto"`
+	MotivoAnulacion *string       `json:"motivo_anulacion"`
+	SucursalId      *Id           `json:"sucursal_id"`
+	Usuario         string        `json:"usuario"`
+}
+
+// GastoNuevo defines model for GastoNuevo.
+type GastoNuevo struct {
+	CategoriaId Id                 `json:"categoria_id"`
+	Descripcion *string            `json:"descripcion,omitempty"`
+	Fecha       openapi_types.Date `json:"fecha"`
+	Id          Id                 `json:"id"`
+
+	// Monto Example: 82800
+	Monto MontoPositivo `json:"monto"`
+
+	// SucursalId Sin ella, es de todo el negocio.
+	SucursalId *Id `json:"sucursal_id"`
+}
+
+// GastosMes defines model for GastosMes.
+type GastosMes struct {
+	Gastos []Gasto `json:"gastos"`
+
+	// Mes Example: 2026-11
+	Mes Mes `json:"mes"`
+
+	// Total Sin los anulados.
+	Total MontoPositivo `json:"total"`
+}
+
+// Id defines model for Id.
+type Id = openapi_types.UUID
+
+// ImportacionInforme defines model for ImportacionInforme.
+type ImportacionInforme struct {
+	CategoriasNuevas []string `json:"categorias_nuevas"`
+	Confirmada       bool     `json:"confirmada"`
+
+	// Errores A lo sumo 200.
+	Errores      []ErrorDeFila `json:"errores"`
+	Filas        int           `json:"filas"`
+	Productos    int           `json:"productos"`
+	TotalErrores int           `json:"total_errores"`
+}
+
+// ImportacionPedida defines model for ImportacionPedida.
+type ImportacionPedida struct {
+	Confirmar bool `json:"confirmar"`
+
+	// Csv El archivo, con la primera fila de títulos. Separado por comas o punto y coma.
+	Csv string `json:"csv"`
+	Id  Id     `json:"id"`
+
+	// SucursalId Donde entra el stock.
+	SucursalId Id `json:"sucursal_id"`
+}
+
+// Invitacion defines model for Invitacion.
+type Invitacion struct {
+	CreadoEn   time.Time   `json:"creado_en"`
+	Id         Id          `json:"id"`
+	Rol        RolInvitado `json:"rol"`
+	SucursalId Id          `json:"sucursal_id"`
+	VenceEn    time.Time   `json:"vence_en"`
+}
+
+// InvitacionCodigo defines model for InvitacionCodigo.
+type InvitacionCodigo struct {
+	Codigo string `json:"codigo"`
+}
+
+// InvitacionCreada defines model for InvitacionCreada.
+type InvitacionCreada struct {
+	// Codigo Va después del # en el link, para que no quede en los logs.
+	Codigo     string     `json:"codigo"`
+	Invitacion Invitacion `json:"invitacion"`
+}
+
+// InvitacionNueva defines model for InvitacionNueva.
+type InvitacionNueva struct {
+	Rol        RolInvitado `json:"rol"`
+	SucursalId Id          `json:"sucursal_id"`
+}
+
+// Ipc Solo cuenta con expresado=reales.
+type Ipc struct {
+	// Base El último mes con IPC: los montos van en pesos de ese mes. null si no hay ninguno.
+	Base *Mes `json:"base"`
+
+	// Pendiente El IPC del mes pedido todavía no se publicó.
+	Pendiente bool `json:"pendiente"`
+}
+
+// Limites defines model for Limites.
+type Limites struct {
+	Sucursales int `json:"sucursales"`
+
+	// Usuarios Sin contar al dueño. 0 es sin límite.
+	Usuarios int `json:"usuarios"`
+}
+
+// LineaPedida defines model for LineaPedida.
+type LineaPedida struct {
+	// Cantidad Example: 1.250
+	Cantidad Cantidad `json:"cantidad"`
+
+	// PrecioManual Por unidad. Solo encargado o dueño. No se combina con una promoción (RN-14).
+	PrecioManual *MontoPositivo `json:"precio_manual,omitempty"`
+	PromocionId  *Id            `json:"promocion_id,omitempty"`
+	VarianteId   Id             `json:"variante_id"`
+}
+
+// MedioDelDia defines model for MedioDelDia.
+type MedioDelDia struct {
+	// Devuelto Example: 82800
+	Devuelto MontoPositivo `json:"devuelto"`
+	Medio    MedioPago     `json:"medio"`
+
+	// Neto Puede ser negativo (una pérdida).
+	//
+	// Example: 4820000.00
+	Neto Monto `json:"neto"`
+
+	// Vendido Example: 82800
+	Vendido MontoPositivo `json:"vendido"`
+}
+
+// MedioPago defines model for MedioPago.
+type MedioPago string
+
+// Membresia defines model for Membresia.
+type Membresia struct {
+	Negocio NegocioPropio `json:"negocio"`
+	Rol     Rol           `json:"rol"`
+
+	// SucursalId null para el dueño, que trabaja en todas.
+	SucursalId *Id `json:"sucursal_id"`
+}
+
+// Mes Example: 2026-11
+type Mes = string
+
+// MesDeSerie defines model for MesDeSerie.
+type MesDeSerie struct {
+	// Ganancia Puede ser negativo (una pérdida).
+	//
+	// Example: 4820000.00
+	Ganancia Monto `json:"ganancia"`
+
+	// Mes Example: 2026-11
+	Mes Mes `json:"mes"`
+
+	// Pendiente Con expresado=reales, un mes sin IPC publicado.
+	Pendiente bool `json:"pendiente"`
+
+	// Ventas Puede ser negativo (una pérdida).
+	//
+	// Example: 4820000.00
+	Ventas Monto `json:"ventas"`
+}
+
+// Miembro defines model for Miembro.
+type Miembro struct {
+	Desde time.Time `json:"desde"`
+
+	// Id El de la membresía: es el que se usa para dar de baja.
+	Id         Id      `json:"id"`
+	Rol        Rol     `json:"rol"`
+	SucursalId *Id     `json:"sucursal_id"`
+	Usuario    Usuario `json:"usuario"`
+}
+
+// MinimoNuevo defines model for MinimoNuevo.
+type MinimoNuevo struct {
+	// Minimo null saca la alerta.
+	Minimo     *Cantidad `json:"minimo"`
+	SucursalId Id        `json:"sucursal_id"`
+}
+
+// Monto Puede ser negativo (una pérdida).
+//
+// Example: 4820000.00
+type Monto = decimal.Decimal
+
+// MontoPorMedio defines model for MontoPorMedio.
+type MontoPorMedio struct {
+	Medio MedioPago `json:"medio"`
+
+	// Monto Puede ser negativo (una pérdida).
+	//
+	// Example: 4820000.00
+	Monto Monto `json:"monto"`
+}
+
+// MontoPositivo Example: 82800
+type MontoPositivo = decimal.Decimal
+
+// Motivo defines model for Motivo.
+type Motivo struct {
+	Motivo string `json:"motivo"`
+}
+
+// MotivoAjuste defines model for MotivoAjuste.
+type MotivoAjuste string
+
+// Movimiento defines model for Movimiento.
+type Movimiento struct {
+	// Cantidad Example: -2
+	Cantidad CantidadConSigno `json:"cantidad"`
+
+	// CostoUnitario Solo para el dueño.
+	CostoUnitario *Costo    `json:"costo_unitario,omitempty"`
+	CreadoEn      time.Time `json:"creado_en"`
+	DocumentoId   Id        `json:"documento_id"`
+	Id            Id        `json:"id"`
+
+	// Saldo Lo que quedó después.
+	Saldo   Cantidad       `json:"saldo"`
+	Tipo    TipoMovimiento `json:"tipo"`
+	Usuario string         `json:"usuario"`
+}
+
+// MovimientosPagina defines model for MovimientosPagina.
+type MovimientosPagina struct {
+	Items []Movimiento `json:"items"`
+
+	// Siguiente Para pedir la página que sigue. null si no hay más.
+	Siguiente *string `json:"siguiente"`
+}
+
+// Negocio defines model for Negocio.
+type Negocio struct {
+	CondicionIva CondicionIva `json:"condicion_iva"`
+	CreadoEn     time.Time    `json:"creado_en"`
+	Id           Id           `json:"id"`
+	Nombre       string       `json:"nombre"`
+	ZonaHoraria  string       `json:"zona_horaria"`
+}
+
+// NegocioCambios defines model for NegocioCambios.
+type NegocioCambios struct {
+	CondicionIva *CondicionIva `json:"condicion_iva,omitempty"`
+	Nombre       *Nombre       `json:"nombre,omitempty"`
+}
+
+// NegocioNuevo defines model for NegocioNuevo.
+type NegocioNuevo struct {
+	CondicionIva CondicionIva `json:"condicion_iva"`
+	Nombre       Nombre       `json:"nombre"`
+
+	// Sucursal El nombre de la primera. Sin él, Principal.
+	Sucursal *Nombre `json:"sucursal,omitempty"`
+
+	// ZonaHoraria No se cambia después.
+	ZonaHoraria *string `json:"zona_horaria,omitempty"`
+}
+
+// NegocioPropio defines model for NegocioPropio.
+type NegocioPropio struct {
+	Id          Id     `json:"id"`
+	Nombre      string `json:"nombre"`
+	ZonaHoraria string `json:"zona_horaria"`
+}
+
+// Nombre defines model for Nombre.
+type Nombre = string
+
+// Pago defines model for Pago.
+type Pago struct {
+	Medio MedioPago `json:"medio"`
+
+	// Monto Example: 82800
+	Monto MontoPositivo `json:"monto"`
+}
+
+// Permisos defines model for Permisos.
+type Permisos struct {
+	// Estado vencida y baja_pedida son solo lectura.
+	Estado    EstadoCuenta `json:"estado"`
+	Funciones []Funcion    `json:"funciones"`
+	Limites   Limites      `json:"limites"`
+
+	// Plan El contratado. null si nunca pagó.
+	Plan *Plan `json:"plan"`
+
+	// PlanEfectivo El que rige ahora: en la prueba, Pro.
+	PlanEfectivo *Plan `json:"plan_efectivo"`
+
+	// PlanElegido Elegido por el dueño, a la espera del pago.
+	PlanElegido *PlanElegido `json:"plan_elegido"`
+	PlanVenceEn *time.Time   `json:"plan_vence_en"`
+	PruebaHasta time.Time    `json:"prueba_hasta"`
+	Rol         Rol          `json:"rol"`
+
+	// SeBorraEn Cuándo se borran los datos, si la cuenta venció o se pidió la baja.
+	SeBorraEn   *time.Time `json:"se_borra_en"`
+	SoloLectura bool       `json:"solo_lectura"`
+	SucursalId  *Id        `json:"sucursal_id"`
+	Uso         Limites    `json:"uso"`
+}
+
+// Plan defines model for Plan.
+type Plan string
+
+// PlanEleccion defines model for PlanEleccion.
+type PlanEleccion struct {
+	ArchivarSucursales *[]Id `json:"archivar_sucursales,omitempty"`
+
+	// DarDeBaja IDs de membresías.
+	DarDeBaja *[]Id `json:"dar_de_baja,omitempty"`
+	Plan      Plan  `json:"plan"`
+
+	// Sucursales Cuántas quiere tener. Las que pasan de las incluidas se pagan aparte.
+	Sucursales int `json:"sucursales"`
+}
+
+// PlanElegido defines model for PlanElegido.
+type PlanElegido struct {
+	ElegidoEn  time.Time `json:"elegido_en"`
+	Plan       Plan      `json:"plan"`
+	Sucursales int       `json:"sucursales"`
+}
+
+// Porcentaje Sin el signo %.
+//
+// Example: 12.7
+type Porcentaje = decimal.Decimal
+
+// PrecioNuevo defines model for PrecioNuevo.
+type PrecioNuevo struct {
+	// Anterior El que vio la persona. Si ya no es ese, 409.
+	Anterior *MontoPositivo `json:"anterior,omitempty"`
+
+	// Precio Example: 82800
+	Precio     MontoPositivo `json:"precio"`
+	SucursalId Id            `json:"sucursal_id"`
+	VarianteId Id            `json:"variante_id"`
+}
+
+// PrecioSimulado defines model for PrecioSimulado.
+type PrecioSimulado struct {
+	Anterior *MontoPositivo `json:"anterior"`
+
+	// CostoPromedio Solo para el dueño.
+	CostoPromedio *Costo `json:"costo_promedio,omitempty"`
+	Descripcion   string `json:"descripcion"`
+
+	// Nuevo Example: 82800
+	Nuevo      MontoPositivo `json:"nuevo"`
+	ProductoId Id            `json:"producto_id"`
+	SucursalId Id            `json:"sucursal_id"`
+	VarianteId Id            `json:"variante_id"`
+}
+
+// PreciosCambiados defines model for PreciosCambiados.
+type PreciosCambiados struct {
+	Cambiados int `json:"cambiados"`
+}
+
+// PreciosNuevos defines model for PreciosNuevos.
+type PreciosNuevos struct {
+	Precios []PrecioNuevo `json:"precios"`
+}
+
+// PreciosSimulados defines model for PreciosSimulados.
+type PreciosSimulados struct {
+	Precios []PrecioSimulado `json:"precios"`
+}
 
 // Problema defines model for Problema.
 type Problema struct {
@@ -31,24 +1084,1300 @@ type Problema struct {
 	// Detail Texto para mostrarle a la persona. Puede cambiar.
 	Detail string `json:"detail"`
 
+	// Lista Los motivos, cuando son varios: qué sobra al bajar de plan, quiénes siguen en una sucursal.
+	Lista *[]string `json:"lista,omitempty"`
+
 	// RequestId Para buscar en los logs qué pasó.
 	RequestId *string `json:"request_id,omitempty"`
 	Status    int     `json:"status"`
 	Title     string  `json:"title"`
+
+	// VarianteId En sin_stock, la variante que no alcanzó.
+	VarianteId *openapi_types.UUID `json:"variante_id,omitempty"`
 }
+
+// Producto defines model for Producto.
+type Producto struct {
+	// AlicuotaIva En por ciento. 0 es exento.
+	AlicuotaIva AlicuotaIva `json:"alicuota_iva"`
+	Archivado   bool        `json:"archivado"`
+	Atributos   []string    `json:"atributos"`
+
+	// Categoria Lo mínimo para nombrar algo.
+	Categoria   Referencia `json:"categoria"`
+	Descripcion string     `json:"descripcion"`
+	Id          Id         `json:"id"`
+	Nombre      string     `json:"nombre"`
+	Unidad      Unidad     `json:"unidad"`
+	Variantes   []Variante `json:"variantes"`
+}
+
+// ProductoCambios defines model for ProductoCambios.
+type ProductoCambios struct {
+	// AlicuotaIva En por ciento. 0 es exento.
+	AlicuotaIva *AlicuotaIva `json:"alicuota_iva,omitempty"`
+	Archivado   *bool        `json:"archivado,omitempty"`
+
+	// Atributos Los nombres. Tienen que ser tantos como antes.
+	Atributos   *Atributos `json:"atributos,omitempty"`
+	CategoriaId *Id        `json:"categoria_id,omitempty"`
+	Descripcion *string    `json:"descripcion,omitempty"`
+	Nombre      *Nombre    `json:"nombre,omitempty"`
+}
+
+// ProductoNuevo defines model for ProductoNuevo.
+type ProductoNuevo struct {
+	// AlicuotaIva 21 si no se indica.
+	AlicuotaIva *AlicuotaIva    `json:"alicuota_iva,omitempty"`
+	Atributos   Atributos       `json:"atributos"`
+	CategoriaId Id              `json:"categoria_id"`
+	Descripcion *string         `json:"descripcion,omitempty"`
+	Nombre      Nombre          `json:"nombre"`
+	Unidad      Unidad          `json:"unidad"`
+	Variantes   []VarianteNueva `json:"variantes"`
+}
+
+// ProductoResumen defines model for ProductoResumen.
+type ProductoResumen struct {
+	Archivado bool `json:"archivado"`
+
+	// Categoria Lo mínimo para nombrar algo.
+	Categoria   Referencia     `json:"categoria"`
+	Id          Id             `json:"id"`
+	Nombre      string         `json:"nombre"`
+	PrecioDesde *MontoPositivo `json:"precio_desde"`
+	PrecioHasta *MontoPositivo `json:"precio_hasta"`
+
+	// Stock En la sucursal pedida, sumando sus variantes.
+	Stock  Cantidad `json:"stock"`
+	Unidad Unidad   `json:"unidad"`
+
+	// Variantes Cuántas activas.
+	Variantes int `json:"variantes"`
+}
+
+// ProductosPagina defines model for ProductosPagina.
+type ProductosPagina struct {
+	Items []ProductoResumen `json:"items"`
+
+	// Siguiente Para pedir la página que sigue. null si no hay más.
+	Siguiente *string `json:"siguiente"`
+}
+
+// Promocion defines model for Promocion.
+type Promocion struct {
+	Activa           bool               `json:"activa"`
+	Archivada        bool               `json:"archivada"`
+	CategoriaIds     []Id               `json:"categoria_ids"`
+	CombinaVariantes *bool              `json:"combina_variantes"`
+	Desde            openapi_types.Date `json:"desde"`
+	Gratis           *UnidadesGratis    `json:"gratis"`
+	Hasta            openapi_types.Date `json:"hasta"`
+	Id               Id                 `json:"id"`
+	Lleva            *int               `json:"lleva"`
+	MedioPago        *MedioPago         `json:"medio_pago"`
+	Nombre           string             `json:"nombre"`
+	Paga             *int               `json:"paga"`
+	Porcentaje       *Porcentaje        `json:"porcentaje"`
+	ProductoIds      []Id               `json:"producto_ids"`
+	SucursalId       *Id                `json:"sucursal_id"`
+	Tipo             TipoPromocion      `json:"tipo"`
+
+	// Vigente Se puede usar hoy.
+	Vigente bool `json:"vigente"`
+}
+
+// PromocionCambios defines model for PromocionCambios.
+type PromocionCambios struct {
+	Activa    *bool `json:"activa,omitempty"`
+	Archivada *bool `json:"archivada,omitempty"`
+
+	// Hasta Solo para acortarla.
+	Hasta *openapi_types.Date `json:"hasta,omitempty"`
+}
+
+// PromocionNueva defines model for PromocionNueva.
+type PromocionNueva struct {
+	CategoriaIds *[]Id `json:"categoria_ids,omitempty"`
+
+	// CombinaVariantes Un talle S y un talle M cuentan juntos.
+	CombinaVariantes *bool              `json:"combina_variantes,omitempty"`
+	Desde            openapi_types.Date `json:"desde"`
+
+	// Gratis Al combinar, cuáles no se cobran.
+	Gratis *UnidadesGratis `json:"gratis,omitempty"`
+
+	// Hasta Incluido.
+	Hasta     openapi_types.Date `json:"hasta"`
+	Lleva     *int               `json:"lleva,omitempty"`
+	MedioPago *MedioPago         `json:"medio_pago,omitempty"`
+	Nombre    Nombre             `json:"nombre"`
+	Paga      *int               `json:"paga,omitempty"`
+
+	// Porcentaje Sin el signo %.
+	//
+	// Example: 12.7
+	Porcentaje  *Porcentaje `json:"porcentaje,omitempty"`
+	ProductoIds *[]Id       `json:"producto_ids,omitempty"`
+
+	// SucursalId Sin ella rige en todas. Solo el dueño.
+	SucursalId *Id           `json:"sucursal_id"`
+	Tipo       TipoPromocion `json:"tipo"`
+}
+
+// Redondeo Redondea al múltiplo más cercano. 0 deja los centavos.
+type Redondeo int
+
+// Referencia Lo mínimo para nombrar algo.
+type Referencia struct {
+	Id     Id     `json:"id"`
+	Nombre string `json:"nombre"`
+}
+
+// ReporteDia defines model for ReporteDia.
+type ReporteDia struct {
+	// Devuelto Example: 82800
+	Devuelto MontoPositivo      `json:"devuelto"`
+	Fecha    openapi_types.Date `json:"fecha"`
+
+	// Neto Puede ser negativo (una pérdida).
+	//
+	// Example: 4820000.00
+	Neto       Monto         `json:"neto"`
+	PorMedio   []MedioDelDia `json:"por_medio"`
+	SucursalId *Id           `json:"sucursal_id"`
+
+	// Vendido Example: 82800
+	Vendido MontoPositivo `json:"vendido"`
+
+	// Ventas Cuántas, sin las anuladas.
+	Ventas int `json:"ventas"`
+}
+
+// Resumen defines model for Resumen.
+type Resumen struct {
+	// Costo De lo vendido, neto de devoluciones.
+	Costo Monto `json:"costo"`
+
+	// Devoluciones Puede ser negativo (una pérdida).
+	//
+	// Example: 4820000.00
+	Devoluciones Monto `json:"devoluciones"`
+
+	// Ganancia Puede ser negativo (una pérdida).
+	//
+	// Example: 4820000.00
+	Ganancia Monto `json:"ganancia"`
+
+	// Gastos Puede ser negativo (una pérdida).
+	//
+	// Example: 4820000.00
+	Gastos Monto `json:"gastos"`
+
+	// Margen Ganancia sobre ventas netas. null si no hubo.
+	Margen *Porcentaje `json:"margen"`
+
+	// Ventas Puede ser negativo (una pérdida).
+	//
+	// Example: 4820000.00
+	Ventas Monto `json:"ventas"`
+}
+
+// Rol defines model for Rol.
+type Rol string
+
+// RolInvitado defines model for RolInvitado.
+type RolInvitado string
+
+// StockItem defines model for StockItem.
+type StockItem struct {
+	// Cantidad Example: 1.250
+	Cantidad     Cantidad `json:"cantidad"`
+	Categoria    string   `json:"categoria"`
+	CodigoBarras *string  `json:"codigo_barras"`
+
+	// CostoPromedio Solo para el dueño.
+	CostoPromedio *Costo `json:"costo_promedio,omitempty"`
+
+	// Descripcion El producto y sus valores: Casco integral · M · Negro.
+	Descripcion string         `json:"descripcion"`
+	Minimo      *Cantidad      `json:"minimo"`
+	Precio      *MontoPositivo `json:"precio"`
+	ProductoId  Id             `json:"producto_id"`
+	Sku         *string        `json:"sku"`
+	Unidad      Unidad         `json:"unidad"`
+	VarianteId  Id             `json:"variante_id"`
+}
+
+// StockPagina defines model for StockPagina.
+type StockPagina struct {
+	Items []StockItem `json:"items"`
+
+	// Siguiente Para pedir la página que sigue. null si no hay más.
+	Siguiente *string `json:"siguiente"`
+}
+
+// Sucursal defines model for Sucursal.
+type Sucursal struct {
+	Archivada bool   `json:"archivada"`
+	Id        Id     `json:"id"`
+	Nombre    string `json:"nombre"`
+
+	// Numero La primera parte de sus comprobantes.
+	Numero int `json:"numero"`
+}
+
+// SucursalCambios defines model for SucursalCambios.
+type SucursalCambios struct {
+	Nombre Nombre `json:"nombre"`
+}
+
+// SucursalNueva defines model for SucursalNueva.
+type SucursalNueva struct {
+	// CopiarPreciosDe Otra sucursal. Sin ella, arranca sin precios.
+	CopiarPreciosDe *Id    `json:"copiar_precios_de"`
+	Nombre          Nombre `json:"nombre"`
+}
+
+// SugerenciaPedida defines model for SugerenciaPedida.
+type SugerenciaPedida struct {
+	CategoriaId *Id `json:"categoria_id"`
+
+	// Margen Ganancia sobre el precio de venta: entre 0 y 95.
+	Margen      Porcentaje `json:"margen"`
+	ProductoIds *[]Id      `json:"producto_ids,omitempty"`
+
+	// RedondearA Redondea al múltiplo más cercano. 0 deja los centavos.
+	RedondearA *Redondeo `json:"redondear_a,omitempty"`
+
+	// SucursalId Sin ella, todas las que puede cambiar la persona.
+	SucursalId *Id `json:"sucursal_id"`
+}
+
+// TipoMovimiento defines model for TipoMovimiento.
+type TipoMovimiento string
+
+// TipoPromocion defines model for TipoPromocion.
+type TipoPromocion string
+
+// Transferencia defines model for Transferencia.
+type Transferencia struct {
+	CreadoEn time.Time `json:"creado_en"`
+
+	// Destino Lo mínimo para nombrar algo.
+	Destino Referencia           `json:"destino"`
+	Id      Id                   `json:"id"`
+	Lineas  []TransferenciaLinea `json:"lineas"`
+
+	// Origen Lo mínimo para nombrar algo.
+	Origen  Referencia `json:"origen"`
+	Usuario string     `json:"usuario"`
+}
+
+// TransferenciaLinea defines model for TransferenciaLinea.
+type TransferenciaLinea struct {
+	// Cantidad Example: 1.250
+	Cantidad    Cantidad `json:"cantidad"`
+	Descripcion string   `json:"descripcion"`
+	VarianteId  Id       `json:"variante_id"`
+}
+
+// TransferenciaLineaNueva defines model for TransferenciaLineaNueva.
+type TransferenciaLineaNueva struct {
+	// Cantidad Example: 1.250
+	Cantidad   Cantidad `json:"cantidad"`
+	VarianteId Id       `json:"variante_id"`
+}
+
+// TransferenciaNueva defines model for TransferenciaNueva.
+type TransferenciaNueva struct {
+	DestinoId Id                        `json:"destino_id"`
+	Id        Id                        `json:"id"`
+	Lineas    []TransferenciaLineaNueva `json:"lineas"`
+	OrigenId  Id                        `json:"origen_id"`
+}
+
+// TransferenciasPagina defines model for TransferenciasPagina.
+type TransferenciasPagina struct {
+	Items []Transferencia `json:"items"`
+
+	// Siguiente Para pedir la página que sigue. null si no hay más.
+	Siguiente *string `json:"siguiente"`
+}
+
+// Unidad defines model for Unidad.
+type Unidad string
+
+// UnidadesGratis defines model for UnidadesGratis.
+type UnidadesGratis string
 
 // Usuario defines model for Usuario.
 type Usuario struct {
-	Email  string             `json:"email"`
-	Id     openapi_types.UUID `json:"id"`
-	Nombre string             `json:"nombre"`
+	Email  string `json:"email"`
+	Id     Id     `json:"id"`
+	Nombre string `json:"nombre"`
 }
+
+// ValorDeAtributo defines model for ValorDeAtributo.
+type ValorDeAtributo struct {
+	Atributo string `json:"atributo"`
+	Valor    string `json:"valor"`
+}
+
+// Valores defines model for Valores.
+type Valores = []string
+
+// Variante defines model for Variante.
+type Variante struct {
+	Archivada    bool                 `json:"archivada"`
+	CodigoBarras *string              `json:"codigo_barras"`
+	Id           Id                   `json:"id"`
+	Sku          *string              `json:"sku"`
+	Sucursales   []VarianteEnSucursal `json:"sucursales"`
+
+	// Valores Uno por atributo del producto, en su orden.
+	Valores []string `json:"valores"`
+}
+
+// VarianteCambios defines model for VarianteCambios.
+type VarianteCambios struct {
+	Archivada *bool `json:"archivada,omitempty"`
+
+	// CodigoBarras Vacío es sin código.
+	CodigoBarras *Codigo `json:"codigo_barras,omitempty"`
+
+	// Sku Vacío es sin código.
+	Sku     *Codigo  `json:"sku,omitempty"`
+	Valores *Valores `json:"valores,omitempty"`
+}
+
+// VarianteEnSucursal defines model for VarianteEnSucursal.
+type VarianteEnSucursal struct {
+	// CostoPromedio Solo para el dueño.
+	CostoPromedio *Costo    `json:"costo_promedio,omitempty"`
+	Minimo        *Cantidad `json:"minimo"`
+
+	// Precio null si todavía no tiene precio ahí.
+	Precio *MontoPositivo `json:"precio"`
+
+	// Stock Example: 1.250
+	Stock      Cantidad `json:"stock"`
+	SucursalId Id       `json:"sucursal_id"`
+}
+
+// VarianteNueva defines model for VarianteNueva.
+type VarianteNueva struct {
+	// CodigoBarras Vacío es sin código.
+	CodigoBarras *Codigo `json:"codigo_barras,omitempty"`
+
+	// Precio Example: 82800
+	Precio MontoPositivo `json:"precio"`
+
+	// Sku Vacío es sin código.
+	Sku     *Codigo `json:"sku,omitempty"`
+	Valores Valores `json:"valores"`
+}
+
+// VarianteVenta defines model for VarianteVenta.
+type VarianteVenta struct {
+	Categoria    string  `json:"categoria"`
+	CategoriaId  Id      `json:"categoria_id"`
+	CodigoBarras *string `json:"codigo_barras"`
+	Id           Id      `json:"id"`
+
+	// Precio null: esa sucursal todavía no le puso precio y no se puede vender.
+	Precio     *MontoPositivo `json:"precio"`
+	Producto   string         `json:"producto"`
+	ProductoId Id             `json:"producto_id"`
+	Sku        *string        `json:"sku"`
+
+	// Stock Example: 1.250
+	Stock   Cantidad          `json:"stock"`
+	Unidad  Unidad            `json:"unidad"`
+	Valores []ValorDeAtributo `json:"valores"`
+}
+
+// Venta defines model for Venta.
+type Venta struct {
+	AnuladoEn *time.Time `json:"anulado_en"`
+	CreadoEn  time.Time  `json:"creado_en"`
+
+	// DescuentoMedioPago Example: 82800
+	DescuentoMedioPago MontoPositivo `json:"descuento_medio_pago"`
+	Devoluciones       []Devolucion  `json:"devoluciones"`
+	Id                 Id            `json:"id"`
+	Lineas             []VentaLinea  `json:"lineas"`
+	MotivoAnulacion    *string       `json:"motivo_anulacion"`
+	Negocio            string        `json:"negocio"`
+
+	// Numero 0001-00000318
+	Numero         string  `json:"numero"`
+	Pagos          []Pago  `json:"pagos"`
+	PromocionMedio *string `json:"promocion_medio"`
+
+	// SePuedeAnular Sigue en su mes y no tiene devoluciones.
+	SePuedeAnular bool `json:"se_puede_anular"`
+
+	// Subtotal Example: 82800
+	Subtotal MontoPositivo `json:"subtotal"`
+
+	// Sucursal Lo mínimo para nombrar algo.
+	Sucursal Referencia `json:"sucursal"`
+
+	// Total Example: 82800
+	Total    MontoPositivo `json:"total"`
+	Vendedor string        `json:"vendedor"`
+}
+
+// VentaLinea defines model for VentaLinea.
+type VentaLinea struct {
+	// Cantidad Example: 1.250
+	Cantidad Cantidad `json:"cantidad"`
+
+	// CostoUnitario Solo para el dueño.
+	CostoUnitario *Costo `json:"costo_unitario,omitempty"`
+	Descripcion   string `json:"descripcion"`
+
+	// DescuentoMedioPago Example: 82800
+	DescuentoMedioPago MontoPositivo `json:"descuento_medio_pago"`
+
+	// Devuelto De esa cantidad, cuánto se devolvió.
+	Devuelto Cantidad `json:"devuelto"`
+	Id       Id       `json:"id"`
+
+	// Importe Example: 82800
+	Importe MontoPositivo `json:"importe"`
+
+	// PrecioCobrado Example: 82800
+	PrecioCobrado MontoPositivo `json:"precio_cobrado"`
+
+	// PrecioLista Example: 82800
+	PrecioLista MontoPositivo `json:"precio_lista"`
+	Promocion   *string       `json:"promocion"`
+
+	// Total Example: 82800
+	Total      MontoPositivo `json:"total"`
+	VarianteId Id            `json:"variante_id"`
+}
+
+// VentaNueva defines model for VentaNueva.
+type VentaNueva struct {
+	// Id UUID v7 que genera el cliente.
+	Id     Id            `json:"id"`
+	Lineas []LineaPedida `json:"lineas"`
+	Pagos  []Pago        `json:"pagos"`
+
+	// PromocionMedioId Promoción por medio de pago: aplica si la venta se paga entera con ese medio, sobre las líneas sin otro descuento (RN-15).
+	PromocionMedioId *Id `json:"promocion_medio_id,omitempty"`
+	SucursalId       Id  `json:"sucursal_id"`
+
+	// Total El que vio la persona.
+	Total MontoPositivo `json:"total"`
+}
+
+// VentaResumen defines model for VentaResumen.
+type VentaResumen struct {
+	AnuladoEn *time.Time `json:"anulado_en"`
+	CreadoEn  time.Time  `json:"creado_en"`
+
+	// Devuelto Example: 82800
+	Devuelto MontoPositivo `json:"devuelto"`
+	Id       Id            `json:"id"`
+	Medios   []MedioPago   `json:"medios"`
+	Numero   string        `json:"numero"`
+
+	// Sucursal Lo mínimo para nombrar algo.
+	Sucursal Referencia `json:"sucursal"`
+
+	// Total Example: 82800
+	Total    MontoPositivo `json:"total"`
+	Vendedor string        `json:"vendedor"`
+}
+
+// VentasPagina defines model for VentasPagina.
+type VentasPagina struct {
+	Items []VentaResumen `json:"items"`
+
+	// Siguiente Para pedir la página que sigue. null si no hay más.
+	Siguiente *string `json:"siguiente"`
+}
+
+// VistaPrevia defines model for VistaPrevia.
+type VistaPrevia struct {
+	// DescuentoMedioPago Example: 82800
+	DescuentoMedioPago MontoPositivo `json:"descuento_medio_pago"`
+
+	// Falta Negativo si se pagó de más.
+	Falta  Monto              `json:"falta"`
+	Lineas []VistaPreviaLinea `json:"lineas"`
+
+	// Pagado Example: 82800
+	Pagado MontoPositivo `json:"pagado"`
+
+	// PromocionMedioAplica Si la pedida aplica a los pagos cargados. Sin pagos, sí.
+	PromocionMedioAplica bool `json:"promocion_medio_aplica"`
+
+	// PromocionesMedio Las promociones por medio de pago vigentes.
+	PromocionesMedio []Id `json:"promociones_medio"`
+
+	// Subtotal Example: 82800
+	Subtotal MontoPositivo `json:"subtotal"`
+
+	// Total Example: 82800
+	Total MontoPositivo `json:"total"`
+}
+
+// VistaPreviaLinea defines model for VistaPreviaLinea.
+type VistaPreviaLinea struct {
+	Alcanza bool `json:"alcanza"`
+
+	// Cantidad Example: 1.250
+	Cantidad Cantidad `json:"cantidad"`
+
+	// DescuentoMedioPago Example: 82800
+	DescuentoMedioPago MontoPositivo `json:"descuento_medio_pago"`
+
+	// Importe Antes del descuento por medio de pago.
+	Importe MontoPositivo `json:"importe"`
+
+	// PrecioCobrado Por unidad, después de la promoción o el precio manual.
+	PrecioCobrado MontoPositivo `json:"precio_cobrado"`
+
+	// PrecioLista Example: 82800
+	PrecioLista MontoPositivo `json:"precio_lista"`
+
+	// PromocionId La pedida. null si no corresponde.
+	PromocionId *Id `json:"promocion_id"`
+
+	// PromocionIncompleta Faltan unidades para completarla: todavía se calcula a precio de lista y no se puede cobrar.
+	PromocionIncompleta bool `json:"promocion_incompleta"`
+
+	// Promociones Las que se pueden elegir para esta línea.
+	Promociones []Id `json:"promociones"`
+
+	// Stock Example: 1.250
+	Stock Cantidad `json:"stock"`
+
+	// Total Example: 82800
+	Total      MontoPositivo `json:"total"`
+	VarianteId Id            `json:"variante_id"`
+}
+
+// Yo defines model for Yo.
+type Yo struct {
+	Membresias []Membresia `json:"membresias"`
+	Usuario    Usuario     `json:"usuario"`
+}
+
+// Despues defines model for Despues.
+type Despues = string
+
+// Limite defines model for Limite.
+type Limite = int
+
+// NegocioId defines model for NegocioId.
+type NegocioId = Id
+
+// ListarAjustesParams defines parameters for ListarAjustes.
+type ListarAjustesParams struct {
+	// SucursalId Sin ella, todas las que puede ver la persona.
+	SucursalId *Id     `form:"sucursal_id,omitempty" json:"sucursal_id,omitempty"`
+	Limite     *Limite `form:"limite,omitempty" json:"limite,omitempty"`
+
+	// Despues El valor de siguiente de la página anterior.
+	Despues    *Despues  `form:"despues,omitempty" json:"despues,omitempty"`
+	XNegocioId NegocioId `json:"X-Negocio-Id"`
+}
+
+// RegistrarAjusteParams defines parameters for RegistrarAjuste.
+type RegistrarAjusteParams struct {
+	XNegocioId NegocioId `json:"X-Negocio-Id"`
+}
+
+// ListarCategoriasParams defines parameters for ListarCategorias.
+type ListarCategoriasParams struct {
+	Archivadas *bool     `form:"archivadas,omitempty" json:"archivadas,omitempty"`
+	XNegocioId NegocioId `json:"X-Negocio-Id"`
+}
+
+// CrearCategoriaParams defines parameters for CrearCategoria.
+type CrearCategoriaParams struct {
+	XNegocioId NegocioId `json:"X-Negocio-Id"`
+}
+
+// CambiarCategoriaParams defines parameters for CambiarCategoria.
+type CambiarCategoriaParams struct {
+	XNegocioId NegocioId `json:"X-Negocio-Id"`
+}
+
+// ListarComprasParams defines parameters for ListarCompras.
+type ListarComprasParams struct {
+	// SucursalId Sin ella, todas las que puede ver la persona.
+	SucursalId *Id     `form:"sucursal_id,omitempty" json:"sucursal_id,omitempty"`
+	Limite     *Limite `form:"limite,omitempty" json:"limite,omitempty"`
+
+	// Despues El valor de siguiente de la página anterior.
+	Despues    *Despues  `form:"despues,omitempty" json:"despues,omitempty"`
+	XNegocioId NegocioId `json:"X-Negocio-Id"`
+}
+
+// RegistrarCompraParams defines parameters for RegistrarCompra.
+type RegistrarCompraParams struct {
+	XNegocioId NegocioId `json:"X-Negocio-Id"`
+}
+
+// VerCompraParams defines parameters for VerCompra.
+type VerCompraParams struct {
+	XNegocioId NegocioId `json:"X-Negocio-Id"`
+}
+
+// AnularCompraParams defines parameters for AnularCompra.
+type AnularCompraParams struct {
+	XNegocioId NegocioId `json:"X-Negocio-Id"`
+}
+
+// VerDashboardParams defines parameters for VerDashboard.
+type VerDashboardParams struct {
+	// Mes Sin él, el mes en curso en la zona del negocio.
+	Mes        *Mes                         `form:"mes,omitempty" json:"mes,omitempty"`
+	Expresado  *VerDashboardParamsExpresado `form:"expresado,omitempty" json:"expresado,omitempty"`
+	XNegocioId NegocioId                    `json:"X-Negocio-Id"`
+}
+
+// VerDashboardParamsExpresado defines parameters for VerDashboard.
+type VerDashboardParamsExpresado string
+
+// ExportarDatosParams defines parameters for ExportarDatos.
+type ExportarDatosParams struct {
+	XNegocioId NegocioId `json:"X-Negocio-Id"`
+}
+
+// ListarGastoCategoriasParams defines parameters for ListarGastoCategorias.
+type ListarGastoCategoriasParams struct {
+	Archivadas *bool     `form:"archivadas,omitempty" json:"archivadas,omitempty"`
+	XNegocioId NegocioId `json:"X-Negocio-Id"`
+}
+
+// CrearGastoCategoriaParams defines parameters for CrearGastoCategoria.
+type CrearGastoCategoriaParams struct {
+	XNegocioId NegocioId `json:"X-Negocio-Id"`
+}
+
+// CambiarGastoCategoriaParams defines parameters for CambiarGastoCategoria.
+type CambiarGastoCategoriaParams struct {
+	XNegocioId NegocioId `json:"X-Negocio-Id"`
+}
+
+// ListarGastosParams defines parameters for ListarGastos.
+type ListarGastosParams struct {
+	// Mes Sin él, el mes en curso.
+	Mes        *Mes      `form:"mes,omitempty" json:"mes,omitempty"`
+	XNegocioId NegocioId `json:"X-Negocio-Id"`
+}
+
+// RegistrarGastoParams defines parameters for RegistrarGasto.
+type RegistrarGastoParams struct {
+	XNegocioId NegocioId `json:"X-Negocio-Id"`
+}
+
+// AnularGastoParams defines parameters for AnularGasto.
+type AnularGastoParams struct {
+	XNegocioId NegocioId `json:"X-Negocio-Id"`
+}
+
+// ImportarParams defines parameters for Importar.
+type ImportarParams struct {
+	XNegocioId NegocioId `json:"X-Negocio-Id"`
+}
+
+// ListarInvitacionesParams defines parameters for ListarInvitaciones.
+type ListarInvitacionesParams struct {
+	XNegocioId NegocioId `json:"X-Negocio-Id"`
+}
+
+// CrearInvitacionParams defines parameters for CrearInvitacion.
+type CrearInvitacionParams struct {
+	XNegocioId NegocioId `json:"X-Negocio-Id"`
+}
+
+// RevocarInvitacionParams defines parameters for RevocarInvitacion.
+type RevocarInvitacionParams struct {
+	XNegocioId NegocioId `json:"X-Negocio-Id"`
+}
+
+// VerPermisosParams defines parameters for VerPermisos.
+type VerPermisosParams struct {
+	XNegocioId NegocioId `json:"X-Negocio-Id"`
+}
+
+// ListarMiembrosParams defines parameters for ListarMiembros.
+type ListarMiembrosParams struct {
+	XNegocioId NegocioId `json:"X-Negocio-Id"`
+}
+
+// DarDeBajaMiembroParams defines parameters for DarDeBajaMiembro.
+type DarDeBajaMiembroParams struct {
+	XNegocioId NegocioId `json:"X-Negocio-Id"`
+}
+
+// VerNegocioParams defines parameters for VerNegocio.
+type VerNegocioParams struct {
+	XNegocioId NegocioId `json:"X-Negocio-Id"`
+}
+
+// CambiarNegocioParams defines parameters for CambiarNegocio.
+type CambiarNegocioParams struct {
+	XNegocioId NegocioId `json:"X-Negocio-Id"`
+}
+
+// PedirBajaParams defines parameters for PedirBaja.
+type PedirBajaParams struct {
+	XNegocioId NegocioId `json:"X-Negocio-Id"`
+}
+
+// CancelarBajaParams defines parameters for CancelarBaja.
+type CancelarBajaParams struct {
+	XNegocioId NegocioId `json:"X-Negocio-Id"`
+}
+
+// ElegirPlanParams defines parameters for ElegirPlan.
+type ElegirPlanParams struct {
+	XNegocioId NegocioId `json:"X-Negocio-Id"`
+}
+
+// FijarPreciosParams defines parameters for FijarPrecios.
+type FijarPreciosParams struct {
+	XNegocioId NegocioId `json:"X-Negocio-Id"`
+}
+
+// SimularAumentoParams defines parameters for SimularAumento.
+type SimularAumentoParams struct {
+	XNegocioId NegocioId `json:"X-Negocio-Id"`
+}
+
+// SugerirPreciosParams defines parameters for SugerirPrecios.
+type SugerirPreciosParams struct {
+	XNegocioId NegocioId `json:"X-Negocio-Id"`
+}
+
+// ListarProductosParams defines parameters for ListarProductos.
+type ListarProductosParams struct {
+	SucursalId  Id      `form:"sucursal_id" json:"sucursal_id"`
+	Buscar      *string `form:"buscar,omitempty" json:"buscar,omitempty"`
+	CategoriaId *Id     `form:"categoria_id,omitempty" json:"categoria_id,omitempty"`
+
+	// Archivados Solo los archivados.
+	Archivados *bool   `form:"archivados,omitempty" json:"archivados,omitempty"`
+	Limite     *Limite `form:"limite,omitempty" json:"limite,omitempty"`
+
+	// Despues El valor de siguiente de la página anterior.
+	Despues    *Despues  `form:"despues,omitempty" json:"despues,omitempty"`
+	XNegocioId NegocioId `json:"X-Negocio-Id"`
+}
+
+// CrearProductoParams defines parameters for CrearProducto.
+type CrearProductoParams struct {
+	XNegocioId NegocioId `json:"X-Negocio-Id"`
+}
+
+// VerProductoParams defines parameters for VerProducto.
+type VerProductoParams struct {
+	XNegocioId NegocioId `json:"X-Negocio-Id"`
+}
+
+// CambiarProductoParams defines parameters for CambiarProducto.
+type CambiarProductoParams struct {
+	XNegocioId NegocioId `json:"X-Negocio-Id"`
+}
+
+// AgregarVarianteParams defines parameters for AgregarVariante.
+type AgregarVarianteParams struct {
+	XNegocioId NegocioId `json:"X-Negocio-Id"`
+}
+
+// ListarPromocionesParams defines parameters for ListarPromociones.
+type ListarPromocionesParams struct {
+	// SucursalId Sin ella, todas las que puede ver la persona.
+	SucursalId *Id `form:"sucursal_id,omitempty" json:"sucursal_id,omitempty"`
+
+	// Vigentes Solo las que se pueden usar hoy.
+	Vigentes   *bool     `form:"vigentes,omitempty" json:"vigentes,omitempty"`
+	XNegocioId NegocioId `json:"X-Negocio-Id"`
+}
+
+// CrearPromocionParams defines parameters for CrearPromocion.
+type CrearPromocionParams struct {
+	XNegocioId NegocioId `json:"X-Negocio-Id"`
+}
+
+// CambiarPromocionParams defines parameters for CambiarPromocion.
+type CambiarPromocionParams struct {
+	XNegocioId NegocioId `json:"X-Negocio-Id"`
+}
+
+// ListarProveedoresParams defines parameters for ListarProveedores.
+type ListarProveedoresParams struct {
+	Archivadas *bool     `form:"archivadas,omitempty" json:"archivadas,omitempty"`
+	XNegocioId NegocioId `json:"X-Negocio-Id"`
+}
+
+// CrearProveedorParams defines parameters for CrearProveedor.
+type CrearProveedorParams struct {
+	XNegocioId NegocioId `json:"X-Negocio-Id"`
+}
+
+// CambiarProveedorParams defines parameters for CambiarProveedor.
+type CambiarProveedorParams struct {
+	XNegocioId NegocioId `json:"X-Negocio-Id"`
+}
+
+// VerReporteDelDiaParams defines parameters for VerReporteDelDia.
+type VerReporteDelDiaParams struct {
+	// SucursalId Sin ella, todas las que puede ver la persona.
+	SucursalId *Id `form:"sucursal_id,omitempty" json:"sucursal_id,omitempty"`
+
+	// Fecha Sin ella, hoy en la zona del negocio.
+	Fecha      *openapi_types.Date `form:"fecha,omitempty" json:"fecha,omitempty"`
+	XNegocioId NegocioId           `json:"X-Negocio-Id"`
+}
+
+// DescargarExcelParams defines parameters for DescargarExcel.
+type DescargarExcelParams struct {
+	Mes        *Mes      `form:"mes,omitempty" json:"mes,omitempty"`
+	XNegocioId NegocioId `json:"X-Negocio-Id"`
+}
+
+// ListarStockParams defines parameters for ListarStock.
+type ListarStockParams struct {
+	SucursalId  Id      `form:"sucursal_id" json:"sucursal_id"`
+	Buscar      *string `form:"buscar,omitempty" json:"buscar,omitempty"`
+	CategoriaId *Id     `form:"categoria_id,omitempty" json:"categoria_id,omitempty"`
+
+	// BajoMinimo Solo las alertas: lo que está por debajo del mínimo. Es de Pro (CU-21).
+	BajoMinimo *bool   `form:"bajo_minimo,omitempty" json:"bajo_minimo,omitempty"`
+	Limite     *Limite `form:"limite,omitempty" json:"limite,omitempty"`
+
+	// Despues El valor de siguiente de la página anterior.
+	Despues    *Despues  `form:"despues,omitempty" json:"despues,omitempty"`
+	XNegocioId NegocioId `json:"X-Negocio-Id"`
+}
+
+// ListarMovimientosParams defines parameters for ListarMovimientos.
+type ListarMovimientosParams struct {
+	SucursalId Id      `form:"sucursal_id" json:"sucursal_id"`
+	VarianteId Id      `form:"variante_id" json:"variante_id"`
+	Limite     *Limite `form:"limite,omitempty" json:"limite,omitempty"`
+
+	// Despues El valor de siguiente de la página anterior.
+	Despues    *Despues  `form:"despues,omitempty" json:"despues,omitempty"`
+	XNegocioId NegocioId `json:"X-Negocio-Id"`
+}
+
+// ListarSucursalesParams defines parameters for ListarSucursales.
+type ListarSucursalesParams struct {
+	// Archivadas Incluir las archivadas. Solo el dueño.
+	Archivadas *bool     `form:"archivadas,omitempty" json:"archivadas,omitempty"`
+	XNegocioId NegocioId `json:"X-Negocio-Id"`
+}
+
+// CrearSucursalParams defines parameters for CrearSucursal.
+type CrearSucursalParams struct {
+	XNegocioId NegocioId `json:"X-Negocio-Id"`
+}
+
+// RenombrarSucursalParams defines parameters for RenombrarSucursal.
+type RenombrarSucursalParams struct {
+	XNegocioId NegocioId `json:"X-Negocio-Id"`
+}
+
+// ArchivarSucursalParams defines parameters for ArchivarSucursal.
+type ArchivarSucursalParams struct {
+	XNegocioId NegocioId `json:"X-Negocio-Id"`
+}
+
+// DesarchivarSucursalParams defines parameters for DesarchivarSucursal.
+type DesarchivarSucursalParams struct {
+	XNegocioId NegocioId `json:"X-Negocio-Id"`
+}
+
+// ListarTransferenciasParams defines parameters for ListarTransferencias.
+type ListarTransferenciasParams struct {
+	// SucursalId Sin ella, todas las que puede ver la persona.
+	SucursalId *Id     `form:"sucursal_id,omitempty" json:"sucursal_id,omitempty"`
+	Limite     *Limite `form:"limite,omitempty" json:"limite,omitempty"`
+
+	// Despues El valor de siguiente de la página anterior.
+	Despues    *Despues  `form:"despues,omitempty" json:"despues,omitempty"`
+	XNegocioId NegocioId `json:"X-Negocio-Id"`
+}
+
+// RegistrarTransferenciaParams defines parameters for RegistrarTransferencia.
+type RegistrarTransferenciaParams struct {
+	XNegocioId NegocioId `json:"X-Negocio-Id"`
+}
+
+// BuscarVariantesParams defines parameters for BuscarVariantes.
+type BuscarVariantesParams struct {
+	SucursalId Id        `form:"sucursal_id" json:"sucursal_id"`
+	Buscar     *string   `form:"buscar,omitempty" json:"buscar,omitempty"`
+	Limite     *int      `form:"limite,omitempty" json:"limite,omitempty"`
+	XNegocioId NegocioId `json:"X-Negocio-Id"`
+}
+
+// CambiarVarianteParams defines parameters for CambiarVariante.
+type CambiarVarianteParams struct {
+	XNegocioId NegocioId `json:"X-Negocio-Id"`
+}
+
+// FijarMinimoParams defines parameters for FijarMinimo.
+type FijarMinimoParams struct {
+	XNegocioId NegocioId `json:"X-Negocio-Id"`
+}
+
+// ListarVentasParams defines parameters for ListarVentas.
+type ListarVentasParams struct {
+	// SucursalId Sin ella, todas las que puede ver la persona.
+	SucursalId *Id `form:"sucursal_id,omitempty" json:"sucursal_id,omitempty"`
+
+	// Fecha Un día, en la zona del negocio.
+	Fecha *openapi_types.Date `form:"fecha,omitempty" json:"fecha,omitempty"`
+
+	// Numero Con o sin la sucursal: 0001-00000318 o 318.
+	Numero *string `form:"numero,omitempty" json:"numero,omitempty"`
+	Limite *Limite `form:"limite,omitempty" json:"limite,omitempty"`
+
+	// Despues El valor de siguiente de la página anterior.
+	Despues    *Despues  `form:"despues,omitempty" json:"despues,omitempty"`
+	XNegocioId NegocioId `json:"X-Negocio-Id"`
+}
+
+// RegistrarVentaParams defines parameters for RegistrarVenta.
+type RegistrarVentaParams struct {
+	XNegocioId NegocioId `json:"X-Negocio-Id"`
+}
+
+// PrevisualizarVentaParams defines parameters for PrevisualizarVenta.
+type PrevisualizarVentaParams struct {
+	XNegocioId NegocioId `json:"X-Negocio-Id"`
+}
+
+// VerVentaParams defines parameters for VerVenta.
+type VerVentaParams struct {
+	XNegocioId NegocioId `json:"X-Negocio-Id"`
+}
+
+// AnularVentaParams defines parameters for AnularVenta.
+type AnularVentaParams struct {
+	XNegocioId NegocioId `json:"X-Negocio-Id"`
+}
+
+// RegistrarDevolucionParams defines parameters for RegistrarDevolucion.
+type RegistrarDevolucionParams struct {
+	XNegocioId NegocioId `json:"X-Negocio-Id"`
+}
+
+// RegistrarAjusteJSONRequestBody defines body for RegistrarAjuste for application/json ContentType.
+type RegistrarAjusteJSONRequestBody = AjusteNuevo
+
+// CrearCategoriaJSONRequestBody defines body for CrearCategoria for application/json ContentType.
+type CrearCategoriaJSONRequestBody = EtiquetaNueva
+
+// CambiarCategoriaJSONRequestBody defines body for CambiarCategoria for application/json ContentType.
+type CambiarCategoriaJSONRequestBody = EtiquetaCambios
+
+// RegistrarCompraJSONRequestBody defines body for RegistrarCompra for application/json ContentType.
+type RegistrarCompraJSONRequestBody = CompraNueva
+
+// AnularCompraJSONRequestBody defines body for AnularCompra for application/json ContentType.
+type AnularCompraJSONRequestBody = Motivo
+
+// CrearGastoCategoriaJSONRequestBody defines body for CrearGastoCategoria for application/json ContentType.
+type CrearGastoCategoriaJSONRequestBody = EtiquetaNueva
+
+// CambiarGastoCategoriaJSONRequestBody defines body for CambiarGastoCategoria for application/json ContentType.
+type CambiarGastoCategoriaJSONRequestBody = EtiquetaCambios
+
+// RegistrarGastoJSONRequestBody defines body for RegistrarGasto for application/json ContentType.
+type RegistrarGastoJSONRequestBody = GastoNuevo
+
+// AnularGastoJSONRequestBody defines body for AnularGasto for application/json ContentType.
+type AnularGastoJSONRequestBody = Motivo
+
+// ImportarJSONRequestBody defines body for Importar for application/json ContentType.
+type ImportarJSONRequestBody = ImportacionPedida
+
+// CrearInvitacionJSONRequestBody defines body for CrearInvitacion for application/json ContentType.
+type CrearInvitacionJSONRequestBody = InvitacionNueva
+
+// AceptarInvitacionJSONRequestBody defines body for AceptarInvitacion for application/json ContentType.
+type AceptarInvitacionJSONRequestBody = InvitacionCodigo
+
+// CambiarNegocioJSONRequestBody defines body for CambiarNegocio for application/json ContentType.
+type CambiarNegocioJSONRequestBody = NegocioCambios
+
+// CrearNegocioJSONRequestBody defines body for CrearNegocio for application/json ContentType.
+type CrearNegocioJSONRequestBody = NegocioNuevo
+
+// ElegirPlanJSONRequestBody defines body for ElegirPlan for application/json ContentType.
+type ElegirPlanJSONRequestBody = PlanEleccion
+
+// FijarPreciosJSONRequestBody defines body for FijarPrecios for application/json ContentType.
+type FijarPreciosJSONRequestBody = PreciosNuevos
+
+// SimularAumentoJSONRequestBody defines body for SimularAumento for application/json ContentType.
+type SimularAumentoJSONRequestBody = AumentoPedido
+
+// SugerirPreciosJSONRequestBody defines body for SugerirPrecios for application/json ContentType.
+type SugerirPreciosJSONRequestBody = SugerenciaPedida
+
+// CrearProductoJSONRequestBody defines body for CrearProducto for application/json ContentType.
+type CrearProductoJSONRequestBody = ProductoNuevo
+
+// CambiarProductoJSONRequestBody defines body for CambiarProducto for application/json ContentType.
+type CambiarProductoJSONRequestBody = ProductoCambios
+
+// AgregarVarianteJSONRequestBody defines body for AgregarVariante for application/json ContentType.
+type AgregarVarianteJSONRequestBody = VarianteNueva
+
+// CrearPromocionJSONRequestBody defines body for CrearPromocion for application/json ContentType.
+type CrearPromocionJSONRequestBody = PromocionNueva
+
+// CambiarPromocionJSONRequestBody defines body for CambiarPromocion for application/json ContentType.
+type CambiarPromocionJSONRequestBody = PromocionCambios
+
+// CrearProveedorJSONRequestBody defines body for CrearProveedor for application/json ContentType.
+type CrearProveedorJSONRequestBody = EtiquetaNueva
+
+// CambiarProveedorJSONRequestBody defines body for CambiarProveedor for application/json ContentType.
+type CambiarProveedorJSONRequestBody = EtiquetaCambios
+
+// CrearSucursalJSONRequestBody defines body for CrearSucursal for application/json ContentType.
+type CrearSucursalJSONRequestBody = SucursalNueva
+
+// RenombrarSucursalJSONRequestBody defines body for RenombrarSucursal for application/json ContentType.
+type RenombrarSucursalJSONRequestBody = SucursalCambios
+
+// RegistrarTransferenciaJSONRequestBody defines body for RegistrarTransferencia for application/json ContentType.
+type RegistrarTransferenciaJSONRequestBody = TransferenciaNueva
+
+// CambiarVarianteJSONRequestBody defines body for CambiarVariante for application/json ContentType.
+type CambiarVarianteJSONRequestBody = VarianteCambios
+
+// FijarMinimoJSONRequestBody defines body for FijarMinimo for application/json ContentType.
+type FijarMinimoJSONRequestBody = MinimoNuevo
+
+// RegistrarVentaJSONRequestBody defines body for RegistrarVenta for application/json ContentType.
+type RegistrarVentaJSONRequestBody = VentaNueva
+
+// PrevisualizarVentaJSONRequestBody defines body for PrevisualizarVenta for application/json ContentType.
+type PrevisualizarVentaJSONRequestBody = BorradorVenta
+
+// AnularVentaJSONRequestBody defines body for AnularVenta for application/json ContentType.
+type AnularVentaJSONRequestBody = Motivo
+
+// RegistrarDevolucionJSONRequestBody defines body for RegistrarDevolucion for application/json ContentType.
+type RegistrarDevolucionJSONRequestBody = DevolucionNueva
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
-	// VerMiUsuario Quién soy
+	// ListarAjustes Los ajustes de stock
+	// (GET /v1/ajustes)
+	ListarAjustes(w http.ResponseWriter, r *http.Request, params ListarAjustesParams)
+	// RegistrarAjuste Corregir el stock
+	// (POST /v1/ajustes)
+	RegistrarAjuste(w http.ResponseWriter, r *http.Request, params RegistrarAjusteParams)
+	// ListarCategorias Las categorías
+	// (GET /v1/categorias)
+	ListarCategorias(w http.ResponseWriter, r *http.Request, params ListarCategoriasParams)
+	// CrearCategoria Crear una categoría
+	// (POST /v1/categorias)
+	CrearCategoria(w http.ResponseWriter, r *http.Request, params CrearCategoriaParams)
+	// CambiarCategoria Renombrar o archivar
+	// (PATCH /v1/categorias/{id})
+	CambiarCategoria(w http.ResponseWriter, r *http.Request, id Id, params CambiarCategoriaParams)
+	// ListarCompras Las compras
+	// (GET /v1/compras)
+	ListarCompras(w http.ResponseWriter, r *http.Request, params ListarComprasParams)
+	// RegistrarCompra Registrar una compra
+	// (POST /v1/compras)
+	RegistrarCompra(w http.ResponseWriter, r *http.Request, params RegistrarCompraParams)
+	// VerCompra Una compra
+	// (GET /v1/compras/{id})
+	VerCompra(w http.ResponseWriter, r *http.Request, id Id, params VerCompraParams)
+	// AnularCompra Anular una compra
+	// (POST /v1/compras/{id}/anular)
+	AnularCompra(w http.ResponseWriter, r *http.Request, id Id, params AnularCompraParams)
+	// VerDashboard El mes del negocio
+	// (GET /v1/dashboard)
+	VerDashboard(w http.ResponseWriter, r *http.Request, params VerDashboardParams)
+	// ExportarDatos Todos los datos del negocio en CSV
+	// (GET /v1/exportacion)
+	ExportarDatos(w http.ResponseWriter, r *http.Request, params ExportarDatosParams)
+	// ListarGastoCategorias Las categorías de gasto
+	// (GET /v1/gasto-categorias)
+	ListarGastoCategorias(w http.ResponseWriter, r *http.Request, params ListarGastoCategoriasParams)
+	// CrearGastoCategoria Crear una categoría de gasto
+	// (POST /v1/gasto-categorias)
+	CrearGastoCategoria(w http.ResponseWriter, r *http.Request, params CrearGastoCategoriaParams)
+	// CambiarGastoCategoria Renombrar o archivar
+	// (PATCH /v1/gasto-categorias/{id})
+	CambiarGastoCategoria(w http.ResponseWriter, r *http.Request, id Id, params CambiarGastoCategoriaParams)
+	// ListarGastos Los gastos de un mes
+	// (GET /v1/gastos)
+	ListarGastos(w http.ResponseWriter, r *http.Request, params ListarGastosParams)
+	// RegistrarGasto Registrar un gasto
+	// (POST /v1/gastos)
+	RegistrarGasto(w http.ResponseWriter, r *http.Request, params RegistrarGastoParams)
+	// AnularGasto Anular un gasto
+	// (POST /v1/gastos/{id}/anular)
+	AnularGasto(w http.ResponseWriter, r *http.Request, id Id, params AnularGastoParams)
+	// Importar Cargar productos desde un CSV
+	// (POST /v1/importaciones)
+	Importar(w http.ResponseWriter, r *http.Request, params ImportarParams)
+	// ListarInvitaciones Las invitaciones pendientes
+	// (GET /v1/invitaciones)
+	ListarInvitaciones(w http.ResponseWriter, r *http.Request, params ListarInvitacionesParams)
+	// CrearInvitacion Invitar a alguien con un link
+	// (POST /v1/invitaciones)
+	CrearInvitacion(w http.ResponseWriter, r *http.Request, params CrearInvitacionParams)
+	// AceptarInvitacion Sumarse a un negocio con un link
+	// (POST /v1/invitaciones/aceptar)
+	AceptarInvitacion(w http.ResponseWriter, r *http.Request)
+	// RevocarInvitacion Anular un link
+	// (POST /v1/invitaciones/{id}/revocar)
+	RevocarInvitacion(w http.ResponseWriter, r *http.Request, id Id, params RevocarInvitacionParams)
+	// VerMiUsuario Quién soy y en qué negocios trabajo
 	// (GET /v1/me)
 	VerMiUsuario(w http.ResponseWriter, r *http.Request)
+	// VerPermisos Qué puede hacer la persona en este negocio
+	// (GET /v1/me/permisos)
+	VerPermisos(w http.ResponseWriter, r *http.Request, params VerPermisosParams)
+	// ListarMiembros El equipo activo
+	// (GET /v1/miembros)
+	ListarMiembros(w http.ResponseWriter, r *http.Request, params ListarMiembrosParams)
+	// DarDeBajaMiembro Quitarle el acceso a alguien
+	// (POST /v1/miembros/{id}/baja)
+	DarDeBajaMiembro(w http.ResponseWriter, r *http.Request, id Id, params DarDeBajaMiembroParams)
+	// VerNegocio Los datos del negocio
+	// (GET /v1/negocio)
+	VerNegocio(w http.ResponseWriter, r *http.Request, params VerNegocioParams)
+	// CambiarNegocio Cambiar el nombre o la condición frente al IVA
+	// (PATCH /v1/negocio)
+	CambiarNegocio(w http.ResponseWriter, r *http.Request, params CambiarNegocioParams)
+	// CrearNegocio Crear un negocio
+	// (POST /v1/negocios)
+	CrearNegocio(w http.ResponseWriter, r *http.Request)
+	// PedirBaja Pedir la baja de la cuenta
+	// (POST /v1/plan/baja)
+	PedirBaja(w http.ResponseWriter, r *http.Request, params PedirBajaParams)
+	// CancelarBaja Arrepentirse de la baja
+	// (POST /v1/plan/baja/cancelar)
+	CancelarBaja(w http.ResponseWriter, r *http.Request, params CancelarBajaParams)
+	// ElegirPlan Elegir un plan
+	// (POST /v1/plan/eleccion)
+	ElegirPlan(w http.ResponseWriter, r *http.Request, params ElegirPlanParams)
+	// FijarPrecios Cambiar precios de lista
+	// (PUT /v1/precios)
+	FijarPrecios(w http.ResponseWriter, r *http.Request, params FijarPreciosParams)
+	// SimularAumento Vista previa de un aumento por porcentaje
+	// (POST /v1/precios/aumento)
+	SimularAumento(w http.ResponseWriter, r *http.Request, params SimularAumentoParams)
+	// SugerirPrecios Vista previa de precios para llegar a un margen
+	// (POST /v1/precios/sugeridos)
+	SugerirPrecios(w http.ResponseWriter, r *http.Request, params SugerirPreciosParams)
+	// ListarProductos Los productos, por nombre
+	// (GET /v1/productos)
+	ListarProductos(w http.ResponseWriter, r *http.Request, params ListarProductosParams)
+	// CrearProducto Crear un producto con sus variantes
+	// (POST /v1/productos)
+	CrearProducto(w http.ResponseWriter, r *http.Request, params CrearProductoParams)
+	// VerProducto Un producto con sus variantes, precios y stock
+	// (GET /v1/productos/{id})
+	VerProducto(w http.ResponseWriter, r *http.Request, id Id, params VerProductoParams)
+	// CambiarProducto Cambiar o archivar un producto
+	// (PATCH /v1/productos/{id})
+	CambiarProducto(w http.ResponseWriter, r *http.Request, id Id, params CambiarProductoParams)
+	// AgregarVariante Sumarle una variante
+	// (POST /v1/productos/{id}/variantes)
+	AgregarVariante(w http.ResponseWriter, r *http.Request, id Id, params AgregarVarianteParams)
+	// ListarPromociones Las promociones
+	// (GET /v1/promociones)
+	ListarPromociones(w http.ResponseWriter, r *http.Request, params ListarPromocionesParams)
+	// CrearPromocion Crear una promoción
+	// (POST /v1/promociones)
+	CrearPromocion(w http.ResponseWriter, r *http.Request, params CrearPromocionParams)
+	// CambiarPromocion Activar, desactivar, acortar o archivar
+	// (PATCH /v1/promociones/{id})
+	CambiarPromocion(w http.ResponseWriter, r *http.Request, id Id, params CambiarPromocionParams)
+	// ListarProveedores Los proveedores
+	// (GET /v1/proveedores)
+	ListarProveedores(w http.ResponseWriter, r *http.Request, params ListarProveedoresParams)
+	// CrearProveedor Crear un proveedor
+	// (POST /v1/proveedores)
+	CrearProveedor(w http.ResponseWriter, r *http.Request, params CrearProveedorParams)
+	// CambiarProveedor Renombrar o archivar
+	// (PATCH /v1/proveedores/{id})
+	CambiarProveedor(w http.ResponseWriter, r *http.Request, id Id, params CambiarProveedorParams)
+	// VerReporteDelDia Lo vendido y devuelto en un día, por medio de pago
+	// (GET /v1/reportes/dia)
+	VerReporteDelDia(w http.ResponseWriter, r *http.Request, params VerReporteDelDiaParams)
+	// DescargarExcel El mes en Excel
+	// (GET /v1/reportes/excel)
+	DescargarExcel(w http.ResponseWriter, r *http.Request, params DescargarExcelParams)
+	// ListarStock El stock de una sucursal
+	// (GET /v1/stock)
+	ListarStock(w http.ResponseWriter, r *http.Request, params ListarStockParams)
+	// ListarMovimientos Por qué hay lo que hay
+	// (GET /v1/stock/movimientos)
+	ListarMovimientos(w http.ResponseWriter, r *http.Request, params ListarMovimientosParams)
+	// ListarSucursales Las sucursales del negocio
+	// (GET /v1/sucursales)
+	ListarSucursales(w http.ResponseWriter, r *http.Request, params ListarSucursalesParams)
+	// CrearSucursal Abrir una sucursal
+	// (POST /v1/sucursales)
+	CrearSucursal(w http.ResponseWriter, r *http.Request, params CrearSucursalParams)
+	// RenombrarSucursal Cambiarle el nombre
+	// (PATCH /v1/sucursales/{id})
+	RenombrarSucursal(w http.ResponseWriter, r *http.Request, id Id, params RenombrarSucursalParams)
+	// ArchivarSucursal Archivar una sucursal
+	// (POST /v1/sucursales/{id}/archivar)
+	ArchivarSucursal(w http.ResponseWriter, r *http.Request, id Id, params ArchivarSucursalParams)
+	// DesarchivarSucursal Volver a abrir una sucursal archivada
+	// (POST /v1/sucursales/{id}/desarchivar)
+	DesarchivarSucursal(w http.ResponseWriter, r *http.Request, id Id, params DesarchivarSucursalParams)
+	// ListarTransferencias Las transferencias entre sucursales
+	// (GET /v1/transferencias)
+	ListarTransferencias(w http.ResponseWriter, r *http.Request, params ListarTransferenciasParams)
+	// RegistrarTransferencia Mover mercadería entre sucursales
+	// (POST /v1/transferencias)
+	RegistrarTransferencia(w http.ResponseWriter, r *http.Request, params RegistrarTransferenciaParams)
+	// BuscarVariantes Buscar qué vender
+	// (GET /v1/variantes)
+	BuscarVariantes(w http.ResponseWriter, r *http.Request, params BuscarVariantesParams)
+	// CambiarVariante Cambiar o archivar una variante
+	// (PATCH /v1/variantes/{id})
+	CambiarVariante(w http.ResponseWriter, r *http.Request, id Id, params CambiarVarianteParams)
+	// FijarMinimo Fijar el stock mínimo en una sucursal
+	// (PUT /v1/variantes/{id}/minimo)
+	FijarMinimo(w http.ResponseWriter, r *http.Request, id Id, params FijarMinimoParams)
+	// ListarVentas Las ventas
+	// (GET /v1/ventas)
+	ListarVentas(w http.ResponseWriter, r *http.Request, params ListarVentasParams)
+	// RegistrarVenta Registrar una venta
+	// (POST /v1/ventas)
+	RegistrarVenta(w http.ResponseWriter, r *http.Request, params RegistrarVentaParams)
+	// PrevisualizarVenta Calcular una venta sin registrarla
+	// (POST /v1/ventas/vista-previa)
+	PrevisualizarVenta(w http.ResponseWriter, r *http.Request, params PrevisualizarVentaParams)
+	// VerVenta Una venta, con lo necesario para su comprobante
+	// (GET /v1/ventas/{id})
+	VerVenta(w http.ResponseWriter, r *http.Request, id Id, params VerVentaParams)
+	// AnularVenta Anular una venta
+	// (POST /v1/ventas/{id}/anular)
+	AnularVenta(w http.ResponseWriter, r *http.Request, id Id, params AnularVentaParams)
+	// RegistrarDevolucion Registrar una devolución
+	// (POST /v1/ventas/{id}/devoluciones)
+	RegistrarDevolucion(w http.ResponseWriter, r *http.Request, id Id, params RegistrarDevolucionParams)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -60,11 +2389,3639 @@ type ServerInterfaceWrapper struct {
 
 type MiddlewareFunc func(http.Handler) http.Handler
 
+// ListarAjustes operation middleware
+func (siw *ServerInterfaceWrapper) ListarAjustes(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListarAjustesParams
+
+	// ------------- Optional query parameter "sucursal_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "sucursal_id", r.URL.Query(), &params.SucursalId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "sucursal_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "sucursal_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limite" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limite", r.URL.Query(), &params.Limite, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limite"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limite", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "despues" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "despues", r.URL.Query(), &params.Despues, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "despues"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "despues", Err: err})
+		}
+		return
+	}
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Negocio-Id" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Negocio-Id")]; found {
+		var XNegocioId NegocioId
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Negocio-Id", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Negocio-Id", valueList[0], &XNegocioId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: "uuid"})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Negocio-Id", Err: err})
+			return
+		}
+
+		params.XNegocioId = XNegocioId
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Negocio-Id is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Negocio-Id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListarAjustes(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RegistrarAjuste operation middleware
+func (siw *ServerInterfaceWrapper) RegistrarAjuste(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params RegistrarAjusteParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Negocio-Id" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Negocio-Id")]; found {
+		var XNegocioId NegocioId
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Negocio-Id", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Negocio-Id", valueList[0], &XNegocioId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: "uuid"})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Negocio-Id", Err: err})
+			return
+		}
+
+		params.XNegocioId = XNegocioId
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Negocio-Id is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Negocio-Id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RegistrarAjuste(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListarCategorias operation middleware
+func (siw *ServerInterfaceWrapper) ListarCategorias(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListarCategoriasParams
+
+	// ------------- Optional query parameter "archivadas" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "archivadas", r.URL.Query(), &params.Archivadas, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "archivadas"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "archivadas", Err: err})
+		}
+		return
+	}
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Negocio-Id" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Negocio-Id")]; found {
+		var XNegocioId NegocioId
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Negocio-Id", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Negocio-Id", valueList[0], &XNegocioId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: "uuid"})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Negocio-Id", Err: err})
+			return
+		}
+
+		params.XNegocioId = XNegocioId
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Negocio-Id is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Negocio-Id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListarCategorias(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CrearCategoria operation middleware
+func (siw *ServerInterfaceWrapper) CrearCategoria(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CrearCategoriaParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Negocio-Id" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Negocio-Id")]; found {
+		var XNegocioId NegocioId
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Negocio-Id", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Negocio-Id", valueList[0], &XNegocioId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: "uuid"})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Negocio-Id", Err: err})
+			return
+		}
+
+		params.XNegocioId = XNegocioId
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Negocio-Id is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Negocio-Id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CrearCategoria(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CambiarCategoria operation middleware
+func (siw *ServerInterfaceWrapper) CambiarCategoria(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CambiarCategoriaParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Negocio-Id" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Negocio-Id")]; found {
+		var XNegocioId NegocioId
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Negocio-Id", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Negocio-Id", valueList[0], &XNegocioId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: "uuid"})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Negocio-Id", Err: err})
+			return
+		}
+
+		params.XNegocioId = XNegocioId
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Negocio-Id is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Negocio-Id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CambiarCategoria(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListarCompras operation middleware
+func (siw *ServerInterfaceWrapper) ListarCompras(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListarComprasParams
+
+	// ------------- Optional query parameter "sucursal_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "sucursal_id", r.URL.Query(), &params.SucursalId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "sucursal_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "sucursal_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limite" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limite", r.URL.Query(), &params.Limite, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limite"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limite", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "despues" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "despues", r.URL.Query(), &params.Despues, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "despues"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "despues", Err: err})
+		}
+		return
+	}
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Negocio-Id" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Negocio-Id")]; found {
+		var XNegocioId NegocioId
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Negocio-Id", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Negocio-Id", valueList[0], &XNegocioId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: "uuid"})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Negocio-Id", Err: err})
+			return
+		}
+
+		params.XNegocioId = XNegocioId
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Negocio-Id is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Negocio-Id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListarCompras(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RegistrarCompra operation middleware
+func (siw *ServerInterfaceWrapper) RegistrarCompra(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params RegistrarCompraParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Negocio-Id" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Negocio-Id")]; found {
+		var XNegocioId NegocioId
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Negocio-Id", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Negocio-Id", valueList[0], &XNegocioId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: "uuid"})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Negocio-Id", Err: err})
+			return
+		}
+
+		params.XNegocioId = XNegocioId
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Negocio-Id is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Negocio-Id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RegistrarCompra(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// VerCompra operation middleware
+func (siw *ServerInterfaceWrapper) VerCompra(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params VerCompraParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Negocio-Id" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Negocio-Id")]; found {
+		var XNegocioId NegocioId
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Negocio-Id", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Negocio-Id", valueList[0], &XNegocioId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: "uuid"})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Negocio-Id", Err: err})
+			return
+		}
+
+		params.XNegocioId = XNegocioId
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Negocio-Id is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Negocio-Id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.VerCompra(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AnularCompra operation middleware
+func (siw *ServerInterfaceWrapper) AnularCompra(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params AnularCompraParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Negocio-Id" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Negocio-Id")]; found {
+		var XNegocioId NegocioId
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Negocio-Id", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Negocio-Id", valueList[0], &XNegocioId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: "uuid"})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Negocio-Id", Err: err})
+			return
+		}
+
+		params.XNegocioId = XNegocioId
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Negocio-Id is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Negocio-Id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AnularCompra(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// VerDashboard operation middleware
+func (siw *ServerInterfaceWrapper) VerDashboard(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params VerDashboardParams
+
+	// ------------- Optional query parameter "mes" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "mes", r.URL.Query(), &params.Mes, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "mes"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "mes", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "expresado" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "expresado", r.URL.Query(), &params.Expresado, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "expresado"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "expresado", Err: err})
+		}
+		return
+	}
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Negocio-Id" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Negocio-Id")]; found {
+		var XNegocioId NegocioId
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Negocio-Id", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Negocio-Id", valueList[0], &XNegocioId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: "uuid"})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Negocio-Id", Err: err})
+			return
+		}
+
+		params.XNegocioId = XNegocioId
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Negocio-Id is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Negocio-Id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.VerDashboard(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ExportarDatos operation middleware
+func (siw *ServerInterfaceWrapper) ExportarDatos(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ExportarDatosParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Negocio-Id" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Negocio-Id")]; found {
+		var XNegocioId NegocioId
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Negocio-Id", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Negocio-Id", valueList[0], &XNegocioId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: "uuid"})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Negocio-Id", Err: err})
+			return
+		}
+
+		params.XNegocioId = XNegocioId
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Negocio-Id is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Negocio-Id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ExportarDatos(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListarGastoCategorias operation middleware
+func (siw *ServerInterfaceWrapper) ListarGastoCategorias(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListarGastoCategoriasParams
+
+	// ------------- Optional query parameter "archivadas" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "archivadas", r.URL.Query(), &params.Archivadas, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "archivadas"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "archivadas", Err: err})
+		}
+		return
+	}
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Negocio-Id" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Negocio-Id")]; found {
+		var XNegocioId NegocioId
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Negocio-Id", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Negocio-Id", valueList[0], &XNegocioId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: "uuid"})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Negocio-Id", Err: err})
+			return
+		}
+
+		params.XNegocioId = XNegocioId
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Negocio-Id is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Negocio-Id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListarGastoCategorias(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CrearGastoCategoria operation middleware
+func (siw *ServerInterfaceWrapper) CrearGastoCategoria(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CrearGastoCategoriaParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Negocio-Id" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Negocio-Id")]; found {
+		var XNegocioId NegocioId
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Negocio-Id", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Negocio-Id", valueList[0], &XNegocioId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: "uuid"})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Negocio-Id", Err: err})
+			return
+		}
+
+		params.XNegocioId = XNegocioId
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Negocio-Id is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Negocio-Id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CrearGastoCategoria(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CambiarGastoCategoria operation middleware
+func (siw *ServerInterfaceWrapper) CambiarGastoCategoria(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CambiarGastoCategoriaParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Negocio-Id" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Negocio-Id")]; found {
+		var XNegocioId NegocioId
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Negocio-Id", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Negocio-Id", valueList[0], &XNegocioId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: "uuid"})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Negocio-Id", Err: err})
+			return
+		}
+
+		params.XNegocioId = XNegocioId
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Negocio-Id is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Negocio-Id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CambiarGastoCategoria(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListarGastos operation middleware
+func (siw *ServerInterfaceWrapper) ListarGastos(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListarGastosParams
+
+	// ------------- Optional query parameter "mes" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "mes", r.URL.Query(), &params.Mes, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "mes"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "mes", Err: err})
+		}
+		return
+	}
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Negocio-Id" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Negocio-Id")]; found {
+		var XNegocioId NegocioId
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Negocio-Id", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Negocio-Id", valueList[0], &XNegocioId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: "uuid"})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Negocio-Id", Err: err})
+			return
+		}
+
+		params.XNegocioId = XNegocioId
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Negocio-Id is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Negocio-Id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListarGastos(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RegistrarGasto operation middleware
+func (siw *ServerInterfaceWrapper) RegistrarGasto(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params RegistrarGastoParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Negocio-Id" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Negocio-Id")]; found {
+		var XNegocioId NegocioId
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Negocio-Id", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Negocio-Id", valueList[0], &XNegocioId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: "uuid"})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Negocio-Id", Err: err})
+			return
+		}
+
+		params.XNegocioId = XNegocioId
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Negocio-Id is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Negocio-Id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RegistrarGasto(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AnularGasto operation middleware
+func (siw *ServerInterfaceWrapper) AnularGasto(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params AnularGastoParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Negocio-Id" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Negocio-Id")]; found {
+		var XNegocioId NegocioId
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Negocio-Id", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Negocio-Id", valueList[0], &XNegocioId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: "uuid"})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Negocio-Id", Err: err})
+			return
+		}
+
+		params.XNegocioId = XNegocioId
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Negocio-Id is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Negocio-Id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AnularGasto(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// Importar operation middleware
+func (siw *ServerInterfaceWrapper) Importar(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ImportarParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Negocio-Id" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Negocio-Id")]; found {
+		var XNegocioId NegocioId
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Negocio-Id", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Negocio-Id", valueList[0], &XNegocioId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: "uuid"})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Negocio-Id", Err: err})
+			return
+		}
+
+		params.XNegocioId = XNegocioId
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Negocio-Id is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Negocio-Id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.Importar(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListarInvitaciones operation middleware
+func (siw *ServerInterfaceWrapper) ListarInvitaciones(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListarInvitacionesParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Negocio-Id" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Negocio-Id")]; found {
+		var XNegocioId NegocioId
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Negocio-Id", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Negocio-Id", valueList[0], &XNegocioId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: "uuid"})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Negocio-Id", Err: err})
+			return
+		}
+
+		params.XNegocioId = XNegocioId
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Negocio-Id is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Negocio-Id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListarInvitaciones(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CrearInvitacion operation middleware
+func (siw *ServerInterfaceWrapper) CrearInvitacion(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CrearInvitacionParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Negocio-Id" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Negocio-Id")]; found {
+		var XNegocioId NegocioId
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Negocio-Id", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Negocio-Id", valueList[0], &XNegocioId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: "uuid"})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Negocio-Id", Err: err})
+			return
+		}
+
+		params.XNegocioId = XNegocioId
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Negocio-Id is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Negocio-Id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CrearInvitacion(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AceptarInvitacion operation middleware
+func (siw *ServerInterfaceWrapper) AceptarInvitacion(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AceptarInvitacion(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RevocarInvitacion operation middleware
+func (siw *ServerInterfaceWrapper) RevocarInvitacion(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params RevocarInvitacionParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Negocio-Id" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Negocio-Id")]; found {
+		var XNegocioId NegocioId
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Negocio-Id", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Negocio-Id", valueList[0], &XNegocioId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: "uuid"})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Negocio-Id", Err: err})
+			return
+		}
+
+		params.XNegocioId = XNegocioId
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Negocio-Id is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Negocio-Id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RevocarInvitacion(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // VerMiUsuario operation middleware
 func (siw *ServerInterfaceWrapper) VerMiUsuario(w http.ResponseWriter, r *http.Request) {
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.VerMiUsuario(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// VerPermisos operation middleware
+func (siw *ServerInterfaceWrapper) VerPermisos(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params VerPermisosParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Negocio-Id" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Negocio-Id")]; found {
+		var XNegocioId NegocioId
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Negocio-Id", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Negocio-Id", valueList[0], &XNegocioId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: "uuid"})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Negocio-Id", Err: err})
+			return
+		}
+
+		params.XNegocioId = XNegocioId
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Negocio-Id is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Negocio-Id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.VerPermisos(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListarMiembros operation middleware
+func (siw *ServerInterfaceWrapper) ListarMiembros(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListarMiembrosParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Negocio-Id" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Negocio-Id")]; found {
+		var XNegocioId NegocioId
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Negocio-Id", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Negocio-Id", valueList[0], &XNegocioId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: "uuid"})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Negocio-Id", Err: err})
+			return
+		}
+
+		params.XNegocioId = XNegocioId
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Negocio-Id is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Negocio-Id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListarMiembros(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DarDeBajaMiembro operation middleware
+func (siw *ServerInterfaceWrapper) DarDeBajaMiembro(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DarDeBajaMiembroParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Negocio-Id" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Negocio-Id")]; found {
+		var XNegocioId NegocioId
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Negocio-Id", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Negocio-Id", valueList[0], &XNegocioId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: "uuid"})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Negocio-Id", Err: err})
+			return
+		}
+
+		params.XNegocioId = XNegocioId
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Negocio-Id is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Negocio-Id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DarDeBajaMiembro(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// VerNegocio operation middleware
+func (siw *ServerInterfaceWrapper) VerNegocio(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params VerNegocioParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Negocio-Id" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Negocio-Id")]; found {
+		var XNegocioId NegocioId
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Negocio-Id", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Negocio-Id", valueList[0], &XNegocioId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: "uuid"})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Negocio-Id", Err: err})
+			return
+		}
+
+		params.XNegocioId = XNegocioId
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Negocio-Id is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Negocio-Id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.VerNegocio(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CambiarNegocio operation middleware
+func (siw *ServerInterfaceWrapper) CambiarNegocio(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CambiarNegocioParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Negocio-Id" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Negocio-Id")]; found {
+		var XNegocioId NegocioId
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Negocio-Id", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Negocio-Id", valueList[0], &XNegocioId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: "uuid"})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Negocio-Id", Err: err})
+			return
+		}
+
+		params.XNegocioId = XNegocioId
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Negocio-Id is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Negocio-Id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CambiarNegocio(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CrearNegocio operation middleware
+func (siw *ServerInterfaceWrapper) CrearNegocio(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CrearNegocio(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PedirBaja operation middleware
+func (siw *ServerInterfaceWrapper) PedirBaja(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params PedirBajaParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Negocio-Id" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Negocio-Id")]; found {
+		var XNegocioId NegocioId
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Negocio-Id", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Negocio-Id", valueList[0], &XNegocioId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: "uuid"})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Negocio-Id", Err: err})
+			return
+		}
+
+		params.XNegocioId = XNegocioId
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Negocio-Id is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Negocio-Id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PedirBaja(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CancelarBaja operation middleware
+func (siw *ServerInterfaceWrapper) CancelarBaja(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CancelarBajaParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Negocio-Id" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Negocio-Id")]; found {
+		var XNegocioId NegocioId
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Negocio-Id", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Negocio-Id", valueList[0], &XNegocioId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: "uuid"})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Negocio-Id", Err: err})
+			return
+		}
+
+		params.XNegocioId = XNegocioId
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Negocio-Id is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Negocio-Id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CancelarBaja(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ElegirPlan operation middleware
+func (siw *ServerInterfaceWrapper) ElegirPlan(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ElegirPlanParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Negocio-Id" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Negocio-Id")]; found {
+		var XNegocioId NegocioId
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Negocio-Id", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Negocio-Id", valueList[0], &XNegocioId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: "uuid"})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Negocio-Id", Err: err})
+			return
+		}
+
+		params.XNegocioId = XNegocioId
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Negocio-Id is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Negocio-Id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ElegirPlan(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// FijarPrecios operation middleware
+func (siw *ServerInterfaceWrapper) FijarPrecios(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params FijarPreciosParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Negocio-Id" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Negocio-Id")]; found {
+		var XNegocioId NegocioId
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Negocio-Id", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Negocio-Id", valueList[0], &XNegocioId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: "uuid"})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Negocio-Id", Err: err})
+			return
+		}
+
+		params.XNegocioId = XNegocioId
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Negocio-Id is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Negocio-Id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.FijarPrecios(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SimularAumento operation middleware
+func (siw *ServerInterfaceWrapper) SimularAumento(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SimularAumentoParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Negocio-Id" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Negocio-Id")]; found {
+		var XNegocioId NegocioId
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Negocio-Id", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Negocio-Id", valueList[0], &XNegocioId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: "uuid"})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Negocio-Id", Err: err})
+			return
+		}
+
+		params.XNegocioId = XNegocioId
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Negocio-Id is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Negocio-Id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SimularAumento(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SugerirPrecios operation middleware
+func (siw *ServerInterfaceWrapper) SugerirPrecios(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SugerirPreciosParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Negocio-Id" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Negocio-Id")]; found {
+		var XNegocioId NegocioId
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Negocio-Id", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Negocio-Id", valueList[0], &XNegocioId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: "uuid"})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Negocio-Id", Err: err})
+			return
+		}
+
+		params.XNegocioId = XNegocioId
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Negocio-Id is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Negocio-Id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SugerirPrecios(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListarProductos operation middleware
+func (siw *ServerInterfaceWrapper) ListarProductos(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListarProductosParams
+
+	// ------------- Required query parameter "sucursal_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "sucursal_id", r.URL.Query(), &params.SucursalId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "sucursal_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "sucursal_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "buscar" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "buscar", r.URL.Query(), &params.Buscar, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "buscar"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "buscar", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "categoria_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "categoria_id", r.URL.Query(), &params.CategoriaId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "categoria_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "categoria_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "archivados" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "archivados", r.URL.Query(), &params.Archivados, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "archivados"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "archivados", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limite" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limite", r.URL.Query(), &params.Limite, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limite"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limite", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "despues" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "despues", r.URL.Query(), &params.Despues, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "despues"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "despues", Err: err})
+		}
+		return
+	}
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Negocio-Id" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Negocio-Id")]; found {
+		var XNegocioId NegocioId
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Negocio-Id", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Negocio-Id", valueList[0], &XNegocioId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: "uuid"})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Negocio-Id", Err: err})
+			return
+		}
+
+		params.XNegocioId = XNegocioId
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Negocio-Id is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Negocio-Id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListarProductos(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CrearProducto operation middleware
+func (siw *ServerInterfaceWrapper) CrearProducto(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CrearProductoParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Negocio-Id" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Negocio-Id")]; found {
+		var XNegocioId NegocioId
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Negocio-Id", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Negocio-Id", valueList[0], &XNegocioId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: "uuid"})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Negocio-Id", Err: err})
+			return
+		}
+
+		params.XNegocioId = XNegocioId
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Negocio-Id is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Negocio-Id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CrearProducto(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// VerProducto operation middleware
+func (siw *ServerInterfaceWrapper) VerProducto(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params VerProductoParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Negocio-Id" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Negocio-Id")]; found {
+		var XNegocioId NegocioId
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Negocio-Id", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Negocio-Id", valueList[0], &XNegocioId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: "uuid"})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Negocio-Id", Err: err})
+			return
+		}
+
+		params.XNegocioId = XNegocioId
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Negocio-Id is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Negocio-Id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.VerProducto(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CambiarProducto operation middleware
+func (siw *ServerInterfaceWrapper) CambiarProducto(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CambiarProductoParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Negocio-Id" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Negocio-Id")]; found {
+		var XNegocioId NegocioId
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Negocio-Id", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Negocio-Id", valueList[0], &XNegocioId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: "uuid"})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Negocio-Id", Err: err})
+			return
+		}
+
+		params.XNegocioId = XNegocioId
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Negocio-Id is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Negocio-Id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CambiarProducto(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AgregarVariante operation middleware
+func (siw *ServerInterfaceWrapper) AgregarVariante(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params AgregarVarianteParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Negocio-Id" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Negocio-Id")]; found {
+		var XNegocioId NegocioId
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Negocio-Id", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Negocio-Id", valueList[0], &XNegocioId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: "uuid"})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Negocio-Id", Err: err})
+			return
+		}
+
+		params.XNegocioId = XNegocioId
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Negocio-Id is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Negocio-Id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AgregarVariante(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListarPromociones operation middleware
+func (siw *ServerInterfaceWrapper) ListarPromociones(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListarPromocionesParams
+
+	// ------------- Optional query parameter "sucursal_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "sucursal_id", r.URL.Query(), &params.SucursalId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "sucursal_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "sucursal_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "vigentes" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "vigentes", r.URL.Query(), &params.Vigentes, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "vigentes"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "vigentes", Err: err})
+		}
+		return
+	}
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Negocio-Id" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Negocio-Id")]; found {
+		var XNegocioId NegocioId
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Negocio-Id", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Negocio-Id", valueList[0], &XNegocioId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: "uuid"})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Negocio-Id", Err: err})
+			return
+		}
+
+		params.XNegocioId = XNegocioId
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Negocio-Id is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Negocio-Id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListarPromociones(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CrearPromocion operation middleware
+func (siw *ServerInterfaceWrapper) CrearPromocion(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CrearPromocionParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Negocio-Id" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Negocio-Id")]; found {
+		var XNegocioId NegocioId
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Negocio-Id", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Negocio-Id", valueList[0], &XNegocioId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: "uuid"})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Negocio-Id", Err: err})
+			return
+		}
+
+		params.XNegocioId = XNegocioId
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Negocio-Id is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Negocio-Id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CrearPromocion(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CambiarPromocion operation middleware
+func (siw *ServerInterfaceWrapper) CambiarPromocion(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CambiarPromocionParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Negocio-Id" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Negocio-Id")]; found {
+		var XNegocioId NegocioId
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Negocio-Id", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Negocio-Id", valueList[0], &XNegocioId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: "uuid"})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Negocio-Id", Err: err})
+			return
+		}
+
+		params.XNegocioId = XNegocioId
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Negocio-Id is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Negocio-Id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CambiarPromocion(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListarProveedores operation middleware
+func (siw *ServerInterfaceWrapper) ListarProveedores(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListarProveedoresParams
+
+	// ------------- Optional query parameter "archivadas" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "archivadas", r.URL.Query(), &params.Archivadas, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "archivadas"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "archivadas", Err: err})
+		}
+		return
+	}
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Negocio-Id" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Negocio-Id")]; found {
+		var XNegocioId NegocioId
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Negocio-Id", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Negocio-Id", valueList[0], &XNegocioId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: "uuid"})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Negocio-Id", Err: err})
+			return
+		}
+
+		params.XNegocioId = XNegocioId
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Negocio-Id is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Negocio-Id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListarProveedores(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CrearProveedor operation middleware
+func (siw *ServerInterfaceWrapper) CrearProveedor(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CrearProveedorParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Negocio-Id" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Negocio-Id")]; found {
+		var XNegocioId NegocioId
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Negocio-Id", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Negocio-Id", valueList[0], &XNegocioId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: "uuid"})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Negocio-Id", Err: err})
+			return
+		}
+
+		params.XNegocioId = XNegocioId
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Negocio-Id is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Negocio-Id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CrearProveedor(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CambiarProveedor operation middleware
+func (siw *ServerInterfaceWrapper) CambiarProveedor(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CambiarProveedorParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Negocio-Id" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Negocio-Id")]; found {
+		var XNegocioId NegocioId
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Negocio-Id", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Negocio-Id", valueList[0], &XNegocioId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: "uuid"})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Negocio-Id", Err: err})
+			return
+		}
+
+		params.XNegocioId = XNegocioId
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Negocio-Id is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Negocio-Id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CambiarProveedor(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// VerReporteDelDia operation middleware
+func (siw *ServerInterfaceWrapper) VerReporteDelDia(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params VerReporteDelDiaParams
+
+	// ------------- Optional query parameter "sucursal_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "sucursal_id", r.URL.Query(), &params.SucursalId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "sucursal_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "sucursal_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "fecha" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "fecha", r.URL.Query(), &params.Fecha, runtime.BindQueryParameterOptions{Type: "string", Format: "date"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "fecha"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "fecha", Err: err})
+		}
+		return
+	}
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Negocio-Id" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Negocio-Id")]; found {
+		var XNegocioId NegocioId
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Negocio-Id", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Negocio-Id", valueList[0], &XNegocioId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: "uuid"})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Negocio-Id", Err: err})
+			return
+		}
+
+		params.XNegocioId = XNegocioId
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Negocio-Id is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Negocio-Id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.VerReporteDelDia(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DescargarExcel operation middleware
+func (siw *ServerInterfaceWrapper) DescargarExcel(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DescargarExcelParams
+
+	// ------------- Optional query parameter "mes" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "mes", r.URL.Query(), &params.Mes, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "mes"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "mes", Err: err})
+		}
+		return
+	}
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Negocio-Id" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Negocio-Id")]; found {
+		var XNegocioId NegocioId
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Negocio-Id", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Negocio-Id", valueList[0], &XNegocioId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: "uuid"})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Negocio-Id", Err: err})
+			return
+		}
+
+		params.XNegocioId = XNegocioId
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Negocio-Id is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Negocio-Id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DescargarExcel(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListarStock operation middleware
+func (siw *ServerInterfaceWrapper) ListarStock(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListarStockParams
+
+	// ------------- Required query parameter "sucursal_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "sucursal_id", r.URL.Query(), &params.SucursalId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "sucursal_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "sucursal_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "buscar" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "buscar", r.URL.Query(), &params.Buscar, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "buscar"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "buscar", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "categoria_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "categoria_id", r.URL.Query(), &params.CategoriaId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "categoria_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "categoria_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "bajo_minimo" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "bajo_minimo", r.URL.Query(), &params.BajoMinimo, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "bajo_minimo"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bajo_minimo", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limite" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limite", r.URL.Query(), &params.Limite, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limite"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limite", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "despues" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "despues", r.URL.Query(), &params.Despues, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "despues"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "despues", Err: err})
+		}
+		return
+	}
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Negocio-Id" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Negocio-Id")]; found {
+		var XNegocioId NegocioId
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Negocio-Id", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Negocio-Id", valueList[0], &XNegocioId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: "uuid"})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Negocio-Id", Err: err})
+			return
+		}
+
+		params.XNegocioId = XNegocioId
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Negocio-Id is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Negocio-Id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListarStock(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListarMovimientos operation middleware
+func (siw *ServerInterfaceWrapper) ListarMovimientos(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListarMovimientosParams
+
+	// ------------- Required query parameter "sucursal_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "sucursal_id", r.URL.Query(), &params.SucursalId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "sucursal_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "sucursal_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Required query parameter "variante_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "variante_id", r.URL.Query(), &params.VarianteId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "variante_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "variante_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limite" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limite", r.URL.Query(), &params.Limite, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limite"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limite", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "despues" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "despues", r.URL.Query(), &params.Despues, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "despues"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "despues", Err: err})
+		}
+		return
+	}
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Negocio-Id" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Negocio-Id")]; found {
+		var XNegocioId NegocioId
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Negocio-Id", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Negocio-Id", valueList[0], &XNegocioId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: "uuid"})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Negocio-Id", Err: err})
+			return
+		}
+
+		params.XNegocioId = XNegocioId
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Negocio-Id is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Negocio-Id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListarMovimientos(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListarSucursales operation middleware
+func (siw *ServerInterfaceWrapper) ListarSucursales(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListarSucursalesParams
+
+	// ------------- Optional query parameter "archivadas" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "archivadas", r.URL.Query(), &params.Archivadas, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "archivadas"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "archivadas", Err: err})
+		}
+		return
+	}
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Negocio-Id" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Negocio-Id")]; found {
+		var XNegocioId NegocioId
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Negocio-Id", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Negocio-Id", valueList[0], &XNegocioId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: "uuid"})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Negocio-Id", Err: err})
+			return
+		}
+
+		params.XNegocioId = XNegocioId
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Negocio-Id is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Negocio-Id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListarSucursales(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CrearSucursal operation middleware
+func (siw *ServerInterfaceWrapper) CrearSucursal(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CrearSucursalParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Negocio-Id" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Negocio-Id")]; found {
+		var XNegocioId NegocioId
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Negocio-Id", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Negocio-Id", valueList[0], &XNegocioId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: "uuid"})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Negocio-Id", Err: err})
+			return
+		}
+
+		params.XNegocioId = XNegocioId
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Negocio-Id is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Negocio-Id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CrearSucursal(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RenombrarSucursal operation middleware
+func (siw *ServerInterfaceWrapper) RenombrarSucursal(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params RenombrarSucursalParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Negocio-Id" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Negocio-Id")]; found {
+		var XNegocioId NegocioId
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Negocio-Id", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Negocio-Id", valueList[0], &XNegocioId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: "uuid"})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Negocio-Id", Err: err})
+			return
+		}
+
+		params.XNegocioId = XNegocioId
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Negocio-Id is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Negocio-Id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RenombrarSucursal(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ArchivarSucursal operation middleware
+func (siw *ServerInterfaceWrapper) ArchivarSucursal(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ArchivarSucursalParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Negocio-Id" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Negocio-Id")]; found {
+		var XNegocioId NegocioId
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Negocio-Id", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Negocio-Id", valueList[0], &XNegocioId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: "uuid"})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Negocio-Id", Err: err})
+			return
+		}
+
+		params.XNegocioId = XNegocioId
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Negocio-Id is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Negocio-Id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ArchivarSucursal(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DesarchivarSucursal operation middleware
+func (siw *ServerInterfaceWrapper) DesarchivarSucursal(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DesarchivarSucursalParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Negocio-Id" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Negocio-Id")]; found {
+		var XNegocioId NegocioId
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Negocio-Id", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Negocio-Id", valueList[0], &XNegocioId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: "uuid"})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Negocio-Id", Err: err})
+			return
+		}
+
+		params.XNegocioId = XNegocioId
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Negocio-Id is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Negocio-Id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DesarchivarSucursal(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListarTransferencias operation middleware
+func (siw *ServerInterfaceWrapper) ListarTransferencias(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListarTransferenciasParams
+
+	// ------------- Optional query parameter "sucursal_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "sucursal_id", r.URL.Query(), &params.SucursalId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "sucursal_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "sucursal_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limite" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limite", r.URL.Query(), &params.Limite, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limite"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limite", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "despues" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "despues", r.URL.Query(), &params.Despues, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "despues"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "despues", Err: err})
+		}
+		return
+	}
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Negocio-Id" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Negocio-Id")]; found {
+		var XNegocioId NegocioId
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Negocio-Id", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Negocio-Id", valueList[0], &XNegocioId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: "uuid"})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Negocio-Id", Err: err})
+			return
+		}
+
+		params.XNegocioId = XNegocioId
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Negocio-Id is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Negocio-Id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListarTransferencias(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RegistrarTransferencia operation middleware
+func (siw *ServerInterfaceWrapper) RegistrarTransferencia(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params RegistrarTransferenciaParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Negocio-Id" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Negocio-Id")]; found {
+		var XNegocioId NegocioId
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Negocio-Id", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Negocio-Id", valueList[0], &XNegocioId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: "uuid"})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Negocio-Id", Err: err})
+			return
+		}
+
+		params.XNegocioId = XNegocioId
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Negocio-Id is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Negocio-Id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RegistrarTransferencia(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// BuscarVariantes operation middleware
+func (siw *ServerInterfaceWrapper) BuscarVariantes(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params BuscarVariantesParams
+
+	// ------------- Required query parameter "sucursal_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "sucursal_id", r.URL.Query(), &params.SucursalId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "sucursal_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "sucursal_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "buscar" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "buscar", r.URL.Query(), &params.Buscar, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "buscar"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "buscar", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limite" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limite", r.URL.Query(), &params.Limite, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limite"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limite", Err: err})
+		}
+		return
+	}
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Negocio-Id" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Negocio-Id")]; found {
+		var XNegocioId NegocioId
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Negocio-Id", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Negocio-Id", valueList[0], &XNegocioId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: "uuid"})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Negocio-Id", Err: err})
+			return
+		}
+
+		params.XNegocioId = XNegocioId
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Negocio-Id is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Negocio-Id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.BuscarVariantes(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CambiarVariante operation middleware
+func (siw *ServerInterfaceWrapper) CambiarVariante(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CambiarVarianteParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Negocio-Id" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Negocio-Id")]; found {
+		var XNegocioId NegocioId
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Negocio-Id", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Negocio-Id", valueList[0], &XNegocioId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: "uuid"})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Negocio-Id", Err: err})
+			return
+		}
+
+		params.XNegocioId = XNegocioId
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Negocio-Id is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Negocio-Id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CambiarVariante(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// FijarMinimo operation middleware
+func (siw *ServerInterfaceWrapper) FijarMinimo(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params FijarMinimoParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Negocio-Id" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Negocio-Id")]; found {
+		var XNegocioId NegocioId
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Negocio-Id", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Negocio-Id", valueList[0], &XNegocioId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: "uuid"})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Negocio-Id", Err: err})
+			return
+		}
+
+		params.XNegocioId = XNegocioId
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Negocio-Id is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Negocio-Id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.FijarMinimo(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListarVentas operation middleware
+func (siw *ServerInterfaceWrapper) ListarVentas(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListarVentasParams
+
+	// ------------- Optional query parameter "sucursal_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "sucursal_id", r.URL.Query(), &params.SucursalId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "sucursal_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "sucursal_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "fecha" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "fecha", r.URL.Query(), &params.Fecha, runtime.BindQueryParameterOptions{Type: "string", Format: "date"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "fecha"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "fecha", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "numero" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "numero", r.URL.Query(), &params.Numero, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "numero"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "numero", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limite" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limite", r.URL.Query(), &params.Limite, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limite"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limite", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "despues" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "despues", r.URL.Query(), &params.Despues, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "despues"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "despues", Err: err})
+		}
+		return
+	}
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Negocio-Id" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Negocio-Id")]; found {
+		var XNegocioId NegocioId
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Negocio-Id", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Negocio-Id", valueList[0], &XNegocioId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: "uuid"})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Negocio-Id", Err: err})
+			return
+		}
+
+		params.XNegocioId = XNegocioId
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Negocio-Id is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Negocio-Id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListarVentas(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RegistrarVenta operation middleware
+func (siw *ServerInterfaceWrapper) RegistrarVenta(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params RegistrarVentaParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Negocio-Id" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Negocio-Id")]; found {
+		var XNegocioId NegocioId
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Negocio-Id", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Negocio-Id", valueList[0], &XNegocioId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: "uuid"})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Negocio-Id", Err: err})
+			return
+		}
+
+		params.XNegocioId = XNegocioId
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Negocio-Id is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Negocio-Id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RegistrarVenta(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PrevisualizarVenta operation middleware
+func (siw *ServerInterfaceWrapper) PrevisualizarVenta(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params PrevisualizarVentaParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Negocio-Id" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Negocio-Id")]; found {
+		var XNegocioId NegocioId
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Negocio-Id", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Negocio-Id", valueList[0], &XNegocioId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: "uuid"})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Negocio-Id", Err: err})
+			return
+		}
+
+		params.XNegocioId = XNegocioId
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Negocio-Id is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Negocio-Id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PrevisualizarVenta(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// VerVenta operation middleware
+func (siw *ServerInterfaceWrapper) VerVenta(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params VerVentaParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Negocio-Id" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Negocio-Id")]; found {
+		var XNegocioId NegocioId
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Negocio-Id", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Negocio-Id", valueList[0], &XNegocioId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: "uuid"})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Negocio-Id", Err: err})
+			return
+		}
+
+		params.XNegocioId = XNegocioId
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Negocio-Id is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Negocio-Id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.VerVenta(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AnularVenta operation middleware
+func (siw *ServerInterfaceWrapper) AnularVenta(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params AnularVentaParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Negocio-Id" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Negocio-Id")]; found {
+		var XNegocioId NegocioId
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Negocio-Id", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Negocio-Id", valueList[0], &XNegocioId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: "uuid"})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Negocio-Id", Err: err})
+			return
+		}
+
+		params.XNegocioId = XNegocioId
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Negocio-Id is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Negocio-Id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AnularVenta(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RegistrarDevolucion operation middleware
+func (siw *ServerInterfaceWrapper) RegistrarDevolucion(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params RegistrarDevolucionParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Negocio-Id" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Negocio-Id")]; found {
+		var XNegocioId NegocioId
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Negocio-Id", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Negocio-Id", valueList[0], &XNegocioId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: "uuid"})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Negocio-Id", Err: err})
+			return
+		}
+
+		params.XNegocioId = XNegocioId
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Negocio-Id is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Negocio-Id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RegistrarDevolucion(w, r, id, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -195,11 +6152,999 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	}
 
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me", wrapper.VerMiUsuario)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/permisos", wrapper.VerPermisos)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/negocios", wrapper.CrearNegocio)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/negocio", wrapper.VerNegocio)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/negocio", wrapper.CambiarNegocio)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/sucursales", wrapper.ListarSucursales)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/sucursales", wrapper.CrearSucursal)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/sucursales/{id}", wrapper.RenombrarSucursal)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/sucursales/{id}/archivar", wrapper.ArchivarSucursal)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/sucursales/{id}/desarchivar", wrapper.DesarchivarSucursal)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/miembros", wrapper.ListarMiembros)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/miembros/{id}/baja", wrapper.DarDeBajaMiembro)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/invitaciones", wrapper.ListarInvitaciones)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/invitaciones", wrapper.CrearInvitacion)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/invitaciones/{id}/revocar", wrapper.RevocarInvitacion)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/invitaciones/aceptar", wrapper.AceptarInvitacion)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/plan/eleccion", wrapper.ElegirPlan)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/plan/baja", wrapper.PedirBaja)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/plan/baja/cancelar", wrapper.CancelarBaja)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/categorias", wrapper.ListarCategorias)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/categorias", wrapper.CrearCategoria)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/categorias/{id}", wrapper.CambiarCategoria)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/proveedores", wrapper.ListarProveedores)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/proveedores", wrapper.CrearProveedor)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/proveedores/{id}", wrapper.CambiarProveedor)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/gasto-categorias", wrapper.ListarGastoCategorias)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/gasto-categorias", wrapper.CrearGastoCategoria)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/gasto-categorias/{id}", wrapper.CambiarGastoCategoria)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/productos", wrapper.ListarProductos)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/productos", wrapper.CrearProducto)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/productos/{id}", wrapper.VerProducto)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/productos/{id}", wrapper.CambiarProducto)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/productos/{id}/variantes", wrapper.AgregarVariante)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/variantes/{id}", wrapper.CambiarVariante)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/variantes/{id}/minimo", wrapper.FijarMinimo)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/variantes", wrapper.BuscarVariantes)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/precios", wrapper.FijarPrecios)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/precios/aumento", wrapper.SimularAumento)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/precios/sugeridos", wrapper.SugerirPrecios)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/promociones", wrapper.ListarPromociones)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/promociones", wrapper.CrearPromocion)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/promociones/{id}", wrapper.CambiarPromocion)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/stock", wrapper.ListarStock)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/stock/movimientos", wrapper.ListarMovimientos)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/compras", wrapper.ListarCompras)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/compras", wrapper.RegistrarCompra)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/compras/{id}", wrapper.VerCompra)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/compras/{id}/anular", wrapper.AnularCompra)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/ajustes", wrapper.ListarAjustes)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/ajustes", wrapper.RegistrarAjuste)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/transferencias", wrapper.ListarTransferencias)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/transferencias", wrapper.RegistrarTransferencia)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/importaciones", wrapper.Importar)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/ventas/vista-previa", wrapper.PrevisualizarVenta)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/ventas", wrapper.ListarVentas)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/ventas", wrapper.RegistrarVenta)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/ventas/{id}", wrapper.VerVenta)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/ventas/{id}/anular", wrapper.AnularVenta)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/ventas/{id}/devoluciones", wrapper.RegistrarDevolucion)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/gastos", wrapper.ListarGastos)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/gastos", wrapper.RegistrarGasto)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/gastos/{id}/anular", wrapper.AnularGasto)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/dashboard", wrapper.VerDashboard)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/reportes/dia", wrapper.VerReporteDelDia)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/reportes/excel", wrapper.DescargarExcel)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/exportacion", wrapper.ExportarDatos)
 
 	return m
 }
 
 type ProblemaApplicationProblemPlusJSONResponse Problema
+
+type ListarAjustesRequestObject struct {
+	Params ListarAjustesParams
+}
+
+type ListarAjustesResponseObject interface {
+	VisitListarAjustesResponse(w http.ResponseWriter) error
+}
+
+type ListarAjustes200JSONResponse AjustesPagina
+
+func (response ListarAjustes200JSONResponse) VisitListarAjustesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListarAjustesdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problema
+	StatusCode int
+}
+
+func (response ListarAjustesdefaultApplicationProblemPlusJSONResponse) VisitListarAjustesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RegistrarAjusteRequestObject struct {
+	Params RegistrarAjusteParams
+	Body   *RegistrarAjusteJSONRequestBody
+}
+
+type RegistrarAjusteResponseObject interface {
+	VisitRegistrarAjusteResponse(w http.ResponseWriter) error
+}
+
+type RegistrarAjuste200JSONResponse Ajuste
+
+func (response RegistrarAjuste200JSONResponse) VisitRegistrarAjusteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RegistrarAjuste201JSONResponse Ajuste
+
+func (response RegistrarAjuste201JSONResponse) VisitRegistrarAjusteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RegistrarAjustedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problema
+	StatusCode int
+}
+
+func (response RegistrarAjustedefaultApplicationProblemPlusJSONResponse) VisitRegistrarAjusteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListarCategoriasRequestObject struct {
+	Params ListarCategoriasParams
+}
+
+type ListarCategoriasResponseObject interface {
+	VisitListarCategoriasResponse(w http.ResponseWriter) error
+}
+
+type ListarCategorias200JSONResponse []Etiqueta
+
+func (response ListarCategorias200JSONResponse) VisitListarCategoriasResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListarCategoriasdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problema
+	StatusCode int
+}
+
+func (response ListarCategoriasdefaultApplicationProblemPlusJSONResponse) VisitListarCategoriasResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CrearCategoriaRequestObject struct {
+	Params CrearCategoriaParams
+	Body   *CrearCategoriaJSONRequestBody
+}
+
+type CrearCategoriaResponseObject interface {
+	VisitCrearCategoriaResponse(w http.ResponseWriter) error
+}
+
+type CrearCategoria201JSONResponse Etiqueta
+
+func (response CrearCategoria201JSONResponse) VisitCrearCategoriaResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CrearCategoriadefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problema
+	StatusCode int
+}
+
+func (response CrearCategoriadefaultApplicationProblemPlusJSONResponse) VisitCrearCategoriaResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CambiarCategoriaRequestObject struct {
+	Id     Id `json:"id"`
+	Params CambiarCategoriaParams
+	Body   *CambiarCategoriaJSONRequestBody
+}
+
+type CambiarCategoriaResponseObject interface {
+	VisitCambiarCategoriaResponse(w http.ResponseWriter) error
+}
+
+type CambiarCategoria200JSONResponse Etiqueta
+
+func (response CambiarCategoria200JSONResponse) VisitCambiarCategoriaResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CambiarCategoriadefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problema
+	StatusCode int
+}
+
+func (response CambiarCategoriadefaultApplicationProblemPlusJSONResponse) VisitCambiarCategoriaResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListarComprasRequestObject struct {
+	Params ListarComprasParams
+}
+
+type ListarComprasResponseObject interface {
+	VisitListarComprasResponse(w http.ResponseWriter) error
+}
+
+type ListarCompras200JSONResponse ComprasPagina
+
+func (response ListarCompras200JSONResponse) VisitListarComprasResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListarComprasdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problema
+	StatusCode int
+}
+
+func (response ListarComprasdefaultApplicationProblemPlusJSONResponse) VisitListarComprasResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RegistrarCompraRequestObject struct {
+	Params RegistrarCompraParams
+	Body   *RegistrarCompraJSONRequestBody
+}
+
+type RegistrarCompraResponseObject interface {
+	VisitRegistrarCompraResponse(w http.ResponseWriter) error
+}
+
+type RegistrarCompra200JSONResponse Compra
+
+func (response RegistrarCompra200JSONResponse) VisitRegistrarCompraResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RegistrarCompra201JSONResponse Compra
+
+func (response RegistrarCompra201JSONResponse) VisitRegistrarCompraResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RegistrarCompradefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problema
+	StatusCode int
+}
+
+func (response RegistrarCompradefaultApplicationProblemPlusJSONResponse) VisitRegistrarCompraResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type VerCompraRequestObject struct {
+	Id     Id `json:"id"`
+	Params VerCompraParams
+}
+
+type VerCompraResponseObject interface {
+	VisitVerCompraResponse(w http.ResponseWriter) error
+}
+
+type VerCompra200JSONResponse Compra
+
+func (response VerCompra200JSONResponse) VisitVerCompraResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type VerCompradefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problema
+	StatusCode int
+}
+
+func (response VerCompradefaultApplicationProblemPlusJSONResponse) VisitVerCompraResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AnularCompraRequestObject struct {
+	Id     Id `json:"id"`
+	Params AnularCompraParams
+	Body   *AnularCompraJSONRequestBody
+}
+
+type AnularCompraResponseObject interface {
+	VisitAnularCompraResponse(w http.ResponseWriter) error
+}
+
+type AnularCompra200JSONResponse Compra
+
+func (response AnularCompra200JSONResponse) VisitAnularCompraResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AnularCompradefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problema
+	StatusCode int
+}
+
+func (response AnularCompradefaultApplicationProblemPlusJSONResponse) VisitAnularCompraResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type VerDashboardRequestObject struct {
+	Params VerDashboardParams
+}
+
+type VerDashboardResponseObject interface {
+	VisitVerDashboardResponse(w http.ResponseWriter) error
+}
+
+type VerDashboard200JSONResponse Dashboard
+
+func (response VerDashboard200JSONResponse) VisitVerDashboardResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type VerDashboarddefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problema
+	StatusCode int
+}
+
+func (response VerDashboarddefaultApplicationProblemPlusJSONResponse) VisitVerDashboardResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportarDatosRequestObject struct {
+	Params ExportarDatosParams
+}
+
+type ExportarDatosResponseObject interface {
+	VisitExportarDatosResponse(w http.ResponseWriter) error
+}
+
+type ExportarDatos200ApplicationzipResponse struct {
+	Body          io.Reader
+	ContentLength int64
+}
+
+func (response ExportarDatos200ApplicationzipResponse) VisitExportarDatosResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "application/zip")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type ExportarDatosdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problema
+	StatusCode int
+}
+
+func (response ExportarDatosdefaultApplicationProblemPlusJSONResponse) VisitExportarDatosResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListarGastoCategoriasRequestObject struct {
+	Params ListarGastoCategoriasParams
+}
+
+type ListarGastoCategoriasResponseObject interface {
+	VisitListarGastoCategoriasResponse(w http.ResponseWriter) error
+}
+
+type ListarGastoCategorias200JSONResponse []Etiqueta
+
+func (response ListarGastoCategorias200JSONResponse) VisitListarGastoCategoriasResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListarGastoCategoriasdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problema
+	StatusCode int
+}
+
+func (response ListarGastoCategoriasdefaultApplicationProblemPlusJSONResponse) VisitListarGastoCategoriasResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CrearGastoCategoriaRequestObject struct {
+	Params CrearGastoCategoriaParams
+	Body   *CrearGastoCategoriaJSONRequestBody
+}
+
+type CrearGastoCategoriaResponseObject interface {
+	VisitCrearGastoCategoriaResponse(w http.ResponseWriter) error
+}
+
+type CrearGastoCategoria201JSONResponse Etiqueta
+
+func (response CrearGastoCategoria201JSONResponse) VisitCrearGastoCategoriaResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CrearGastoCategoriadefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problema
+	StatusCode int
+}
+
+func (response CrearGastoCategoriadefaultApplicationProblemPlusJSONResponse) VisitCrearGastoCategoriaResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CambiarGastoCategoriaRequestObject struct {
+	Id     Id `json:"id"`
+	Params CambiarGastoCategoriaParams
+	Body   *CambiarGastoCategoriaJSONRequestBody
+}
+
+type CambiarGastoCategoriaResponseObject interface {
+	VisitCambiarGastoCategoriaResponse(w http.ResponseWriter) error
+}
+
+type CambiarGastoCategoria200JSONResponse Etiqueta
+
+func (response CambiarGastoCategoria200JSONResponse) VisitCambiarGastoCategoriaResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CambiarGastoCategoriadefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problema
+	StatusCode int
+}
+
+func (response CambiarGastoCategoriadefaultApplicationProblemPlusJSONResponse) VisitCambiarGastoCategoriaResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListarGastosRequestObject struct {
+	Params ListarGastosParams
+}
+
+type ListarGastosResponseObject interface {
+	VisitListarGastosResponse(w http.ResponseWriter) error
+}
+
+type ListarGastos200JSONResponse GastosMes
+
+func (response ListarGastos200JSONResponse) VisitListarGastosResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListarGastosdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problema
+	StatusCode int
+}
+
+func (response ListarGastosdefaultApplicationProblemPlusJSONResponse) VisitListarGastosResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RegistrarGastoRequestObject struct {
+	Params RegistrarGastoParams
+	Body   *RegistrarGastoJSONRequestBody
+}
+
+type RegistrarGastoResponseObject interface {
+	VisitRegistrarGastoResponse(w http.ResponseWriter) error
+}
+
+type RegistrarGasto200JSONResponse Gasto
+
+func (response RegistrarGasto200JSONResponse) VisitRegistrarGastoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RegistrarGasto201JSONResponse Gasto
+
+func (response RegistrarGasto201JSONResponse) VisitRegistrarGastoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RegistrarGastodefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problema
+	StatusCode int
+}
+
+func (response RegistrarGastodefaultApplicationProblemPlusJSONResponse) VisitRegistrarGastoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AnularGastoRequestObject struct {
+	Id     Id `json:"id"`
+	Params AnularGastoParams
+	Body   *AnularGastoJSONRequestBody
+}
+
+type AnularGastoResponseObject interface {
+	VisitAnularGastoResponse(w http.ResponseWriter) error
+}
+
+type AnularGasto200JSONResponse Gasto
+
+func (response AnularGasto200JSONResponse) VisitAnularGastoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AnularGastodefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problema
+	StatusCode int
+}
+
+func (response AnularGastodefaultApplicationProblemPlusJSONResponse) VisitAnularGastoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ImportarRequestObject struct {
+	Params ImportarParams
+	Body   *ImportarJSONRequestBody
+}
+
+type ImportarResponseObject interface {
+	VisitImportarResponse(w http.ResponseWriter) error
+}
+
+type Importar200JSONResponse ImportacionInforme
+
+func (response Importar200JSONResponse) VisitImportarResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ImportardefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problema
+	StatusCode int
+}
+
+func (response ImportardefaultApplicationProblemPlusJSONResponse) VisitImportarResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListarInvitacionesRequestObject struct {
+	Params ListarInvitacionesParams
+}
+
+type ListarInvitacionesResponseObject interface {
+	VisitListarInvitacionesResponse(w http.ResponseWriter) error
+}
+
+type ListarInvitaciones200JSONResponse []Invitacion
+
+func (response ListarInvitaciones200JSONResponse) VisitListarInvitacionesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListarInvitacionesdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problema
+	StatusCode int
+}
+
+func (response ListarInvitacionesdefaultApplicationProblemPlusJSONResponse) VisitListarInvitacionesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CrearInvitacionRequestObject struct {
+	Params CrearInvitacionParams
+	Body   *CrearInvitacionJSONRequestBody
+}
+
+type CrearInvitacionResponseObject interface {
+	VisitCrearInvitacionResponse(w http.ResponseWriter) error
+}
+
+type CrearInvitacion201JSONResponse InvitacionCreada
+
+func (response CrearInvitacion201JSONResponse) VisitCrearInvitacionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CrearInvitaciondefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problema
+	StatusCode int
+}
+
+func (response CrearInvitaciondefaultApplicationProblemPlusJSONResponse) VisitCrearInvitacionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AceptarInvitacionRequestObject struct {
+	Body *AceptarInvitacionJSONRequestBody
+}
+
+type AceptarInvitacionResponseObject interface {
+	VisitAceptarInvitacionResponse(w http.ResponseWriter) error
+}
+
+type AceptarInvitacion200JSONResponse Membresia
+
+func (response AceptarInvitacion200JSONResponse) VisitAceptarInvitacionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AceptarInvitaciondefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problema
+	StatusCode int
+}
+
+func (response AceptarInvitaciondefaultApplicationProblemPlusJSONResponse) VisitAceptarInvitacionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevocarInvitacionRequestObject struct {
+	Id     Id `json:"id"`
+	Params RevocarInvitacionParams
+}
+
+type RevocarInvitacionResponseObject interface {
+	VisitRevocarInvitacionResponse(w http.ResponseWriter) error
+}
+
+type RevocarInvitacion200JSONResponse Invitacion
+
+func (response RevocarInvitacion200JSONResponse) VisitRevocarInvitacionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevocarInvitaciondefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problema
+	StatusCode int
+}
+
+func (response RevocarInvitaciondefaultApplicationProblemPlusJSONResponse) VisitRevocarInvitacionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
 
 type VerMiUsuarioRequestObject struct {
 }
@@ -208,7 +7153,7 @@ type VerMiUsuarioResponseObject interface {
 	VisitVerMiUsuarioResponse(w http.ResponseWriter) error
 }
 
-type VerMiUsuario200JSONResponse Usuario
+type VerMiUsuario200JSONResponse Yo
 
 func (response VerMiUsuario200JSONResponse) VisitVerMiUsuarioResponse(w http.ResponseWriter) error {
 
@@ -239,11 +7184,1966 @@ func (response VerMiUsuariodefaultApplicationProblemPlusJSONResponse) VisitVerMi
 	return err
 }
 
+type VerPermisosRequestObject struct {
+	Params VerPermisosParams
+}
+
+type VerPermisosResponseObject interface {
+	VisitVerPermisosResponse(w http.ResponseWriter) error
+}
+
+type VerPermisos200JSONResponse Permisos
+
+func (response VerPermisos200JSONResponse) VisitVerPermisosResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type VerPermisosdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problema
+	StatusCode int
+}
+
+func (response VerPermisosdefaultApplicationProblemPlusJSONResponse) VisitVerPermisosResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListarMiembrosRequestObject struct {
+	Params ListarMiembrosParams
+}
+
+type ListarMiembrosResponseObject interface {
+	VisitListarMiembrosResponse(w http.ResponseWriter) error
+}
+
+type ListarMiembros200JSONResponse []Miembro
+
+func (response ListarMiembros200JSONResponse) VisitListarMiembrosResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListarMiembrosdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problema
+	StatusCode int
+}
+
+func (response ListarMiembrosdefaultApplicationProblemPlusJSONResponse) VisitListarMiembrosResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DarDeBajaMiembroRequestObject struct {
+	Id     Id `json:"id"`
+	Params DarDeBajaMiembroParams
+}
+
+type DarDeBajaMiembroResponseObject interface {
+	VisitDarDeBajaMiembroResponse(w http.ResponseWriter) error
+}
+
+type DarDeBajaMiembro200JSONResponse Miembro
+
+func (response DarDeBajaMiembro200JSONResponse) VisitDarDeBajaMiembroResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DarDeBajaMiembrodefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problema
+	StatusCode int
+}
+
+func (response DarDeBajaMiembrodefaultApplicationProblemPlusJSONResponse) VisitDarDeBajaMiembroResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type VerNegocioRequestObject struct {
+	Params VerNegocioParams
+}
+
+type VerNegocioResponseObject interface {
+	VisitVerNegocioResponse(w http.ResponseWriter) error
+}
+
+type VerNegocio200JSONResponse Negocio
+
+func (response VerNegocio200JSONResponse) VisitVerNegocioResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type VerNegociodefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problema
+	StatusCode int
+}
+
+func (response VerNegociodefaultApplicationProblemPlusJSONResponse) VisitVerNegocioResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CambiarNegocioRequestObject struct {
+	Params CambiarNegocioParams
+	Body   *CambiarNegocioJSONRequestBody
+}
+
+type CambiarNegocioResponseObject interface {
+	VisitCambiarNegocioResponse(w http.ResponseWriter) error
+}
+
+type CambiarNegocio200JSONResponse Negocio
+
+func (response CambiarNegocio200JSONResponse) VisitCambiarNegocioResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CambiarNegociodefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problema
+	StatusCode int
+}
+
+func (response CambiarNegociodefaultApplicationProblemPlusJSONResponse) VisitCambiarNegocioResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CrearNegocioRequestObject struct {
+	Body *CrearNegocioJSONRequestBody
+}
+
+type CrearNegocioResponseObject interface {
+	VisitCrearNegocioResponse(w http.ResponseWriter) error
+}
+
+type CrearNegocio201JSONResponse Negocio
+
+func (response CrearNegocio201JSONResponse) VisitCrearNegocioResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CrearNegociodefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problema
+	StatusCode int
+}
+
+func (response CrearNegociodefaultApplicationProblemPlusJSONResponse) VisitCrearNegocioResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PedirBajaRequestObject struct {
+	Params PedirBajaParams
+}
+
+type PedirBajaResponseObject interface {
+	VisitPedirBajaResponse(w http.ResponseWriter) error
+}
+
+type PedirBaja200JSONResponse Permisos
+
+func (response PedirBaja200JSONResponse) VisitPedirBajaResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PedirBajadefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problema
+	StatusCode int
+}
+
+func (response PedirBajadefaultApplicationProblemPlusJSONResponse) VisitPedirBajaResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelarBajaRequestObject struct {
+	Params CancelarBajaParams
+}
+
+type CancelarBajaResponseObject interface {
+	VisitCancelarBajaResponse(w http.ResponseWriter) error
+}
+
+type CancelarBaja200JSONResponse Permisos
+
+func (response CancelarBaja200JSONResponse) VisitCancelarBajaResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelarBajadefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problema
+	StatusCode int
+}
+
+func (response CancelarBajadefaultApplicationProblemPlusJSONResponse) VisitCancelarBajaResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ElegirPlanRequestObject struct {
+	Params ElegirPlanParams
+	Body   *ElegirPlanJSONRequestBody
+}
+
+type ElegirPlanResponseObject interface {
+	VisitElegirPlanResponse(w http.ResponseWriter) error
+}
+
+type ElegirPlan200JSONResponse Permisos
+
+func (response ElegirPlan200JSONResponse) VisitElegirPlanResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ElegirPlandefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problema
+	StatusCode int
+}
+
+func (response ElegirPlandefaultApplicationProblemPlusJSONResponse) VisitElegirPlanResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type FijarPreciosRequestObject struct {
+	Params FijarPreciosParams
+	Body   *FijarPreciosJSONRequestBody
+}
+
+type FijarPreciosResponseObject interface {
+	VisitFijarPreciosResponse(w http.ResponseWriter) error
+}
+
+type FijarPrecios200JSONResponse PreciosCambiados
+
+func (response FijarPrecios200JSONResponse) VisitFijarPreciosResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type FijarPreciosdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problema
+	StatusCode int
+}
+
+func (response FijarPreciosdefaultApplicationProblemPlusJSONResponse) VisitFijarPreciosResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SimularAumentoRequestObject struct {
+	Params SimularAumentoParams
+	Body   *SimularAumentoJSONRequestBody
+}
+
+type SimularAumentoResponseObject interface {
+	VisitSimularAumentoResponse(w http.ResponseWriter) error
+}
+
+type SimularAumento200JSONResponse PreciosSimulados
+
+func (response SimularAumento200JSONResponse) VisitSimularAumentoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SimularAumentodefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problema
+	StatusCode int
+}
+
+func (response SimularAumentodefaultApplicationProblemPlusJSONResponse) VisitSimularAumentoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SugerirPreciosRequestObject struct {
+	Params SugerirPreciosParams
+	Body   *SugerirPreciosJSONRequestBody
+}
+
+type SugerirPreciosResponseObject interface {
+	VisitSugerirPreciosResponse(w http.ResponseWriter) error
+}
+
+type SugerirPrecios200JSONResponse PreciosSimulados
+
+func (response SugerirPrecios200JSONResponse) VisitSugerirPreciosResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SugerirPreciosdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problema
+	StatusCode int
+}
+
+func (response SugerirPreciosdefaultApplicationProblemPlusJSONResponse) VisitSugerirPreciosResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListarProductosRequestObject struct {
+	Params ListarProductosParams
+}
+
+type ListarProductosResponseObject interface {
+	VisitListarProductosResponse(w http.ResponseWriter) error
+}
+
+type ListarProductos200JSONResponse ProductosPagina
+
+func (response ListarProductos200JSONResponse) VisitListarProductosResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListarProductosdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problema
+	StatusCode int
+}
+
+func (response ListarProductosdefaultApplicationProblemPlusJSONResponse) VisitListarProductosResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CrearProductoRequestObject struct {
+	Params CrearProductoParams
+	Body   *CrearProductoJSONRequestBody
+}
+
+type CrearProductoResponseObject interface {
+	VisitCrearProductoResponse(w http.ResponseWriter) error
+}
+
+type CrearProducto201JSONResponse Producto
+
+func (response CrearProducto201JSONResponse) VisitCrearProductoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CrearProductodefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problema
+	StatusCode int
+}
+
+func (response CrearProductodefaultApplicationProblemPlusJSONResponse) VisitCrearProductoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type VerProductoRequestObject struct {
+	Id     Id `json:"id"`
+	Params VerProductoParams
+}
+
+type VerProductoResponseObject interface {
+	VisitVerProductoResponse(w http.ResponseWriter) error
+}
+
+type VerProducto200JSONResponse Producto
+
+func (response VerProducto200JSONResponse) VisitVerProductoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type VerProductodefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problema
+	StatusCode int
+}
+
+func (response VerProductodefaultApplicationProblemPlusJSONResponse) VisitVerProductoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CambiarProductoRequestObject struct {
+	Id     Id `json:"id"`
+	Params CambiarProductoParams
+	Body   *CambiarProductoJSONRequestBody
+}
+
+type CambiarProductoResponseObject interface {
+	VisitCambiarProductoResponse(w http.ResponseWriter) error
+}
+
+type CambiarProducto200JSONResponse Producto
+
+func (response CambiarProducto200JSONResponse) VisitCambiarProductoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CambiarProductodefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problema
+	StatusCode int
+}
+
+func (response CambiarProductodefaultApplicationProblemPlusJSONResponse) VisitCambiarProductoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AgregarVarianteRequestObject struct {
+	Id     Id `json:"id"`
+	Params AgregarVarianteParams
+	Body   *AgregarVarianteJSONRequestBody
+}
+
+type AgregarVarianteResponseObject interface {
+	VisitAgregarVarianteResponse(w http.ResponseWriter) error
+}
+
+type AgregarVariante201JSONResponse Producto
+
+func (response AgregarVariante201JSONResponse) VisitAgregarVarianteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AgregarVariantedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problema
+	StatusCode int
+}
+
+func (response AgregarVariantedefaultApplicationProblemPlusJSONResponse) VisitAgregarVarianteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListarPromocionesRequestObject struct {
+	Params ListarPromocionesParams
+}
+
+type ListarPromocionesResponseObject interface {
+	VisitListarPromocionesResponse(w http.ResponseWriter) error
+}
+
+type ListarPromociones200JSONResponse []Promocion
+
+func (response ListarPromociones200JSONResponse) VisitListarPromocionesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListarPromocionesdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problema
+	StatusCode int
+}
+
+func (response ListarPromocionesdefaultApplicationProblemPlusJSONResponse) VisitListarPromocionesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CrearPromocionRequestObject struct {
+	Params CrearPromocionParams
+	Body   *CrearPromocionJSONRequestBody
+}
+
+type CrearPromocionResponseObject interface {
+	VisitCrearPromocionResponse(w http.ResponseWriter) error
+}
+
+type CrearPromocion201JSONResponse Promocion
+
+func (response CrearPromocion201JSONResponse) VisitCrearPromocionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CrearPromociondefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problema
+	StatusCode int
+}
+
+func (response CrearPromociondefaultApplicationProblemPlusJSONResponse) VisitCrearPromocionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CambiarPromocionRequestObject struct {
+	Id     Id `json:"id"`
+	Params CambiarPromocionParams
+	Body   *CambiarPromocionJSONRequestBody
+}
+
+type CambiarPromocionResponseObject interface {
+	VisitCambiarPromocionResponse(w http.ResponseWriter) error
+}
+
+type CambiarPromocion200JSONResponse Promocion
+
+func (response CambiarPromocion200JSONResponse) VisitCambiarPromocionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CambiarPromociondefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problema
+	StatusCode int
+}
+
+func (response CambiarPromociondefaultApplicationProblemPlusJSONResponse) VisitCambiarPromocionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListarProveedoresRequestObject struct {
+	Params ListarProveedoresParams
+}
+
+type ListarProveedoresResponseObject interface {
+	VisitListarProveedoresResponse(w http.ResponseWriter) error
+}
+
+type ListarProveedores200JSONResponse []Etiqueta
+
+func (response ListarProveedores200JSONResponse) VisitListarProveedoresResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListarProveedoresdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problema
+	StatusCode int
+}
+
+func (response ListarProveedoresdefaultApplicationProblemPlusJSONResponse) VisitListarProveedoresResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CrearProveedorRequestObject struct {
+	Params CrearProveedorParams
+	Body   *CrearProveedorJSONRequestBody
+}
+
+type CrearProveedorResponseObject interface {
+	VisitCrearProveedorResponse(w http.ResponseWriter) error
+}
+
+type CrearProveedor201JSONResponse Etiqueta
+
+func (response CrearProveedor201JSONResponse) VisitCrearProveedorResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CrearProveedordefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problema
+	StatusCode int
+}
+
+func (response CrearProveedordefaultApplicationProblemPlusJSONResponse) VisitCrearProveedorResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CambiarProveedorRequestObject struct {
+	Id     Id `json:"id"`
+	Params CambiarProveedorParams
+	Body   *CambiarProveedorJSONRequestBody
+}
+
+type CambiarProveedorResponseObject interface {
+	VisitCambiarProveedorResponse(w http.ResponseWriter) error
+}
+
+type CambiarProveedor200JSONResponse Etiqueta
+
+func (response CambiarProveedor200JSONResponse) VisitCambiarProveedorResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CambiarProveedordefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problema
+	StatusCode int
+}
+
+func (response CambiarProveedordefaultApplicationProblemPlusJSONResponse) VisitCambiarProveedorResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type VerReporteDelDiaRequestObject struct {
+	Params VerReporteDelDiaParams
+}
+
+type VerReporteDelDiaResponseObject interface {
+	VisitVerReporteDelDiaResponse(w http.ResponseWriter) error
+}
+
+type VerReporteDelDia200JSONResponse ReporteDia
+
+func (response VerReporteDelDia200JSONResponse) VisitVerReporteDelDiaResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type VerReporteDelDiadefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problema
+	StatusCode int
+}
+
+func (response VerReporteDelDiadefaultApplicationProblemPlusJSONResponse) VisitVerReporteDelDiaResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DescargarExcelRequestObject struct {
+	Params DescargarExcelParams
+}
+
+type DescargarExcelResponseObject interface {
+	VisitDescargarExcelResponse(w http.ResponseWriter) error
+}
+
+type DescargarExcel200ApplicationvndOpenxmlformatsOfficedocumentSpreadsheetmlSheetResponse struct {
+	Body          io.Reader
+	ContentLength int64
+}
+
+func (response DescargarExcel200ApplicationvndOpenxmlformatsOfficedocumentSpreadsheetmlSheetResponse) VisitDescargarExcelResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type DescargarExceldefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problema
+	StatusCode int
+}
+
+func (response DescargarExceldefaultApplicationProblemPlusJSONResponse) VisitDescargarExcelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListarStockRequestObject struct {
+	Params ListarStockParams
+}
+
+type ListarStockResponseObject interface {
+	VisitListarStockResponse(w http.ResponseWriter) error
+}
+
+type ListarStock200JSONResponse StockPagina
+
+func (response ListarStock200JSONResponse) VisitListarStockResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListarStockdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problema
+	StatusCode int
+}
+
+func (response ListarStockdefaultApplicationProblemPlusJSONResponse) VisitListarStockResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListarMovimientosRequestObject struct {
+	Params ListarMovimientosParams
+}
+
+type ListarMovimientosResponseObject interface {
+	VisitListarMovimientosResponse(w http.ResponseWriter) error
+}
+
+type ListarMovimientos200JSONResponse MovimientosPagina
+
+func (response ListarMovimientos200JSONResponse) VisitListarMovimientosResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListarMovimientosdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problema
+	StatusCode int
+}
+
+func (response ListarMovimientosdefaultApplicationProblemPlusJSONResponse) VisitListarMovimientosResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListarSucursalesRequestObject struct {
+	Params ListarSucursalesParams
+}
+
+type ListarSucursalesResponseObject interface {
+	VisitListarSucursalesResponse(w http.ResponseWriter) error
+}
+
+type ListarSucursales200JSONResponse []Sucursal
+
+func (response ListarSucursales200JSONResponse) VisitListarSucursalesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListarSucursalesdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problema
+	StatusCode int
+}
+
+func (response ListarSucursalesdefaultApplicationProblemPlusJSONResponse) VisitListarSucursalesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CrearSucursalRequestObject struct {
+	Params CrearSucursalParams
+	Body   *CrearSucursalJSONRequestBody
+}
+
+type CrearSucursalResponseObject interface {
+	VisitCrearSucursalResponse(w http.ResponseWriter) error
+}
+
+type CrearSucursal201JSONResponse Sucursal
+
+func (response CrearSucursal201JSONResponse) VisitCrearSucursalResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CrearSucursaldefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problema
+	StatusCode int
+}
+
+func (response CrearSucursaldefaultApplicationProblemPlusJSONResponse) VisitCrearSucursalResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RenombrarSucursalRequestObject struct {
+	Id     Id `json:"id"`
+	Params RenombrarSucursalParams
+	Body   *RenombrarSucursalJSONRequestBody
+}
+
+type RenombrarSucursalResponseObject interface {
+	VisitRenombrarSucursalResponse(w http.ResponseWriter) error
+}
+
+type RenombrarSucursal200JSONResponse Sucursal
+
+func (response RenombrarSucursal200JSONResponse) VisitRenombrarSucursalResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RenombrarSucursaldefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problema
+	StatusCode int
+}
+
+func (response RenombrarSucursaldefaultApplicationProblemPlusJSONResponse) VisitRenombrarSucursalResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ArchivarSucursalRequestObject struct {
+	Id     Id `json:"id"`
+	Params ArchivarSucursalParams
+}
+
+type ArchivarSucursalResponseObject interface {
+	VisitArchivarSucursalResponse(w http.ResponseWriter) error
+}
+
+type ArchivarSucursal200JSONResponse Sucursal
+
+func (response ArchivarSucursal200JSONResponse) VisitArchivarSucursalResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ArchivarSucursaldefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problema
+	StatusCode int
+}
+
+func (response ArchivarSucursaldefaultApplicationProblemPlusJSONResponse) VisitArchivarSucursalResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DesarchivarSucursalRequestObject struct {
+	Id     Id `json:"id"`
+	Params DesarchivarSucursalParams
+}
+
+type DesarchivarSucursalResponseObject interface {
+	VisitDesarchivarSucursalResponse(w http.ResponseWriter) error
+}
+
+type DesarchivarSucursal200JSONResponse Sucursal
+
+func (response DesarchivarSucursal200JSONResponse) VisitDesarchivarSucursalResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DesarchivarSucursaldefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problema
+	StatusCode int
+}
+
+func (response DesarchivarSucursaldefaultApplicationProblemPlusJSONResponse) VisitDesarchivarSucursalResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListarTransferenciasRequestObject struct {
+	Params ListarTransferenciasParams
+}
+
+type ListarTransferenciasResponseObject interface {
+	VisitListarTransferenciasResponse(w http.ResponseWriter) error
+}
+
+type ListarTransferencias200JSONResponse TransferenciasPagina
+
+func (response ListarTransferencias200JSONResponse) VisitListarTransferenciasResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListarTransferenciasdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problema
+	StatusCode int
+}
+
+func (response ListarTransferenciasdefaultApplicationProblemPlusJSONResponse) VisitListarTransferenciasResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RegistrarTransferenciaRequestObject struct {
+	Params RegistrarTransferenciaParams
+	Body   *RegistrarTransferenciaJSONRequestBody
+}
+
+type RegistrarTransferenciaResponseObject interface {
+	VisitRegistrarTransferenciaResponse(w http.ResponseWriter) error
+}
+
+type RegistrarTransferencia200JSONResponse Transferencia
+
+func (response RegistrarTransferencia200JSONResponse) VisitRegistrarTransferenciaResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RegistrarTransferencia201JSONResponse Transferencia
+
+func (response RegistrarTransferencia201JSONResponse) VisitRegistrarTransferenciaResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RegistrarTransferenciadefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problema
+	StatusCode int
+}
+
+func (response RegistrarTransferenciadefaultApplicationProblemPlusJSONResponse) VisitRegistrarTransferenciaResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type BuscarVariantesRequestObject struct {
+	Params BuscarVariantesParams
+}
+
+type BuscarVariantesResponseObject interface {
+	VisitBuscarVariantesResponse(w http.ResponseWriter) error
+}
+
+type BuscarVariantes200JSONResponse []VarianteVenta
+
+func (response BuscarVariantes200JSONResponse) VisitBuscarVariantesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type BuscarVariantesdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problema
+	StatusCode int
+}
+
+func (response BuscarVariantesdefaultApplicationProblemPlusJSONResponse) VisitBuscarVariantesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CambiarVarianteRequestObject struct {
+	Id     Id `json:"id"`
+	Params CambiarVarianteParams
+	Body   *CambiarVarianteJSONRequestBody
+}
+
+type CambiarVarianteResponseObject interface {
+	VisitCambiarVarianteResponse(w http.ResponseWriter) error
+}
+
+type CambiarVariante200JSONResponse Producto
+
+func (response CambiarVariante200JSONResponse) VisitCambiarVarianteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CambiarVariantedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problema
+	StatusCode int
+}
+
+func (response CambiarVariantedefaultApplicationProblemPlusJSONResponse) VisitCambiarVarianteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type FijarMinimoRequestObject struct {
+	Id     Id `json:"id"`
+	Params FijarMinimoParams
+	Body   *FijarMinimoJSONRequestBody
+}
+
+type FijarMinimoResponseObject interface {
+	VisitFijarMinimoResponse(w http.ResponseWriter) error
+}
+
+type FijarMinimo200JSONResponse Producto
+
+func (response FijarMinimo200JSONResponse) VisitFijarMinimoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type FijarMinimodefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problema
+	StatusCode int
+}
+
+func (response FijarMinimodefaultApplicationProblemPlusJSONResponse) VisitFijarMinimoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListarVentasRequestObject struct {
+	Params ListarVentasParams
+}
+
+type ListarVentasResponseObject interface {
+	VisitListarVentasResponse(w http.ResponseWriter) error
+}
+
+type ListarVentas200JSONResponse VentasPagina
+
+func (response ListarVentas200JSONResponse) VisitListarVentasResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListarVentasdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problema
+	StatusCode int
+}
+
+func (response ListarVentasdefaultApplicationProblemPlusJSONResponse) VisitListarVentasResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RegistrarVentaRequestObject struct {
+	Params RegistrarVentaParams
+	Body   *RegistrarVentaJSONRequestBody
+}
+
+type RegistrarVentaResponseObject interface {
+	VisitRegistrarVentaResponse(w http.ResponseWriter) error
+}
+
+type RegistrarVenta200JSONResponse Venta
+
+func (response RegistrarVenta200JSONResponse) VisitRegistrarVentaResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RegistrarVenta201JSONResponse Venta
+
+func (response RegistrarVenta201JSONResponse) VisitRegistrarVentaResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RegistrarVentadefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problema
+	StatusCode int
+}
+
+func (response RegistrarVentadefaultApplicationProblemPlusJSONResponse) VisitRegistrarVentaResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PrevisualizarVentaRequestObject struct {
+	Params PrevisualizarVentaParams
+	Body   *PrevisualizarVentaJSONRequestBody
+}
+
+type PrevisualizarVentaResponseObject interface {
+	VisitPrevisualizarVentaResponse(w http.ResponseWriter) error
+}
+
+type PrevisualizarVenta200JSONResponse VistaPrevia
+
+func (response PrevisualizarVenta200JSONResponse) VisitPrevisualizarVentaResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PrevisualizarVentadefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problema
+	StatusCode int
+}
+
+func (response PrevisualizarVentadefaultApplicationProblemPlusJSONResponse) VisitPrevisualizarVentaResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type VerVentaRequestObject struct {
+	Id     Id `json:"id"`
+	Params VerVentaParams
+}
+
+type VerVentaResponseObject interface {
+	VisitVerVentaResponse(w http.ResponseWriter) error
+}
+
+type VerVenta200JSONResponse Venta
+
+func (response VerVenta200JSONResponse) VisitVerVentaResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type VerVentadefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problema
+	StatusCode int
+}
+
+func (response VerVentadefaultApplicationProblemPlusJSONResponse) VisitVerVentaResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AnularVentaRequestObject struct {
+	Id     Id `json:"id"`
+	Params AnularVentaParams
+	Body   *AnularVentaJSONRequestBody
+}
+
+type AnularVentaResponseObject interface {
+	VisitAnularVentaResponse(w http.ResponseWriter) error
+}
+
+type AnularVenta200JSONResponse Venta
+
+func (response AnularVenta200JSONResponse) VisitAnularVentaResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AnularVentadefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problema
+	StatusCode int
+}
+
+func (response AnularVentadefaultApplicationProblemPlusJSONResponse) VisitAnularVentaResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RegistrarDevolucionRequestObject struct {
+	Id     Id `json:"id"`
+	Params RegistrarDevolucionParams
+	Body   *RegistrarDevolucionJSONRequestBody
+}
+
+type RegistrarDevolucionResponseObject interface {
+	VisitRegistrarDevolucionResponse(w http.ResponseWriter) error
+}
+
+type RegistrarDevolucion200JSONResponse Venta
+
+func (response RegistrarDevolucion200JSONResponse) VisitRegistrarDevolucionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RegistrarDevolucion201JSONResponse Venta
+
+func (response RegistrarDevolucion201JSONResponse) VisitRegistrarDevolucionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RegistrarDevoluciondefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problema
+	StatusCode int
+}
+
+func (response RegistrarDevoluciondefaultApplicationProblemPlusJSONResponse) VisitRegistrarDevolucionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
-	// VerMiUsuario Quién soy
+	// ListarAjustes Los ajustes de stock
+	// (GET /v1/ajustes)
+	ListarAjustes(ctx context.Context, request ListarAjustesRequestObject) (ListarAjustesResponseObject, error)
+	// RegistrarAjuste Corregir el stock
+	// (POST /v1/ajustes)
+	RegistrarAjuste(ctx context.Context, request RegistrarAjusteRequestObject) (RegistrarAjusteResponseObject, error)
+	// ListarCategorias Las categorías
+	// (GET /v1/categorias)
+	ListarCategorias(ctx context.Context, request ListarCategoriasRequestObject) (ListarCategoriasResponseObject, error)
+	// CrearCategoria Crear una categoría
+	// (POST /v1/categorias)
+	CrearCategoria(ctx context.Context, request CrearCategoriaRequestObject) (CrearCategoriaResponseObject, error)
+	// CambiarCategoria Renombrar o archivar
+	// (PATCH /v1/categorias/{id})
+	CambiarCategoria(ctx context.Context, request CambiarCategoriaRequestObject) (CambiarCategoriaResponseObject, error)
+	// ListarCompras Las compras
+	// (GET /v1/compras)
+	ListarCompras(ctx context.Context, request ListarComprasRequestObject) (ListarComprasResponseObject, error)
+	// RegistrarCompra Registrar una compra
+	// (POST /v1/compras)
+	RegistrarCompra(ctx context.Context, request RegistrarCompraRequestObject) (RegistrarCompraResponseObject, error)
+	// VerCompra Una compra
+	// (GET /v1/compras/{id})
+	VerCompra(ctx context.Context, request VerCompraRequestObject) (VerCompraResponseObject, error)
+	// AnularCompra Anular una compra
+	// (POST /v1/compras/{id}/anular)
+	AnularCompra(ctx context.Context, request AnularCompraRequestObject) (AnularCompraResponseObject, error)
+	// VerDashboard El mes del negocio
+	// (GET /v1/dashboard)
+	VerDashboard(ctx context.Context, request VerDashboardRequestObject) (VerDashboardResponseObject, error)
+	// ExportarDatos Todos los datos del negocio en CSV
+	// (GET /v1/exportacion)
+	ExportarDatos(ctx context.Context, request ExportarDatosRequestObject) (ExportarDatosResponseObject, error)
+	// ListarGastoCategorias Las categorías de gasto
+	// (GET /v1/gasto-categorias)
+	ListarGastoCategorias(ctx context.Context, request ListarGastoCategoriasRequestObject) (ListarGastoCategoriasResponseObject, error)
+	// CrearGastoCategoria Crear una categoría de gasto
+	// (POST /v1/gasto-categorias)
+	CrearGastoCategoria(ctx context.Context, request CrearGastoCategoriaRequestObject) (CrearGastoCategoriaResponseObject, error)
+	// CambiarGastoCategoria Renombrar o archivar
+	// (PATCH /v1/gasto-categorias/{id})
+	CambiarGastoCategoria(ctx context.Context, request CambiarGastoCategoriaRequestObject) (CambiarGastoCategoriaResponseObject, error)
+	// ListarGastos Los gastos de un mes
+	// (GET /v1/gastos)
+	ListarGastos(ctx context.Context, request ListarGastosRequestObject) (ListarGastosResponseObject, error)
+	// RegistrarGasto Registrar un gasto
+	// (POST /v1/gastos)
+	RegistrarGasto(ctx context.Context, request RegistrarGastoRequestObject) (RegistrarGastoResponseObject, error)
+	// AnularGasto Anular un gasto
+	// (POST /v1/gastos/{id}/anular)
+	AnularGasto(ctx context.Context, request AnularGastoRequestObject) (AnularGastoResponseObject, error)
+	// Importar Cargar productos desde un CSV
+	// (POST /v1/importaciones)
+	Importar(ctx context.Context, request ImportarRequestObject) (ImportarResponseObject, error)
+	// ListarInvitaciones Las invitaciones pendientes
+	// (GET /v1/invitaciones)
+	ListarInvitaciones(ctx context.Context, request ListarInvitacionesRequestObject) (ListarInvitacionesResponseObject, error)
+	// CrearInvitacion Invitar a alguien con un link
+	// (POST /v1/invitaciones)
+	CrearInvitacion(ctx context.Context, request CrearInvitacionRequestObject) (CrearInvitacionResponseObject, error)
+	// AceptarInvitacion Sumarse a un negocio con un link
+	// (POST /v1/invitaciones/aceptar)
+	AceptarInvitacion(ctx context.Context, request AceptarInvitacionRequestObject) (AceptarInvitacionResponseObject, error)
+	// RevocarInvitacion Anular un link
+	// (POST /v1/invitaciones/{id}/revocar)
+	RevocarInvitacion(ctx context.Context, request RevocarInvitacionRequestObject) (RevocarInvitacionResponseObject, error)
+	// VerMiUsuario Quién soy y en qué negocios trabajo
 	// (GET /v1/me)
 	VerMiUsuario(ctx context.Context, request VerMiUsuarioRequestObject) (VerMiUsuarioResponseObject, error)
+	// VerPermisos Qué puede hacer la persona en este negocio
+	// (GET /v1/me/permisos)
+	VerPermisos(ctx context.Context, request VerPermisosRequestObject) (VerPermisosResponseObject, error)
+	// ListarMiembros El equipo activo
+	// (GET /v1/miembros)
+	ListarMiembros(ctx context.Context, request ListarMiembrosRequestObject) (ListarMiembrosResponseObject, error)
+	// DarDeBajaMiembro Quitarle el acceso a alguien
+	// (POST /v1/miembros/{id}/baja)
+	DarDeBajaMiembro(ctx context.Context, request DarDeBajaMiembroRequestObject) (DarDeBajaMiembroResponseObject, error)
+	// VerNegocio Los datos del negocio
+	// (GET /v1/negocio)
+	VerNegocio(ctx context.Context, request VerNegocioRequestObject) (VerNegocioResponseObject, error)
+	// CambiarNegocio Cambiar el nombre o la condición frente al IVA
+	// (PATCH /v1/negocio)
+	CambiarNegocio(ctx context.Context, request CambiarNegocioRequestObject) (CambiarNegocioResponseObject, error)
+	// CrearNegocio Crear un negocio
+	// (POST /v1/negocios)
+	CrearNegocio(ctx context.Context, request CrearNegocioRequestObject) (CrearNegocioResponseObject, error)
+	// PedirBaja Pedir la baja de la cuenta
+	// (POST /v1/plan/baja)
+	PedirBaja(ctx context.Context, request PedirBajaRequestObject) (PedirBajaResponseObject, error)
+	// CancelarBaja Arrepentirse de la baja
+	// (POST /v1/plan/baja/cancelar)
+	CancelarBaja(ctx context.Context, request CancelarBajaRequestObject) (CancelarBajaResponseObject, error)
+	// ElegirPlan Elegir un plan
+	// (POST /v1/plan/eleccion)
+	ElegirPlan(ctx context.Context, request ElegirPlanRequestObject) (ElegirPlanResponseObject, error)
+	// FijarPrecios Cambiar precios de lista
+	// (PUT /v1/precios)
+	FijarPrecios(ctx context.Context, request FijarPreciosRequestObject) (FijarPreciosResponseObject, error)
+	// SimularAumento Vista previa de un aumento por porcentaje
+	// (POST /v1/precios/aumento)
+	SimularAumento(ctx context.Context, request SimularAumentoRequestObject) (SimularAumentoResponseObject, error)
+	// SugerirPrecios Vista previa de precios para llegar a un margen
+	// (POST /v1/precios/sugeridos)
+	SugerirPrecios(ctx context.Context, request SugerirPreciosRequestObject) (SugerirPreciosResponseObject, error)
+	// ListarProductos Los productos, por nombre
+	// (GET /v1/productos)
+	ListarProductos(ctx context.Context, request ListarProductosRequestObject) (ListarProductosResponseObject, error)
+	// CrearProducto Crear un producto con sus variantes
+	// (POST /v1/productos)
+	CrearProducto(ctx context.Context, request CrearProductoRequestObject) (CrearProductoResponseObject, error)
+	// VerProducto Un producto con sus variantes, precios y stock
+	// (GET /v1/productos/{id})
+	VerProducto(ctx context.Context, request VerProductoRequestObject) (VerProductoResponseObject, error)
+	// CambiarProducto Cambiar o archivar un producto
+	// (PATCH /v1/productos/{id})
+	CambiarProducto(ctx context.Context, request CambiarProductoRequestObject) (CambiarProductoResponseObject, error)
+	// AgregarVariante Sumarle una variante
+	// (POST /v1/productos/{id}/variantes)
+	AgregarVariante(ctx context.Context, request AgregarVarianteRequestObject) (AgregarVarianteResponseObject, error)
+	// ListarPromociones Las promociones
+	// (GET /v1/promociones)
+	ListarPromociones(ctx context.Context, request ListarPromocionesRequestObject) (ListarPromocionesResponseObject, error)
+	// CrearPromocion Crear una promoción
+	// (POST /v1/promociones)
+	CrearPromocion(ctx context.Context, request CrearPromocionRequestObject) (CrearPromocionResponseObject, error)
+	// CambiarPromocion Activar, desactivar, acortar o archivar
+	// (PATCH /v1/promociones/{id})
+	CambiarPromocion(ctx context.Context, request CambiarPromocionRequestObject) (CambiarPromocionResponseObject, error)
+	// ListarProveedores Los proveedores
+	// (GET /v1/proveedores)
+	ListarProveedores(ctx context.Context, request ListarProveedoresRequestObject) (ListarProveedoresResponseObject, error)
+	// CrearProveedor Crear un proveedor
+	// (POST /v1/proveedores)
+	CrearProveedor(ctx context.Context, request CrearProveedorRequestObject) (CrearProveedorResponseObject, error)
+	// CambiarProveedor Renombrar o archivar
+	// (PATCH /v1/proveedores/{id})
+	CambiarProveedor(ctx context.Context, request CambiarProveedorRequestObject) (CambiarProveedorResponseObject, error)
+	// VerReporteDelDia Lo vendido y devuelto en un día, por medio de pago
+	// (GET /v1/reportes/dia)
+	VerReporteDelDia(ctx context.Context, request VerReporteDelDiaRequestObject) (VerReporteDelDiaResponseObject, error)
+	// DescargarExcel El mes en Excel
+	// (GET /v1/reportes/excel)
+	DescargarExcel(ctx context.Context, request DescargarExcelRequestObject) (DescargarExcelResponseObject, error)
+	// ListarStock El stock de una sucursal
+	// (GET /v1/stock)
+	ListarStock(ctx context.Context, request ListarStockRequestObject) (ListarStockResponseObject, error)
+	// ListarMovimientos Por qué hay lo que hay
+	// (GET /v1/stock/movimientos)
+	ListarMovimientos(ctx context.Context, request ListarMovimientosRequestObject) (ListarMovimientosResponseObject, error)
+	// ListarSucursales Las sucursales del negocio
+	// (GET /v1/sucursales)
+	ListarSucursales(ctx context.Context, request ListarSucursalesRequestObject) (ListarSucursalesResponseObject, error)
+	// CrearSucursal Abrir una sucursal
+	// (POST /v1/sucursales)
+	CrearSucursal(ctx context.Context, request CrearSucursalRequestObject) (CrearSucursalResponseObject, error)
+	// RenombrarSucursal Cambiarle el nombre
+	// (PATCH /v1/sucursales/{id})
+	RenombrarSucursal(ctx context.Context, request RenombrarSucursalRequestObject) (RenombrarSucursalResponseObject, error)
+	// ArchivarSucursal Archivar una sucursal
+	// (POST /v1/sucursales/{id}/archivar)
+	ArchivarSucursal(ctx context.Context, request ArchivarSucursalRequestObject) (ArchivarSucursalResponseObject, error)
+	// DesarchivarSucursal Volver a abrir una sucursal archivada
+	// (POST /v1/sucursales/{id}/desarchivar)
+	DesarchivarSucursal(ctx context.Context, request DesarchivarSucursalRequestObject) (DesarchivarSucursalResponseObject, error)
+	// ListarTransferencias Las transferencias entre sucursales
+	// (GET /v1/transferencias)
+	ListarTransferencias(ctx context.Context, request ListarTransferenciasRequestObject) (ListarTransferenciasResponseObject, error)
+	// RegistrarTransferencia Mover mercadería entre sucursales
+	// (POST /v1/transferencias)
+	RegistrarTransferencia(ctx context.Context, request RegistrarTransferenciaRequestObject) (RegistrarTransferenciaResponseObject, error)
+	// BuscarVariantes Buscar qué vender
+	// (GET /v1/variantes)
+	BuscarVariantes(ctx context.Context, request BuscarVariantesRequestObject) (BuscarVariantesResponseObject, error)
+	// CambiarVariante Cambiar o archivar una variante
+	// (PATCH /v1/variantes/{id})
+	CambiarVariante(ctx context.Context, request CambiarVarianteRequestObject) (CambiarVarianteResponseObject, error)
+	// FijarMinimo Fijar el stock mínimo en una sucursal
+	// (PUT /v1/variantes/{id}/minimo)
+	FijarMinimo(ctx context.Context, request FijarMinimoRequestObject) (FijarMinimoResponseObject, error)
+	// ListarVentas Las ventas
+	// (GET /v1/ventas)
+	ListarVentas(ctx context.Context, request ListarVentasRequestObject) (ListarVentasResponseObject, error)
+	// RegistrarVenta Registrar una venta
+	// (POST /v1/ventas)
+	RegistrarVenta(ctx context.Context, request RegistrarVentaRequestObject) (RegistrarVentaResponseObject, error)
+	// PrevisualizarVenta Calcular una venta sin registrarla
+	// (POST /v1/ventas/vista-previa)
+	PrevisualizarVenta(ctx context.Context, request PrevisualizarVentaRequestObject) (PrevisualizarVentaResponseObject, error)
+	// VerVenta Una venta, con lo necesario para su comprobante
+	// (GET /v1/ventas/{id})
+	VerVenta(ctx context.Context, request VerVentaRequestObject) (VerVentaResponseObject, error)
+	// AnularVenta Anular una venta
+	// (POST /v1/ventas/{id}/anular)
+	AnularVenta(ctx context.Context, request AnularVentaRequestObject) (AnularVentaResponseObject, error)
+	// RegistrarDevolucion Registrar una devolución
+	// (POST /v1/ventas/{id}/devoluciones)
+	RegistrarDevolucion(ctx context.Context, request RegistrarDevolucionRequestObject) (RegistrarDevolucionResponseObject, error)
 }
 
 // StrictHandlerFunc and StrictMiddlewareFunc are type aliases rather than
@@ -288,6 +9188,666 @@ type strictHandler struct {
 	options     StrictHTTPServerOptions
 }
 
+// ListarAjustes operation middleware
+func (sh *strictHandler) ListarAjustes(w http.ResponseWriter, r *http.Request, params ListarAjustesParams) {
+	var request ListarAjustesRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListarAjustes(ctx, request.(ListarAjustesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListarAjustes")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListarAjustesResponseObject); ok {
+		if err := validResponse.VisitListarAjustesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RegistrarAjuste operation middleware
+func (sh *strictHandler) RegistrarAjuste(w http.ResponseWriter, r *http.Request, params RegistrarAjusteParams) {
+	var request RegistrarAjusteRequestObject
+
+	request.Params = params
+
+	var body RegistrarAjusteJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RegistrarAjuste(ctx, request.(RegistrarAjusteRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RegistrarAjuste")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RegistrarAjusteResponseObject); ok {
+		if err := validResponse.VisitRegistrarAjusteResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListarCategorias operation middleware
+func (sh *strictHandler) ListarCategorias(w http.ResponseWriter, r *http.Request, params ListarCategoriasParams) {
+	var request ListarCategoriasRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListarCategorias(ctx, request.(ListarCategoriasRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListarCategorias")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListarCategoriasResponseObject); ok {
+		if err := validResponse.VisitListarCategoriasResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CrearCategoria operation middleware
+func (sh *strictHandler) CrearCategoria(w http.ResponseWriter, r *http.Request, params CrearCategoriaParams) {
+	var request CrearCategoriaRequestObject
+
+	request.Params = params
+
+	var body CrearCategoriaJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CrearCategoria(ctx, request.(CrearCategoriaRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CrearCategoria")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CrearCategoriaResponseObject); ok {
+		if err := validResponse.VisitCrearCategoriaResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CambiarCategoria operation middleware
+func (sh *strictHandler) CambiarCategoria(w http.ResponseWriter, r *http.Request, id Id, params CambiarCategoriaParams) {
+	var request CambiarCategoriaRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	var body CambiarCategoriaJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CambiarCategoria(ctx, request.(CambiarCategoriaRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CambiarCategoria")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CambiarCategoriaResponseObject); ok {
+		if err := validResponse.VisitCambiarCategoriaResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListarCompras operation middleware
+func (sh *strictHandler) ListarCompras(w http.ResponseWriter, r *http.Request, params ListarComprasParams) {
+	var request ListarComprasRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListarCompras(ctx, request.(ListarComprasRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListarCompras")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListarComprasResponseObject); ok {
+		if err := validResponse.VisitListarComprasResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RegistrarCompra operation middleware
+func (sh *strictHandler) RegistrarCompra(w http.ResponseWriter, r *http.Request, params RegistrarCompraParams) {
+	var request RegistrarCompraRequestObject
+
+	request.Params = params
+
+	var body RegistrarCompraJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RegistrarCompra(ctx, request.(RegistrarCompraRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RegistrarCompra")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RegistrarCompraResponseObject); ok {
+		if err := validResponse.VisitRegistrarCompraResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// VerCompra operation middleware
+func (sh *strictHandler) VerCompra(w http.ResponseWriter, r *http.Request, id Id, params VerCompraParams) {
+	var request VerCompraRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.VerCompra(ctx, request.(VerCompraRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "VerCompra")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(VerCompraResponseObject); ok {
+		if err := validResponse.VisitVerCompraResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AnularCompra operation middleware
+func (sh *strictHandler) AnularCompra(w http.ResponseWriter, r *http.Request, id Id, params AnularCompraParams) {
+	var request AnularCompraRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	var body AnularCompraJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.AnularCompra(ctx, request.(AnularCompraRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AnularCompra")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AnularCompraResponseObject); ok {
+		if err := validResponse.VisitAnularCompraResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// VerDashboard operation middleware
+func (sh *strictHandler) VerDashboard(w http.ResponseWriter, r *http.Request, params VerDashboardParams) {
+	var request VerDashboardRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.VerDashboard(ctx, request.(VerDashboardRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "VerDashboard")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(VerDashboardResponseObject); ok {
+		if err := validResponse.VisitVerDashboardResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ExportarDatos operation middleware
+func (sh *strictHandler) ExportarDatos(w http.ResponseWriter, r *http.Request, params ExportarDatosParams) {
+	var request ExportarDatosRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ExportarDatos(ctx, request.(ExportarDatosRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ExportarDatos")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ExportarDatosResponseObject); ok {
+		if err := validResponse.VisitExportarDatosResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListarGastoCategorias operation middleware
+func (sh *strictHandler) ListarGastoCategorias(w http.ResponseWriter, r *http.Request, params ListarGastoCategoriasParams) {
+	var request ListarGastoCategoriasRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListarGastoCategorias(ctx, request.(ListarGastoCategoriasRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListarGastoCategorias")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListarGastoCategoriasResponseObject); ok {
+		if err := validResponse.VisitListarGastoCategoriasResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CrearGastoCategoria operation middleware
+func (sh *strictHandler) CrearGastoCategoria(w http.ResponseWriter, r *http.Request, params CrearGastoCategoriaParams) {
+	var request CrearGastoCategoriaRequestObject
+
+	request.Params = params
+
+	var body CrearGastoCategoriaJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CrearGastoCategoria(ctx, request.(CrearGastoCategoriaRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CrearGastoCategoria")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CrearGastoCategoriaResponseObject); ok {
+		if err := validResponse.VisitCrearGastoCategoriaResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CambiarGastoCategoria operation middleware
+func (sh *strictHandler) CambiarGastoCategoria(w http.ResponseWriter, r *http.Request, id Id, params CambiarGastoCategoriaParams) {
+	var request CambiarGastoCategoriaRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	var body CambiarGastoCategoriaJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CambiarGastoCategoria(ctx, request.(CambiarGastoCategoriaRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CambiarGastoCategoria")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CambiarGastoCategoriaResponseObject); ok {
+		if err := validResponse.VisitCambiarGastoCategoriaResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListarGastos operation middleware
+func (sh *strictHandler) ListarGastos(w http.ResponseWriter, r *http.Request, params ListarGastosParams) {
+	var request ListarGastosRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListarGastos(ctx, request.(ListarGastosRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListarGastos")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListarGastosResponseObject); ok {
+		if err := validResponse.VisitListarGastosResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RegistrarGasto operation middleware
+func (sh *strictHandler) RegistrarGasto(w http.ResponseWriter, r *http.Request, params RegistrarGastoParams) {
+	var request RegistrarGastoRequestObject
+
+	request.Params = params
+
+	var body RegistrarGastoJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RegistrarGasto(ctx, request.(RegistrarGastoRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RegistrarGasto")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RegistrarGastoResponseObject); ok {
+		if err := validResponse.VisitRegistrarGastoResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AnularGasto operation middleware
+func (sh *strictHandler) AnularGasto(w http.ResponseWriter, r *http.Request, id Id, params AnularGastoParams) {
+	var request AnularGastoRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	var body AnularGastoJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.AnularGasto(ctx, request.(AnularGastoRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AnularGasto")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AnularGastoResponseObject); ok {
+		if err := validResponse.VisitAnularGastoResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// Importar operation middleware
+func (sh *strictHandler) Importar(w http.ResponseWriter, r *http.Request, params ImportarParams) {
+	var request ImportarRequestObject
+
+	request.Params = params
+
+	var body ImportarJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.Importar(ctx, request.(ImportarRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "Importar")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ImportarResponseObject); ok {
+		if err := validResponse.VisitImportarResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListarInvitaciones operation middleware
+func (sh *strictHandler) ListarInvitaciones(w http.ResponseWriter, r *http.Request, params ListarInvitacionesParams) {
+	var request ListarInvitacionesRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListarInvitaciones(ctx, request.(ListarInvitacionesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListarInvitaciones")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListarInvitacionesResponseObject); ok {
+		if err := validResponse.VisitListarInvitacionesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CrearInvitacion operation middleware
+func (sh *strictHandler) CrearInvitacion(w http.ResponseWriter, r *http.Request, params CrearInvitacionParams) {
+	var request CrearInvitacionRequestObject
+
+	request.Params = params
+
+	var body CrearInvitacionJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CrearInvitacion(ctx, request.(CrearInvitacionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CrearInvitacion")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CrearInvitacionResponseObject); ok {
+		if err := validResponse.VisitCrearInvitacionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AceptarInvitacion operation middleware
+func (sh *strictHandler) AceptarInvitacion(w http.ResponseWriter, r *http.Request) {
+	var request AceptarInvitacionRequestObject
+
+	var body AceptarInvitacionJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.AceptarInvitacion(ctx, request.(AceptarInvitacionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AceptarInvitacion")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AceptarInvitacionResponseObject); ok {
+		if err := validResponse.VisitAceptarInvitacionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RevocarInvitacion operation middleware
+func (sh *strictHandler) RevocarInvitacion(w http.ResponseWriter, r *http.Request, id Id, params RevocarInvitacionParams) {
+	var request RevocarInvitacionRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RevocarInvitacion(ctx, request.(RevocarInvitacionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RevocarInvitacion")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RevocarInvitacionResponseObject); ok {
+		if err := validResponse.VisitRevocarInvitacionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // VerMiUsuario operation middleware
 func (sh *strictHandler) VerMiUsuario(w http.ResponseWriter, r *http.Request) {
 	var request VerMiUsuarioRequestObject
@@ -312,22 +9872,1499 @@ func (sh *strictHandler) VerMiUsuario(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// VerPermisos operation middleware
+func (sh *strictHandler) VerPermisos(w http.ResponseWriter, r *http.Request, params VerPermisosParams) {
+	var request VerPermisosRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.VerPermisos(ctx, request.(VerPermisosRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "VerPermisos")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(VerPermisosResponseObject); ok {
+		if err := validResponse.VisitVerPermisosResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListarMiembros operation middleware
+func (sh *strictHandler) ListarMiembros(w http.ResponseWriter, r *http.Request, params ListarMiembrosParams) {
+	var request ListarMiembrosRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListarMiembros(ctx, request.(ListarMiembrosRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListarMiembros")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListarMiembrosResponseObject); ok {
+		if err := validResponse.VisitListarMiembrosResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DarDeBajaMiembro operation middleware
+func (sh *strictHandler) DarDeBajaMiembro(w http.ResponseWriter, r *http.Request, id Id, params DarDeBajaMiembroParams) {
+	var request DarDeBajaMiembroRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DarDeBajaMiembro(ctx, request.(DarDeBajaMiembroRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DarDeBajaMiembro")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DarDeBajaMiembroResponseObject); ok {
+		if err := validResponse.VisitDarDeBajaMiembroResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// VerNegocio operation middleware
+func (sh *strictHandler) VerNegocio(w http.ResponseWriter, r *http.Request, params VerNegocioParams) {
+	var request VerNegocioRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.VerNegocio(ctx, request.(VerNegocioRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "VerNegocio")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(VerNegocioResponseObject); ok {
+		if err := validResponse.VisitVerNegocioResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CambiarNegocio operation middleware
+func (sh *strictHandler) CambiarNegocio(w http.ResponseWriter, r *http.Request, params CambiarNegocioParams) {
+	var request CambiarNegocioRequestObject
+
+	request.Params = params
+
+	var body CambiarNegocioJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CambiarNegocio(ctx, request.(CambiarNegocioRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CambiarNegocio")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CambiarNegocioResponseObject); ok {
+		if err := validResponse.VisitCambiarNegocioResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CrearNegocio operation middleware
+func (sh *strictHandler) CrearNegocio(w http.ResponseWriter, r *http.Request) {
+	var request CrearNegocioRequestObject
+
+	var body CrearNegocioJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CrearNegocio(ctx, request.(CrearNegocioRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CrearNegocio")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CrearNegocioResponseObject); ok {
+		if err := validResponse.VisitCrearNegocioResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PedirBaja operation middleware
+func (sh *strictHandler) PedirBaja(w http.ResponseWriter, r *http.Request, params PedirBajaParams) {
+	var request PedirBajaRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PedirBaja(ctx, request.(PedirBajaRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PedirBaja")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PedirBajaResponseObject); ok {
+		if err := validResponse.VisitPedirBajaResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CancelarBaja operation middleware
+func (sh *strictHandler) CancelarBaja(w http.ResponseWriter, r *http.Request, params CancelarBajaParams) {
+	var request CancelarBajaRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CancelarBaja(ctx, request.(CancelarBajaRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CancelarBaja")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CancelarBajaResponseObject); ok {
+		if err := validResponse.VisitCancelarBajaResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ElegirPlan operation middleware
+func (sh *strictHandler) ElegirPlan(w http.ResponseWriter, r *http.Request, params ElegirPlanParams) {
+	var request ElegirPlanRequestObject
+
+	request.Params = params
+
+	var body ElegirPlanJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ElegirPlan(ctx, request.(ElegirPlanRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ElegirPlan")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ElegirPlanResponseObject); ok {
+		if err := validResponse.VisitElegirPlanResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// FijarPrecios operation middleware
+func (sh *strictHandler) FijarPrecios(w http.ResponseWriter, r *http.Request, params FijarPreciosParams) {
+	var request FijarPreciosRequestObject
+
+	request.Params = params
+
+	var body FijarPreciosJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.FijarPrecios(ctx, request.(FijarPreciosRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "FijarPrecios")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(FijarPreciosResponseObject); ok {
+		if err := validResponse.VisitFijarPreciosResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SimularAumento operation middleware
+func (sh *strictHandler) SimularAumento(w http.ResponseWriter, r *http.Request, params SimularAumentoParams) {
+	var request SimularAumentoRequestObject
+
+	request.Params = params
+
+	var body SimularAumentoJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SimularAumento(ctx, request.(SimularAumentoRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SimularAumento")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SimularAumentoResponseObject); ok {
+		if err := validResponse.VisitSimularAumentoResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SugerirPrecios operation middleware
+func (sh *strictHandler) SugerirPrecios(w http.ResponseWriter, r *http.Request, params SugerirPreciosParams) {
+	var request SugerirPreciosRequestObject
+
+	request.Params = params
+
+	var body SugerirPreciosJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SugerirPrecios(ctx, request.(SugerirPreciosRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SugerirPrecios")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SugerirPreciosResponseObject); ok {
+		if err := validResponse.VisitSugerirPreciosResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListarProductos operation middleware
+func (sh *strictHandler) ListarProductos(w http.ResponseWriter, r *http.Request, params ListarProductosParams) {
+	var request ListarProductosRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListarProductos(ctx, request.(ListarProductosRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListarProductos")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListarProductosResponseObject); ok {
+		if err := validResponse.VisitListarProductosResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CrearProducto operation middleware
+func (sh *strictHandler) CrearProducto(w http.ResponseWriter, r *http.Request, params CrearProductoParams) {
+	var request CrearProductoRequestObject
+
+	request.Params = params
+
+	var body CrearProductoJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CrearProducto(ctx, request.(CrearProductoRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CrearProducto")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CrearProductoResponseObject); ok {
+		if err := validResponse.VisitCrearProductoResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// VerProducto operation middleware
+func (sh *strictHandler) VerProducto(w http.ResponseWriter, r *http.Request, id Id, params VerProductoParams) {
+	var request VerProductoRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.VerProducto(ctx, request.(VerProductoRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "VerProducto")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(VerProductoResponseObject); ok {
+		if err := validResponse.VisitVerProductoResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CambiarProducto operation middleware
+func (sh *strictHandler) CambiarProducto(w http.ResponseWriter, r *http.Request, id Id, params CambiarProductoParams) {
+	var request CambiarProductoRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	var body CambiarProductoJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CambiarProducto(ctx, request.(CambiarProductoRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CambiarProducto")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CambiarProductoResponseObject); ok {
+		if err := validResponse.VisitCambiarProductoResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AgregarVariante operation middleware
+func (sh *strictHandler) AgregarVariante(w http.ResponseWriter, r *http.Request, id Id, params AgregarVarianteParams) {
+	var request AgregarVarianteRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	var body AgregarVarianteJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.AgregarVariante(ctx, request.(AgregarVarianteRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AgregarVariante")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AgregarVarianteResponseObject); ok {
+		if err := validResponse.VisitAgregarVarianteResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListarPromociones operation middleware
+func (sh *strictHandler) ListarPromociones(w http.ResponseWriter, r *http.Request, params ListarPromocionesParams) {
+	var request ListarPromocionesRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListarPromociones(ctx, request.(ListarPromocionesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListarPromociones")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListarPromocionesResponseObject); ok {
+		if err := validResponse.VisitListarPromocionesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CrearPromocion operation middleware
+func (sh *strictHandler) CrearPromocion(w http.ResponseWriter, r *http.Request, params CrearPromocionParams) {
+	var request CrearPromocionRequestObject
+
+	request.Params = params
+
+	var body CrearPromocionJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CrearPromocion(ctx, request.(CrearPromocionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CrearPromocion")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CrearPromocionResponseObject); ok {
+		if err := validResponse.VisitCrearPromocionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CambiarPromocion operation middleware
+func (sh *strictHandler) CambiarPromocion(w http.ResponseWriter, r *http.Request, id Id, params CambiarPromocionParams) {
+	var request CambiarPromocionRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	var body CambiarPromocionJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CambiarPromocion(ctx, request.(CambiarPromocionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CambiarPromocion")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CambiarPromocionResponseObject); ok {
+		if err := validResponse.VisitCambiarPromocionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListarProveedores operation middleware
+func (sh *strictHandler) ListarProveedores(w http.ResponseWriter, r *http.Request, params ListarProveedoresParams) {
+	var request ListarProveedoresRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListarProveedores(ctx, request.(ListarProveedoresRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListarProveedores")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListarProveedoresResponseObject); ok {
+		if err := validResponse.VisitListarProveedoresResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CrearProveedor operation middleware
+func (sh *strictHandler) CrearProveedor(w http.ResponseWriter, r *http.Request, params CrearProveedorParams) {
+	var request CrearProveedorRequestObject
+
+	request.Params = params
+
+	var body CrearProveedorJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CrearProveedor(ctx, request.(CrearProveedorRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CrearProveedor")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CrearProveedorResponseObject); ok {
+		if err := validResponse.VisitCrearProveedorResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CambiarProveedor operation middleware
+func (sh *strictHandler) CambiarProveedor(w http.ResponseWriter, r *http.Request, id Id, params CambiarProveedorParams) {
+	var request CambiarProveedorRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	var body CambiarProveedorJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CambiarProveedor(ctx, request.(CambiarProveedorRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CambiarProveedor")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CambiarProveedorResponseObject); ok {
+		if err := validResponse.VisitCambiarProveedorResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// VerReporteDelDia operation middleware
+func (sh *strictHandler) VerReporteDelDia(w http.ResponseWriter, r *http.Request, params VerReporteDelDiaParams) {
+	var request VerReporteDelDiaRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.VerReporteDelDia(ctx, request.(VerReporteDelDiaRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "VerReporteDelDia")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(VerReporteDelDiaResponseObject); ok {
+		if err := validResponse.VisitVerReporteDelDiaResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DescargarExcel operation middleware
+func (sh *strictHandler) DescargarExcel(w http.ResponseWriter, r *http.Request, params DescargarExcelParams) {
+	var request DescargarExcelRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DescargarExcel(ctx, request.(DescargarExcelRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DescargarExcel")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DescargarExcelResponseObject); ok {
+		if err := validResponse.VisitDescargarExcelResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListarStock operation middleware
+func (sh *strictHandler) ListarStock(w http.ResponseWriter, r *http.Request, params ListarStockParams) {
+	var request ListarStockRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListarStock(ctx, request.(ListarStockRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListarStock")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListarStockResponseObject); ok {
+		if err := validResponse.VisitListarStockResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListarMovimientos operation middleware
+func (sh *strictHandler) ListarMovimientos(w http.ResponseWriter, r *http.Request, params ListarMovimientosParams) {
+	var request ListarMovimientosRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListarMovimientos(ctx, request.(ListarMovimientosRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListarMovimientos")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListarMovimientosResponseObject); ok {
+		if err := validResponse.VisitListarMovimientosResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListarSucursales operation middleware
+func (sh *strictHandler) ListarSucursales(w http.ResponseWriter, r *http.Request, params ListarSucursalesParams) {
+	var request ListarSucursalesRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListarSucursales(ctx, request.(ListarSucursalesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListarSucursales")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListarSucursalesResponseObject); ok {
+		if err := validResponse.VisitListarSucursalesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CrearSucursal operation middleware
+func (sh *strictHandler) CrearSucursal(w http.ResponseWriter, r *http.Request, params CrearSucursalParams) {
+	var request CrearSucursalRequestObject
+
+	request.Params = params
+
+	var body CrearSucursalJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CrearSucursal(ctx, request.(CrearSucursalRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CrearSucursal")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CrearSucursalResponseObject); ok {
+		if err := validResponse.VisitCrearSucursalResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RenombrarSucursal operation middleware
+func (sh *strictHandler) RenombrarSucursal(w http.ResponseWriter, r *http.Request, id Id, params RenombrarSucursalParams) {
+	var request RenombrarSucursalRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	var body RenombrarSucursalJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RenombrarSucursal(ctx, request.(RenombrarSucursalRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RenombrarSucursal")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RenombrarSucursalResponseObject); ok {
+		if err := validResponse.VisitRenombrarSucursalResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ArchivarSucursal operation middleware
+func (sh *strictHandler) ArchivarSucursal(w http.ResponseWriter, r *http.Request, id Id, params ArchivarSucursalParams) {
+	var request ArchivarSucursalRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ArchivarSucursal(ctx, request.(ArchivarSucursalRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ArchivarSucursal")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ArchivarSucursalResponseObject); ok {
+		if err := validResponse.VisitArchivarSucursalResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DesarchivarSucursal operation middleware
+func (sh *strictHandler) DesarchivarSucursal(w http.ResponseWriter, r *http.Request, id Id, params DesarchivarSucursalParams) {
+	var request DesarchivarSucursalRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DesarchivarSucursal(ctx, request.(DesarchivarSucursalRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DesarchivarSucursal")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DesarchivarSucursalResponseObject); ok {
+		if err := validResponse.VisitDesarchivarSucursalResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListarTransferencias operation middleware
+func (sh *strictHandler) ListarTransferencias(w http.ResponseWriter, r *http.Request, params ListarTransferenciasParams) {
+	var request ListarTransferenciasRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListarTransferencias(ctx, request.(ListarTransferenciasRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListarTransferencias")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListarTransferenciasResponseObject); ok {
+		if err := validResponse.VisitListarTransferenciasResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RegistrarTransferencia operation middleware
+func (sh *strictHandler) RegistrarTransferencia(w http.ResponseWriter, r *http.Request, params RegistrarTransferenciaParams) {
+	var request RegistrarTransferenciaRequestObject
+
+	request.Params = params
+
+	var body RegistrarTransferenciaJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RegistrarTransferencia(ctx, request.(RegistrarTransferenciaRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RegistrarTransferencia")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RegistrarTransferenciaResponseObject); ok {
+		if err := validResponse.VisitRegistrarTransferenciaResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// BuscarVariantes operation middleware
+func (sh *strictHandler) BuscarVariantes(w http.ResponseWriter, r *http.Request, params BuscarVariantesParams) {
+	var request BuscarVariantesRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.BuscarVariantes(ctx, request.(BuscarVariantesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "BuscarVariantes")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(BuscarVariantesResponseObject); ok {
+		if err := validResponse.VisitBuscarVariantesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CambiarVariante operation middleware
+func (sh *strictHandler) CambiarVariante(w http.ResponseWriter, r *http.Request, id Id, params CambiarVarianteParams) {
+	var request CambiarVarianteRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	var body CambiarVarianteJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CambiarVariante(ctx, request.(CambiarVarianteRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CambiarVariante")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CambiarVarianteResponseObject); ok {
+		if err := validResponse.VisitCambiarVarianteResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// FijarMinimo operation middleware
+func (sh *strictHandler) FijarMinimo(w http.ResponseWriter, r *http.Request, id Id, params FijarMinimoParams) {
+	var request FijarMinimoRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	var body FijarMinimoJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.FijarMinimo(ctx, request.(FijarMinimoRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "FijarMinimo")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(FijarMinimoResponseObject); ok {
+		if err := validResponse.VisitFijarMinimoResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListarVentas operation middleware
+func (sh *strictHandler) ListarVentas(w http.ResponseWriter, r *http.Request, params ListarVentasParams) {
+	var request ListarVentasRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListarVentas(ctx, request.(ListarVentasRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListarVentas")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListarVentasResponseObject); ok {
+		if err := validResponse.VisitListarVentasResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RegistrarVenta operation middleware
+func (sh *strictHandler) RegistrarVenta(w http.ResponseWriter, r *http.Request, params RegistrarVentaParams) {
+	var request RegistrarVentaRequestObject
+
+	request.Params = params
+
+	var body RegistrarVentaJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RegistrarVenta(ctx, request.(RegistrarVentaRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RegistrarVenta")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RegistrarVentaResponseObject); ok {
+		if err := validResponse.VisitRegistrarVentaResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PrevisualizarVenta operation middleware
+func (sh *strictHandler) PrevisualizarVenta(w http.ResponseWriter, r *http.Request, params PrevisualizarVentaParams) {
+	var request PrevisualizarVentaRequestObject
+
+	request.Params = params
+
+	var body PrevisualizarVentaJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PrevisualizarVenta(ctx, request.(PrevisualizarVentaRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PrevisualizarVenta")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PrevisualizarVentaResponseObject); ok {
+		if err := validResponse.VisitPrevisualizarVentaResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// VerVenta operation middleware
+func (sh *strictHandler) VerVenta(w http.ResponseWriter, r *http.Request, id Id, params VerVentaParams) {
+	var request VerVentaRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.VerVenta(ctx, request.(VerVentaRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "VerVenta")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(VerVentaResponseObject); ok {
+		if err := validResponse.VisitVerVentaResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AnularVenta operation middleware
+func (sh *strictHandler) AnularVenta(w http.ResponseWriter, r *http.Request, id Id, params AnularVentaParams) {
+	var request AnularVentaRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	var body AnularVentaJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.AnularVenta(ctx, request.(AnularVentaRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AnularVenta")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AnularVentaResponseObject); ok {
+		if err := validResponse.VisitAnularVentaResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RegistrarDevolucion operation middleware
+func (sh *strictHandler) RegistrarDevolucion(w http.ResponseWriter, r *http.Request, id Id, params RegistrarDevolucionParams) {
+	var request RegistrarDevolucionRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	var body RegistrarDevolucionJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RegistrarDevolucion(ctx, request.(RegistrarDevolucionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RegistrarDevolucion")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RegistrarDevolucionResponseObject); ok {
+		if err := validResponse.VisitRegistrarDevolucionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // Base64 encoded, compressed with deflate, json marshaled OpenAPI spec.
 // Stored as a slice of fixed-width chunks rather than one concatenated
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"lFTdbhM7EH4Va865O6tNenqOEHuHQEVFRQrQwkWpqol3kkzZtd2xHTWt8kC97iPkxZC9my1tAoI7J975",
-	"fmY+zx1o2zpryAQP1R0IeWeNp/xjInbaUIvprK0JZEI6onMNawxszch1n/xz5a1Jd14v+oK/hWZQwV+j",
-	"R4JRd+tHA/B6vS6gJq+FXcKDCs6MIhErhdLWKGrUzEqLwaqa1Mej1+rlf/+/KCHV9WjPlTqxjiRw50Hb",
-	"muc2nZ7SHNdkAs9YY21FzfgqETRbaoeCqibNNYuiLENvHhJSCQXQDbauIajAs7lErclbKCCsXP4vCJs5",
-	"ZGMBudnlPqWbYDuO1vogKA0pVA0qR+KtwVJNItWkNLZTRin3gQtdR/LhkutdgkmCnkavMatvrFeNnXt1",
-	"HTf3yqHfPOyF9AFDzF3rr9gEmpOku8AhOb57XtUrYaEaqvP+swFq6EGxHcTFwGunV6RDwj7zEYXt7vCo",
-	"7fu3I7Vz3UUDKoiR632OjG2n8huyc3XHNhTtKk0tIh2Fw+pTyl4nMthvlLM/JRSSo62md19OoQ9pAulu",
-	"H0UuQnBd/tnMsve+xfBqcpzC/lb49hYKWJL4bqwH5bgcJ1vWkUHHUMFhOS4PoQCHYZHVjJYHozY7nlPY",
-	"TcYbWkZqlk/jlpOfbZTqBJUTbklQLelWXUdS2Mwjp0dggmChtBAqH1XsplZ+NZAVSd4IxzVU8JnkPW+n",
-	"WjxdKv+Ox7/YJ3+2R7YUe9bIyaO75GGBmtIr7l9N2T3PGcYm/IxkUP3juirAx7ZFWUEFHyJv7o3ydtUJ",
-	"2GYDqvMhFecX64v19wAAAP//",
+	"7L1dk9s21if+VVB6nn9VXH9arW7bSdypraec7k6qd21PP3bs3akkq4JItBoOCTAAqbKc7Q+Ty1z4YssX",
+	"WzWXqy+2hXMAvgmkKIn94hnPxcRqUSSIc3Dez+/8MQplkkrBRKZHx3+MUqpowjKm4NMp02nO4J8R06Hi",
+	"acalGB2PzmKyoLFUJGJE83nOmciY+RBTkq7+nHNBCRUZU1yq8SgYcfOj33OmlqNgJGjCRsfmjnDzYKTD",
+	"K5ZQ85SEvn/OxDy7Gh0/mkyCUbZMzaU6U1zMR9fXweg8MtfB/VKaXZW349EoGCn2e84Vi0bHmcpZ9c7/",
+	"rtjl6Hj0bwfl+x7gt/rgPIJbP+cJz1hx+8ZyY/y2es+IXdI8zkbHTyaBWTpP8mR0fGQWnnCBnw6Ll+Ai",
+	"Y3Om4FEv2VyGXFZe5orRiKnycf/job3m4fmeL3Ztfq1TKTRS8kLJWWx/HEqRMZGZf9I0jXlIDYEPUrzk",
+	"/3+nDbX/6Pm04sbwzDrDvBGEKSVVQEIpCIvJpVQJzaThmVc/nJCnj598M4atsXczD3v2LtdIkFTJlKmM",
+	"4xuEVGQ8otGmBZ3Y606keM3nQo6ug1GoGI3klMF74SIML9KMPcx4Yujb4LniTUKOm+H5PqNxzLzf8agP",
+	"jYJRIjO+kJuufQFX2W0xe5WHudI03vS7V+ySKSZCTs2vcp1TxaV3vQuquDm4034Lv65y5s94BotF1e9W",
+	"38egJGLx8uVOlmusEuzXgjZy9o6FmVkv7sXLnOHmtfMJjeO/XY6Of96WY35tcvJLNqcZX1CiObmkcUZJ",
+	"wlRoDu/qIx0Di0mdyWkueOa2uefDze88T3wtY2mOTJSz1f+WAVkSbf6iuZG2bouJyEVISZYvJIEFECYI",
+	"05Q4cowbrLpB1N4W6077PmZAzkR2rDPnOju2s5u+oEbDrTMcz1hS/0fXMsvNsM+hStElbI5Tqeua94Iq",
+	"SlIWcVXVtb/nqIfZmIg8jg1vCEmu6JIkqz+10cDmz3RmSI8KZF2z1rYL1l9diHc3Yh7mMqPnC+oxEQRJ",
+	"pSKh+bkckwlhmrD38GEUjJgwyvHn0WQUjA4n4yejYHR0aP7vm8qTSl58lik+yzNZ39wKCz9Gnes+HgbG",
+	"OsiYMiv55ZfXPrGe0PfneKdH6xR4lidmqRcs4pFXsmRsLhWnlhv7HXDDl782SXEdjFKpQiYy+o71v9dF",
+	"+Zt1iXEmMsXIw6cTsiSHk8kEzn6qZJSHmZzyqD+P2iNebNWTiqgoNkuxSIqIUTWlmzURXCo9ImCrPWxI",
+	"SG5sipgGJJMR1SSmGo5EmrOIkZAmM07xvDClpaDrB6J5ACok8XH+91IpGkn11lyzzh4xF4z23+Tn5nJg",
+	"NVrf7SPfbqd0Lvvf+4LOZf2mX3tuqWRibE0xTVjE5f4EucAbrj6hEIC7GlPPrP2YULA0nQIzW0g0fEeJ",
+	"kTWKopGoGf4wIFrOFAOqxquPZmuJ5oLITJmb6jA3R5V89erlw8MnD8Y7aJcG8et6whLTbbyPHU4qhgZ7",
+	"T5PUsNXocHz0ZDKqSqL/+csv0R+HwdPrr375ZYz/fnT94D/+fU08BaP3D+fyof1jxEKe0Hh8iv+tfvuQ",
+	"J6lUGbpuRvKN5jy7ymfjUCYH+kqmOjU3PLC3gFddM3Jqq354VF/yw/+4H4uWEZ/LdTXzloarj9IoF8MS",
+	"4eqTucyc74py+Npn3pzIJFWes0tFHm/wEDbo0p2cjL5m0JaiBd8SBIzP0EBTZwrv7PybjW8n8oQpv/uQ",
+	"KrlgLJKqv/yo+iY+5bibj5PJDH/SbxEvpFH2UnOw/DzyzFhdhQlOliQ1f/jd2EZGhoVUzVefxt3Olc8i",
+	"tVtZc5rKPfS7QUGVRT0kLHjEK6kq/LC3X+13dnq4OJt96v2s/V5+54btMT7lje3Rng4hF+T87TOjQFlM",
+	"BMaJjAh8hXEec37IucCfyPHQ+1lxlRpv1r6lLbu5t6Hx5s35KVl8A9benAmGxzSMwWkZ7ycwcc3rBlnC",
+	"hf146DWl8PQO4hnsZ8d4nN6NouEV08b1+ez04mellLZQRbeuUdpZY6CwR53PPt/ox4kUETdKxYY/XEgj",
+	"kULacMWoCL2bh0+5E8neGAdK+5ot/uTw6NH48ZOvv/F5EYeTikX++PYt8lOqr2aSqsgnKzD1s82Bs+yw",
+	"HsuIScJ0kU0i5scxy+QarSOaSQ+xr4MRE1NzFqpHaCZlzCiwH3ufKqZptNF4OSsuvA5GV1Rn1JsYW/0j",
+	"zngiSbT6SAkXYZzzCDySmsDzyro03Cjs0hA0Ett4zF4wPcLY0rSIVvU+oz/wmL6gau4/oOae4Jmvv/9L",
+	"llENiUBJFIOUl6KRhChA4dBDRrDPMqwsVC/gYS0rcXGt9cWcMpLQpVSEkoQJqTDW0PvpGzZB8YSZfdBb",
+	"uBmGJj4Ox5tJiHsAHx8brtYugsUVSDJCMwUCDVN6Tk/3OlfBSDPFPSL1TGcMTtiSAE+TkItQFueN6f7U",
+	"YvqUvYaneKW6mIYy4x8KR3MtXhytPsVUMR1gYkWQ8noGTEXjeS6khqNlFsy01CQxTKLNfjGdrf4UROcJ",
+	"jVAUNE97Q9AnkH6uULIqDdwZr8iPtbfAM1tSIyhFn9vwBpM2T2T1NPm0zClbyDh3W9bwRW7OnMI4oDvB",
+	"m7M75nIXauwwxW7VAmq+g3t8/+xiuflDu4QgiaZgje/oktVvsMGvLV+k0xEbPPzk3cAtPardWdHHHetM",
+	"0eESnSkl1SkzisBDdhnnCZrDW5UEXNq71cXfiUwgZWvM2pgKHsf02Hw4JFoKEktNstXHLI9rcq1aUlJ9",
+	"U3hEUKywXI/3JXVGI3mSu1RGfV0L471ElCzJjL6j0xSyFLAmSELHLMxyRaspPSamqcrZzDyXhhlfmH/Y",
+	"24yCUeU2XjP4LOO/58y3lDeCrD5mLDGaIBeUxNyoq6gMgYzR16kaoiq84gsaUb/p19u5lMlMsb7yBy8O",
+	"Kg/3brt9zxOazDgmdLZae7mmrvW/xKuurztW0CIStn5AdSfsj70vXrW3HdOkRpWDIqUx6GF5yUMOwnoW",
+	"58zLKRX7zHM4rTO1UdGYO82poOCkbxcw9thy36s8owHkIuZUg0OyjdYt3manJPCa49PKt1YB6f1fuDD4",
+	"o0LUG5Ox+2TYh9v44ahCgGIPfJzzQy6cIVQIm/fGb6Vqyt6HzHALjZnKqJ7qTIa/mc9QZDHl4rIIj6Ov",
+	"S9U01AuUUTmN+QdqrDQWcuDDyzh/J6cRm4b0HYUCRvBk8PVg4UlK8fM0NQZfVEsNlvv8I7WMeAPRtKpb",
+	"1z8KtSn0fsnCK7q2qr2MSeCdba2+nXJT+9QUrB2f7exO3LcqWdybN1MQ9ZBsaYx253V8JwK4q7X6rV6j",
+	"splODc7YWCF2XzjlJgpJ0OHMZCRJ3cDorhvxcwISGl+ulYz6BfNYAahFehvcKG58md7eEaOBU6dmS435",
+	"apnboxvQ8Xa+mX1h3zZhuXTBbHkO27rGbOco3yE0K8zVrONw6Kkw5k99h9f91sZuhlJccpW0GmdQ6+wr",
+	"nH9GYkl0nkhyNJn0jqxU/RDPaoy5X1134RaURV8tX8OmTyur3eBYVN7bPbb6jMCzr+VmNB/nJXFJO1sQ",
+	"5THtcA3Kv/VGqfvCsmhOSyxAN14WRH0oMW8BR925V+Q1M6rdBi1DmVBNJElzkUmyhM+N8pKjCfyvWYC4",
+	"sxAcTpydShExwkSGaVGwicZ90oTlHuOGekklFjyjtx6ZUnJz1k3GuLhI7lZqzETItli8bz/NMtcqjt19",
+	"N8Wdyq0ty56ah8D9vc6IG5hw7TjDXTYswSyVdi2hWZFFoLVn9ZcG5/zfoBI9JjEXvwWucIYRIc1/gD1B",
+	"P8RyXg1tVBijxmed1CuvXKNJ+VXQ77VbvOIbZ7/Gwtf5yLtszBx5+gagONIWVDrH+7+gl70eLplRzQbI",
+	"ZrgMWMI0PPj84uQYaGxD9QsqDNXB5zeiFxNDei2jJ7iY50J6c3opE1FLkvgsNk8E3jMrgFiThMrgxeoj",
+	"LRIrs5iHq089sgSwK9Un+iiAzWMeA86RjrWoYGv+e2wFYzmFUmRUEepKz2whvTZG1eqjeWSPcGBlCZXn",
+	"+d+irEQeJM6NHvU0oSIftB5PKpIL85AxwfYYEVI1N0pbFjv1EggdymTGBZ6AXBi9X5QmQ8Xw4wfjegn0",
+	"7TSktJRU+YgCEe1TFp9yD1EitshZvIt77RK4/fM6bIuQ2sKclmjbZa15BhE4xu5mQfm6djmt+wWLrgaK",
+	"LllYdJnNeGaTPxH+K1NU6CJIYjZHhUY/p+YuwUhmyl+z8YIlM8W0jzDWZdwYP8XLLpRMMcXdT8EMayeC",
+	"3E1rNa4BKOlM0Rl9R420hs6KzQ6we+2gp+ayTm9Z83I0Ofr64eHhesXL4+uHX01+Pnz49Nf/dfjz5OHR",
+	"rw/+feQlSZGF9jjTZZy3FxdvUWfRro9OPLo3ILkA7WQkudFWqI8oVoqsezVluLbHur3+dRFzrcRau1Xa",
+	"C264W/pkjo7Ytpb9Hux5FtvW8gSP2+ojPYZ2shhLvxjJNUX+jSj0pBumHd/eaeqKHHb9/I29zOtBlHFB",
+	"ny+BNPCTTfCkLSgIfely+4bYNqGhaUgNZTDs7rXUhuzFscv3vrYLHTYsBfAxNFNEYOOuJF+BGbD6Sxkz",
+	"5wGkLgvp8/hb8ObHk4m/C+bwqFJ0d3T7RXf1iqh18m6t1PtHXFu1c3tcs67da2L+26NvJ97mqLvfYbfY",
+	"xtYWf2/GxbfqO23uYXuvca1julpfylRCQSpkucI0v8hYt5kiFzyBRtyBwRRuotO9boeMdwVtkCG28Pa2",
+	"53uH52gcDSNBn0MIBMIgq09F0ATeOOPpxlP5E09lhbJbJ6zgGbV2Dny1xub1L5cqFzNQqXj97T7TOvGX",
+	"pSOwFsjGAvIpX9DNVfOVavMbbqVorxr4IAWdXklFbdZ5m3KY2m+DxttvYi27ia3FMnvt5f6lNHZ5bZnY",
+	"21tcvTWln4Ryv/XZ3fh0h+yEKZMxec0FWf0VB+RCcRHy1KKLNLmjwEcaPUuY4iE9eKbmTGRc0IPvcyak",
+	"nj7jmBlqFJVg5Ab69itycVNTr78GqclqHexlvfCdqyNv4+R4l188t7JBh0fbY2K4qMntWZUbYz/t1uUF",
+	"UwnXPmnAoKRxY1a1Wvh4HYwusbyI9ddPriDJo5ziMh7cDf2Al10HozSm25R+mau9R9aYg4qaV6uoOQAH",
+	"SukcA97r0fSYimkRIhtgEUbVKj5nhBq+PXaVrVAXasSG7FhGzOY82nIVZ/ZHvsXAN9iBUka3wGtlOmUK",
+	"S0hTOu9Y08aM4MbCJHz1adE21E9lbxG+YNOZVIraRTYiUPnqTxGBUIWLMOMGjSaBheGweSKo0119Ipgj",
+	"4ZH5d0xtPCXY8d21jOXUVgr7k/YDB19k72O3MdsWOGHSeA17XptHp0HoJvvU6dRg+KoEKgUIvo9X/lmB",
+	"4RzDGdU8xCVANdmCig9m5T6P0J6Z0J++t6XHalpPXu2IGLQuHCOqphGbGq5aZ9bzU0gKlrG+/h1IzWf7",
+	"8XPstm0WbEEjeec5VBkgDXGmGMmYYGpMnjvsIaqpQMNJuzZAqh3QjSA0pQqzdwVy5JPNwJE1jCJkwMoa",
+	"27jkrBSpDUWJX2zlRuy+f1u/T1BdoPflashZvlo+4/AJSf6/epjv8Gj8jT/A9/XdRp8uIF/a4kds31a7",
+	"KY9qNfWCyyo6FnnNyZJiRx1hmgXk8eTpuEzn7lugedO51S6cP/sGXmaCr17zBAoVb2b715QVhtBSJQsj",
+	"+2ZCaJuqvoVjua0IW8GU26m27W45oVx7s0K70sWJG9POLxpiEjTyRiWqX20qrSyu7XgWCAbPg1zjQm9U",
+	"uIqYaeL7dffjNWW2fXDHmt2BGmzZxQm93mtxJQpyv7q284iJjF9CklaRS/5OguNgYY0x+8hCHnFlC94q",
+	"YGSl5tFcTGkYMugm9vYN8nj92T+x95k91onUmaIqZujCFDL7oop16C2kg3659Xs/h8Isc6J1QMKcgqMg",
+	"BSDLSn1Mfs9XfwECHyU0Bk8AUqxGWwfG9ln9JSCPPc8ZlHXlogo6G2xRVW1ox3Rmj7onojvLdUhVtWIQ",
+	"V5dSXavkqrgeGc3ytuJnnrW0aDaEzlqjuiEiFNMGNQheW9ZI45CKD7igDcXqDYbFFRWrLvihs2TxooJ/",
+	"0FBYFp+1T9ixiuV6XfYutmBmUC8e6+ay+ZvpWBogPIfFZBvz9aLo37Y07y+73tpfbJRa9dhftZvILnJN",
+	"WVXJXKVNlYzVJXdxUXs76u0wUz/rp8QD9mXVtA1b6zH5iTPBhC0TUSSjUIAaygQRLjDZNmSn1NHE2yq1",
+	"f4rBEajNN2iQp+c+Vgm1tpNHhzZFphnhIuIh1tTU6NWTSvdwk2/z0O8AfNCazKg3lRUyoXrs+x31dqi3",
+	"7vO6oxQfQErbauKi/mwwL8zeuIjODnZjbEMeoljgDCLozrDCqnYaANgNWGy5LgwRlGp7cXdLqAvxHPpA",
+	"UPTQYn7l5PasQe0Gjbr4eqDig+Yx+XwrEC5cbbvnqCNAh18vdwNQVAXRtuHh9X5KKNKf1niwZSsqS/AX",
+	"ovr8gLmiGd/CwMBjwfSP+Dvv2fbncvYCd45tz1HLq1ecF8SxSW2+tm/DTpGi3RItIqXznusaYJaBRzrv",
+	"PLlg7cQOmWjqW6RVnj8jZvncLzFeO7S3XFNFruSyR2tSXcragq560KtCEMdglp6+Y1eclBqHNUjQPPvu",
+	"IJaIaQXuTylDyjfvFFHt/sfukqoFq7EMldIQAEFi2gOm8bpr9a0IYbuLytJiPPRls7yScw03CdCfyGuy",
+	"JLn78MKmfAV5l4vMD5d3yxK20Sofu94tFZAwX/0ZM22dkVDOFBXjDtqeb4O7WYjdIhN3WJvhdrRZAPdv",
+	"otrSR3GSt1ja06fdScKmCO4reG9yQMzwAB1YXFK0JZH6jCxvIccO0rrNB7OCti71fGKtGHdTrYabNF/K",
+	"XgXx1QSaZ9NYIuJnyFRIBbR9RuwdhbgnkGyBJ9bm/ifBYXA4CZ5MAsO5hgaHk8nkVx93VJwyTyiYJKuP",
+	"gidWLsILQ/vp3AOudpPoaf7NTKXK2LBtkP0xbLZqf6xB5PZETy27PG/acNmtObPaheb3DxH4LKYO7aWX",
+	"p+jQctawErBdrb33cxN0amt8owCH2w/67BRQju36AmLW5AFCg3UXf9gJkq7nD3SPkFzZ2bgf1Fx9J360",
+	"i7WDmpB2ZkNoo6k/n/ll8z7tjQWn1Pa5ii2nMSrWD2TuFZbcuaKqKGdCgqC1Debm30kas7bKqir6Q7X/",
+	"uO/vX2cy/M0o04Fmj1SDdesQcpBWms6MmNG9ANbuqF7Bg5iNxgpZ2tBXLBXTx+SE6lASC9cXk//7f8gL",
+	"838v2VxJb4Zwr47IlkDiwLHJbWssfst7kXLXAOEQgAddxRfeYKF5qSa/1qd2Ih07K3zgbA0THSyP6ecb",
+	"F3xdaRW5XdzcKkh4wwQtkbmgQBImjOeQskuVnNnw9pbh5wISvBuS1+1HawzipiBx3YPbwgcy5SU66XSb",
+	"3IfXifpbpiolGqQEPTQMLGAyoyD2aV51fXP7MLe+STsGzZCDV2/SCGKx3ULDwWCjHAMSGyMTsiRPn3yZ",
+	"ybrtTNYOo63RCluxu8DqmnLh0KRDHPtowVahKaz4E1Cp9pX7S2laFpDCTdSYqaYxIpzX/wzoey1Y5/Vw",
+	"QxUOuxq0rSq5MujkvV8NxmYIVL6I6YwLeTOZ3i2HCdTernWkpVR83mcuSr+J+D61Yp9Qbk7bVK2OyQKe",
+	"dxnE3L+ncxXXX3fIWRq3BcRVe4uWF7A8MTjqwN5nZafZG8jqe0wfLG8QVLem/9kYKJlfl4yfr8n+pvDZ",
+	"nKooPKTf5rCtmZ1904YF0si71IBFhHRWJsRIluVH751KqdnoKkpsEfPwlZo+HsPHdYaO39JYqlPmCtI8",
+	"Dk/lG4/QjKXavBhaTv3DX7SupMHBja72LXu2y/P8aJ2ti6rTbV287SNDQ4cndug9dG97JgrX1nPUFyUJ",
+	"molSbBN2hMTGYGuiB4QJonMiVcTENnXtPpZ1S2iLa1TT5hv6+9w77zpHZo3Q3VE8KEMvqdjv4sqOd5MP",
+	"L/Pm2D209Qf2byE4ed9ihj5gNl5DvM04E8w5pPRq9dEP1eaqFfuaXkNiuxWKx9X/dYC91etqW1p4tubp",
+	"Xbsbb/go1K1VJzg6wpxud966kV4tMRR/SmDrOu2bUxU3cTKOCdOVOtrqIYkZSXMt3TFZ1mZwLpiImPJD",
+	"RFQ6cHzTp28mfL/1Yd0+3r9uqmzk2YqR1UsT1hMBlTGZJac3Kt63SA80RIr3rPjPyB1NOzfsmgPw2hbl",
+	"RU151Mw3bzmp0Wcy3ZCXCpvfGsnZaQBUBXa5d85hMpkcPoQZHo8Ov/VCHtD5Nl2qttRrfWKwgxgvzJPN",
+	"h5xNQfzgLigfysE8Z9Y0xSm+hbavFyIEXtiV2W4TWW9z/j0I3qiPA1Yf/1oiUVdG4Rc380bqHKXXaVXZ",
+	"q5ZTWk4watQhdE/1Widxq5QaMEx4W8Cdm8KRQ8m7ovZr7zabUwb2gdtUrDwVGRgCQNgFX33aaqgjooCw",
+	"HbAVoN8Fal0juevPi6bvbXEdyqTERiG147neK2zrAXRoiUfXCsdqu7K2x9UXLwm34cC3ntfOUct7ZNbe",
+	"vDk/JYtvIAI5Z4LhqQtjiBqOd1DD1akfWwaId9OM5RO+3nT/uhzePy15UY7/SKUicFeAM6BzeUxoGnPI",
+	"f0NfPyCiWcAmYjZX2UE6MK8m4jKwud6YahKvPppNh9y5zJS5qWUanDPyBOeMbA2AMvA4Pj/iT5+ZYGs6",
+	"cgP7t7eX3pVtvWOJ8FYz8/V2Bb9ttmLHDP3PwfbabHFVjCUnm+3+1SymVu4aKC9U49TPNy301uizC8UW",
+	"/tr4AYysSxpndIhx0XYIg+ZWsgLyud2cHTzI8sVb/UgjvncyoOqqB3WDzwNDSQqD8a0CwUYNEJTE1v1q",
+	"LLSCvwVEYwR23SUrnsp06SY2S+Q0qVy2rseI7bTbFjhxvedgR/dwl181+L7UNmsb0kqabZw0yxSOsTcc",
+	"qhbXC5F+Wvujdyvf2PuoVhyOYWyGZ4aXIBlW2jRrTDf2+yxDz3sLqsMlEVO4MOhkpegOJ86Nh/OE9jc9",
+	"nzspUVMNoVSK6VSKiLUFl90ChHlSzHz9jj8YLhZ2j4xMoGCr4uUqpsdloBuQ1eMwj42YKksUYXsaMW+g",
+	"o9ooqPwiyo5mgjsJAkCeysYIzJPQXt5XQm0bA78LV7WlwmgLZ5TVQ1IuVL7OF72d1jLL5mSYTwL+3QsG",
+	"b0febWPpuil5HhLuOSqrrLyrLGz9XSCUGuaKZ8vX5o4WkFb+hh7EjFHF1A/Oj/iv//0ns0NwoeF6+LY8",
+	"BVdZlo6ur2E27SUa6QglN3p2cW7O0o+Kf/gAtq/SeCAOx5PxBCqqUiZoykfHo0fjyfgRgtBewWoOFocH",
+	"WFuKw+pY5gOfc3Muv9J5kcV6QJYu6vaLMa4Nvaj5xXlkDqPhL/XM3tk8UNGEZUzpVjlWXuIGFML5+2Or",
+	"Gt8Fa9b3cvOj33OmlkbSUdjcupOJ5O53yDYuHVG+Rz2uPDU6xY6zRWmskQhHk4md4JExAfSgKRgbZgcO",
+	"3mmMkPVbtaWAdVyAf3wNhdD3C6ijYEbi5wVn71xI1bYR+x9WrP6gQLgE5s+ThKqlhUezXAa9FVYMZHSu",
+	"ISePmTJoYdXdDIhJBw8PEiykQflpx4/TmEDQmbjqDGekAtowzie4ymcSrwqIrjV0I0cFiEIGWPaxJF+d",
+	"vHk4efrAx/Kv2JwDTOYzV6u9M9P/WuBSfi+j5cDMYBFY60LNKv4b5kMfA/4ddfOMEmU3MEKmO5oc3sLj",
+	"X9Ufui+nnxjLyhgdbvS9h82vAxC7RU65XfL+JCPAHNVEyZjpdkF7Ut5rP1nrk5ZFMZeuCctiqy5prD1Q",
+	"SXvLtV56/izjv+cs86j5dVobix4LNoeRatQ42rDxq4+wOY7SIc1oLOeyl0wrRdjjyVNjoLNiBNKSEvae",
+	"64z5KH+iWIXw91DcONLYKvA+Audw8If7+MCcmYGOu6EBoA+XjODng7VDf/AHj64tTn941YtBfEyAPU2D",
+	"sMFmk+UWmMWVlN6yfroddnnFHLqJJG7eSTe7QJvYTZjmJ/bOX0zzuzLNLQW6TXNamuYUwdcL05wOp8QK",
+	"XhjUIn+dz1hhB5ElUczFgNiaYQ529bcPxuQVS1mG9hMEriRmP2OScJ1IwiOC2ZsFbA6u3OjJwniknbb5",
+	"ieu7vG/KEhe2haocmhF72uZ0cNu8/fGv6g/dX/paJkCF7TihzTzHQ1Goaa/8fSNIAbJCDEsC0LfOpEZn",
+	"0s45o2q++kRWf8U+3nzLBuDKLXT3rXPRc7fZg1DxzZa0OyirGDfKMsB98Moya5oXeQBNY776RBKmQhox",
+	"Y/aRCKq4KojIUIPREix4Bou6VboPL7Ps2PJ7I66eIQDYIGyGBOolKSKqr2aSqqhVTNSRAkHZHRplx96n",
+	"imnDeizmc9BomE2B5AjMSBGZ1MckZVrqgChGY8NX8BGSY4Dcl0gowzWK8vzi5EFA5CVADxBJZnHOyFfR",
+	"6lNMFdN2BGUoM/6BYv4KcBEiSqLVR/oAJ8lliml7Y6phLEvEYHwmeXx0ZB3UBKZ0kcs8y5UkONhAcakI",
+	"jS2WCipumPfYIvVOi30b2giFOcFulYKY4yztONAPUuDwTVuq22aHJkz3tj9fYNOMP3pS0NgfPBkBLUtU",
+	"xeIz0trs26XDkTDE9HTF3qhYL4nkOXBnsMWDnDe8VZUylQNHBY255ro8c+x9KlVWlOj3OHUBcgKNYXQi",
+	"jBIiS4KDNkFSPzr0SuozfJI6pYjotp/h2JtKH3haJ1JRcAbotEsPSPAaed4IMv7AUziIuSAnr99CCj2j",
+	"s3gYIVnGJ+GcV6lndvvk9dtOIgJK3sMecdAG0mqrU/ujueGXWOjdx0KNxgDq+unf5lY26LxLQLTOAl+i",
+	"ovclKrqBI1okwqYg6WbBYAOkw7HFlyjpHUdJW7hmIO2hb8UYHc7qvEnbDzcEn3PtG3mGGw9wqARqfAar",
+	"FrB3jpgxXHBX9tAjJzhoHkdkoplpfAFAgXY1YxAEAEPwaNKd3//RirH7pllgXXeS3ccduavkfuvTB87t",
+	"V+OHfXVZzxjUZhGF8Yi9We9fMF7Uyh4YLpLDhot6MAaWS9KyjrWnEJPCeHKXXCU4jxZ8DaLYgmtIqaCu",
+	"tBgS85yqiBJBI4o/pfF89Q+Bo4PdfEVcCFxElqRMq2Bdbgojh2OKyZlvIDpUAOWiuKw5fJrgPJbvIPEX",
+	"MchUVcJHHq4+xxWoeyhNz0squTbF2+XbygLOhfH+WUsIhuO3w5juhqyqAKAyZNSohOvOfCMEygF9vuTo",
+	"veyw8+rNbi3gsqPPXS62j9dt7MFcU4VDKxRbyJAqYz9xQRZMhEwN5o1XSUJSJiLo5KpVKYFVtIUZdVbM",
+	"FzfSIzFHTlGcvS2hd/XDsZEeM6qZkz+YBcvJFdVXrT57ZQ/voRwoFncnHnv5eLNVkdf1wm8Clyl3NHLY",
+	"CDEXvw3CVrgWRahRJjlnwkUWzRN8jOWRDgc0ZGnWZQs9njy2bSoY6vmOPD6cmL+YA8JXnwLDfLlefSLA",
+	"hnCIVp++c8GiJSWZojP6jgLmmPm7S1pAzJfpbPWna1OxhQeP/Dk6XGmNO2+Wwxxk1+0qmkqrhFe/OAVP",
+	"sY2biUxZOIp9Gep1nlClGTFCpHjMDjwFNraVpn0NqoBkNJnx1V/IxTG1s+kA18ZcGbMwy1VLOQk8ahi5",
+	"dfep+6oO83lR5mWHTqtuom/CWu2IihW6YB+AJ508grr/gISKUaN1bKNOS/7xBX9TNPLc2N7+XbaURNg6",
+	"OFj+FQ2hUspKl0F2+j9z4G0tl2RJYBz96i93xrQVkbKTAAcpUwnXHZG1VzIOQKoGLpGGgRW8V0Auc4En",
+	"NCDx6mPCMwCLyjWK3aMjdClompJYGrsIVVYi0csOqYhoJPV35HcgbsRCDkUWRHOWpDjvQDO14JFULTS+",
+	"cK9wh3ZkJzqJW5/PWMyN4YbfD8QSq79sMabhuGo5JsTGdMY8ydc1xuBGXwwQb33hbnTfbXy70D4G/llM",
+	"jN5O5VBJcbwbDkHvQxXUhcb86R9ZOAUfDxBmZAKd1oqFfMbI48mj78zRNDLKBvBWnxBqgoCAtWk5MKIe",
+	"e42oU6pO2ff0HXWb+FlryoITPNW6VvyZrR9KgGdUxSDlaBgyLUvDu4MRKmCEO57Ot0y9LKTAvZSabnmd",
+	"9upguYi12oYWH7pXipJANaSIOJZfYWE3DJbFSAu9kooeQ5M+ZC6xDIxpposaK1tZ+OjoQUfCcygKDu/u",
+	"2CfcUQqzg3Vw54ZqBLTDhsraBYmldwXpLxUTmTFdyfnbZ5sPdEekuG5NRlCxKJHhbFQAYjTF8K2zskYP",
+	"UTsfTaD+D/JiqcrZjH6HVT0Yw7UjuoSd0WW+x0TZNw9aYzol/90gD22R7Dq8FQ4CsKlBayh6GGTGAN9S",
+	"4/8nsEnD0yVLohmZSaUcmFDBFyBv/GnRCxZxZRT852hiY2R/EIJdOFQuCD1V/aAK6QypPIQ7CKkI2Z4Z",
+	"whN7j8+VFnb9QwUalGIpExlXAKLqCNNNCxaz0JWU7hVDglBlRIuDFrM5jySBoe2u4MBlxCEySedyTBDd",
+	"jWoIsebCjWO/4iFWrxZdULYzakFx8HU5rcNYiLZihizRdLB+AaEkosoZqN9BZwoa9qgyhHTBk8eTp+5t",
+	"MA8Itei4ajlTFq/HWieQOgRd4O9zOAMInguz1ffPEjHLOnMkv2U7pOsknCG7DORCAhxBLiBO087+OHkT",
+	"GD/vbpJBw6CtUeZvWEtjmEOQDOqDJRFczHMhAXbDeJlURLSCm1U0DyzJEjlRG28UWPG4iO3FlulWnwhO",
+	"ZCVnujx/aFtBcrxobMgFoTk6tAnVfIF13kf+aP8P/B1VF3Yb7iGv4srA4rl1o9k+3BnIust61oOaz5Yv",
+	"C7Cwzm5pe/GBJXqvlq/29tUzXfS9vKzJu2MMUyIAoIplgAytMIKr8xgioZRcvPmJVJblY7rXPMljqp7Z",
+	"Bd9DyBhcGdhJ8o7YDjephe2Mg+6YpNBmavWRikH48C1WwgAgY0OkpFKR2szUzYyp8zlTPJK6v4GRSmVe",
+	"yyXbsbm0xpyn7B0l9DJnijo9XYxjgMu9jAcrucfybm0s8xfec48C6RPHbG7tRGKHFHdzoC3oaY0LnmDx",
+	"QDGHqGjcZ43wQWs8/6J4xvB9N3VYiDobbAsT4bv/LNchlKGVt6pMSDysTLsuMZP9d2pMDtpuaR5ZYMwt",
+	"13WEo9G7+pLkln1Jnx1qRsFk7bgZb0QBjT1YDLg4PyCRSTHlf0/Ep7PiwC1oDCN1SuSUileHzhpktSuq",
+	"YWkB68D41fmSVq/Lq8gEMAzg6EHRUJUL8vq/vSGyKBUCt1Apqnt0WF2U87Lun5GMS7uTuGCxL7cUGHQs",
+	"Cc66zivAA/00QTeyxVlc4R/QBixJY4Y4F6Ko6+vSCm/ZILxy91m/LsqeldNaB4K36CBsUNgAyzV0wboE",
+	"6o0pRmoQJsKiXhJV9GAJXoaUciFd9ApGLBjZI41ZWuYWnhcQBlhjbv0mgMJ40pWwumVWuTnhc0eJrU7x",
+	"cxOZLVnlC1KZothX9hyUAquHp94FafZsrow1XAye/lxZqD5i9h7pr4qUc7FhR7zhCkFjBo7GoqRiJydV",
+	"keC3VWFY3yJso0pVkZGl+yNYYp3eThUo/Z8GRM/ngqwh6+eaKnIll20LcMNA7iFIQkG3PuVctwbBV4fd",
+	"38arqISKqOvGcLxsewCAkb6DA+DOg73aOg5j8jrXrjYBGkaqyluUsFfgSDx60OUbFKPs7qFzgGu7K+nq",
+	"2K6tgWNg7IVySElfSdofkvardcH5oA9O7SD8cddWHr7B3Zl5HXyEdt5AGfQwM8YdDL+h7t80hH7Nvvi1",
+	"qZILxiI30nsDhu1m1NqLyv2+gPvcGrgPBsAqO789TuxeKOcF2b/g+dwlnk/JBO2dwBU+GRThfBAW+ILd",
+	"c8fYPQ1mUQwGR+mDCGdI7oZxjnVTZpOUjKlCxN13xlZPqJDHjWyoRvhNf7nSW6Ze4ZpOWXy6N1DUvfbs",
+	"itVcyeWW4JgAnFN7fm0c7uh2ISodxVobWC2bDaQLIfTJUWrZQbKYI4Va2WB9SmEnGEhxBNj7kMV9uzYq",
+	"+X9fzw3TcGTUGdxzeEPppmGqFiIay5SJ90mMjKUfystLHrJIhlB9MdapcZn0FWNZEo/hv4PAZb6P9fsh",
+	"8UyZII4I7TxQTBRsC2MhWP4ChBhkXlxr/yZ7+bVNEnxJx9MBY2E0Ziqj+tiV2yCkgDn3EZvRdxJEaLL6",
+	"KHhSParY9Hr4oE2qmp9OE25+9U+exAe27JXAr6bbhzqXWNYSsVqsrN1IgY8HiVzwhDPRVUKz2VI5oRHF",
+	"qJosBuG5lbi4d2DZp5zIF1fn8bW301ZW+Pmd+PrA0v3u/3kdhgrdbq+m5UIqRAS4oksnxq7osuMUFNUo",
+	"nfmWeoLFthfZIHO7lirvPaS9fS7COIeenLKCiuoxadhSGyqq7mUwyO1Y72DQ6h8JU3KwdEWlNmlzX2xP",
+	"qGdA6dF5CnWsMJVIZIpmhgLYf9aRd3hdSvH7V8iKS7uT+FDJJzeadHg2U1y1qdNmu2LJO/ujOxfhhiEY",
+	"4E6jQ+4F7ig61MkoQ2YVbDgPYQ3Wyyi7eeWgCCn17nS10WYMAKG9JStNcQCroYN6wxsUK+EwsoUMKdRg",
+	"VfGmvCUodmW3zIh3wA7PnGIcqE+zqCHaRXocRExvzxRvEenU4uUhVxgLKGNi9ZFuUEYtERf6r8MAM278",
+	"32F6HGS8YIAouKZCSputgx0yRYW+tJ0ivTyzopiFxkwQ2/UqKlXUfaZn/lR/7JchmnflPNUJcQ9madYZ",
+	"EriLVczl3WZsIjTMOn867SYkoXFIxQdayLNOBPvart1Dm7m2vjuZiVnfobsajblxFQNPyHwhjXypDjXs",
+	"wb9WEteKeb1CuKxKCMiCxhIG0rX1oUCS7ugB1KfXr2HvaZhJsnAokNBWLgiGjAMSW9gEl6Wxk/TsoDxN",
+	"nlpME98B+R7u8bbSR/GvGziPUdB7Yx+HR4G5LU/yZHT8ZBKMIGptPhwW9+ciY3Ombisi4oj2FuyDHmGR",
+	"51avhpKLkEdsmJ5N5CAMrUGLRDX7vTBr054js32lRFAfi2zRNTEbUelIaa+n+Keplb+H7RbNankW25j/",
+	"zfVf9Cybr3PcgU029QH9WLc9KnmtVy8fHj1uR9V44XJan+nYElj+nQzWuTsuA8KV3rHNZjabwTvMAZR1",
+	"+7QXrtcYtztkb/Fx/7zlOm9ceclNV+oEPmAACdB/cUn4YzKZTA4fTsz/Hh1+SyR5dPht2yJEbsy0NqPk",
+	"yG+TfF5+KPLfPfA/F+4grBkdbX5mOcRVydiY5DAPOgdAsFpnVGGSv2IpyzhIB4tEVjNGeGQLo3CYECyA",
+	"LGuOEk6LA5wnHCqw4LJynI5tgbAD9yYhjcM8pkRmSgIs1Jj85JCf2n1gNJIqmeVOp/itxeq7b84wrOtO",
+	"nGBrS9+R89v69IGd3upYN8utXTY7fD5YGK3zELFZOoBZpUZOZ3jAHBt78Othcg5N0wLpx2wwUSi7Mkqg",
+	"QsA4xpoRqhJanKwxwelQ8JdLGiNgn+X/GOBi5hafRkgScqYUTL6O611nhAs7EwWiViTO5wgXqIwG+UBV",
+	"7HeZL2D+WE5j/uH+HqHvpVI0kqrCUrd4igyrXCCn+M24cPWn4Yuh3APgsQo321lTlsvjHtzdiQxhmNpW",
+	"UkNFouhbkviW7c8gd58ZaRVLz92BHAYGwt7NpiYlESxkmipud1rnMMNIyVnD6esg6cYxlLWQs7+5L7Ag",
+	"ppdcYJ1aMU3VSiOrjlOqV5/cuFVZpmAjtpBxbmUOtJP6QaRxUMxt8ss/y7zLVgbFeZcDz/HprTFttrak",
+	"/l5saIxQiDCWoHeakVDO1OoTlIwyTUlIRQZQJEuiGBdzxXRpHCLzfV2CIjGN9ngJd4vIuFjXu4BEZacB",
+	"eVq83GfLseUrfDE4fQbncenQ0DBDq+dGzFB3UOrd2+XRMj9lYa54tgT+yuRvTIyOf/7VcIa9vH1MQAAl",
+	"LcUwKIy/wKCZSuF8biPpf6yPJTKfEGV36VC17a8AVdgTQ8Aq/NVHChhGJZZaAWdUB0Aoi/cxgOmLSiSp",
+	"Mnej73IN0EjNzCsp5uziJrqQDMSp1m+IHnxAQEda/bSsqatKsTLSYf0mODE9IBHVVzNJVRS45iPY5fe+",
+	"BRX9INe/Xv+/AAAA//8=",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

@@ -1,5 +1,4 @@
-// Package ventas tiene las reglas de una venta. Por ahora, el cálculo del total:
-// son cuentas, no toca la base.
+// Package ventas tiene las ventas, sus devoluciones y las promociones.
 package ventas
 
 import (

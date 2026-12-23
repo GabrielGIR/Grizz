@@ -6,6 +6,7 @@ package main
 import (
 	"context"
 	"log/slog"
+	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
@@ -33,7 +34,7 @@ func correr() error {
 	if err != nil {
 		return err
 	}
-	tokens, err := validadorDeTokens(cfg)
+	tokens, entradaLocal, err := validadorDeTokens(cfg)
 	if err != nil {
 		return err
 	}
@@ -52,17 +53,21 @@ func correr() error {
 	ctx, cancelar := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancelar()
 
-	return servidor.Correr(ctx, servidor.Nuevo(cfg.Puerto, v1))
+	return servidor.Correr(ctx, servidor.Nuevo(cfg.Puerto, v1, entradaLocal))
 }
 
-func validadorDeTokens(cfg config.Config) (*validator.Validator, error) {
+// validadorDeTokens elige quién firma los tokens: Auth0 o, al desarrollar, esta
+// compu. En ese caso devuelve también la entrada sin Auth0.
+func validadorDeTokens(cfg config.Config) (*validator.Validator, http.Handler, error) {
 	if !cfg.TokensLocales() {
-		return auth.DeAuth0(cfg.Auth0Dominio, cfg.Auth0Audiencia)
+		tokens, err := auth.DeAuth0(cfg.Auth0Dominio, cfg.Auth0Audiencia)
+		return tokens, nil, err
 	}
-	slog.Warn("modo desarrollo: se aceptan los tokens de cmd/token-local")
+	slog.Warn("modo desarrollo: se entra sin contraseña, con POST /local/token")
 	clave, err := auth.ClaveLocal(config.RutaClaveLocal)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return auth.Local(&clave.PublicKey)
+	tokens, err := auth.Local(&clave.PublicKey)
+	return tokens, auth.EntradaLocal(clave), err
 }

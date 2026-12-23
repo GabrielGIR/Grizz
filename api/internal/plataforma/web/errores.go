@@ -7,6 +7,8 @@ import (
 	"log/slog"
 	"net/http"
 
+	"github.com/google/uuid"
+
 	"github.com/GabrielGIR/Grizz/api/internal/plataforma/peticion"
 	"github.com/GabrielGIR/Grizz/api/internal/plataforma/problema"
 )
@@ -34,5 +36,8 @@ func EscribirError(w http.ResponseWriter, r *http.Request, err error) {
 		Detalle   string `json:"detail"`
 		Codigo    string `json:"codigo"`
 		RequestID string `json:"request_id,omitempty"`
-	}{http.StatusText(p.Estado), p.Estado, p.Detalle, p.Codigo, peticion.ID(r.Context())})
+
+		VarianteID *uuid.UUID `json:"variante_id,omitempty"`
+		Lista      []string   `json:"lista,omitempty"`
+	}{http.StatusText(p.Estado), p.Estado, p.Detalle, p.Codigo, peticion.ID(r.Context()), p.VarianteID, p.Lista})
 }

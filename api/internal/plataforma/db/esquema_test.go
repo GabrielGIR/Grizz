@@ -12,13 +12,48 @@ import (
 // Estos tests miran el esquema y no los datos: revisan solos cualquier tabla
 // nueva, aunque nadie se acuerde de escribirle un test.
 
+// anulacion son las únicas columnas de un documento que se pueden cambiar.
+var anulacion = []string{"anulado_en", "anulado_por", "motivo_anulacion"}
+
 // actualizables es la lista de ADR-0025: qué columnas puede cambiar app_api.
 // Una tabla nueva tiene que sumarse acá.
 var actualizables = map[string][]string{
-	"usuarios":   {"email", "nombre"},
-	"negocios":   {"baja_solicitada_en", "condicion_iva", "nombre"},
-	"membresias": {"baja_en"},
-	"sucursales": {"archivado_en", "nombre"},
+	"usuarios":     {"email", "nombre"},
+	"negocios":     {"baja_solicitada_en", "condicion_iva", "nombre", "plan_elegido", "plan_elegido_en", "sucursales_elegidas"},
+	"membresias":   {"baja_en"},
+	"sucursales":   {"archivado_en", "nombre"},
+	"contadores":   {"ultimo"},
+	"invitaciones": {"revocada_en", "usada_en", "usada_por"},
+
+	"categorias":  {"archivado_en", "nombre"},
+	"productos":   {"alicuota_iva", "archivado_en", "atributos", "categoria_id", "descripcion", "nombre"},
+	"variantes":   {"archivado_en", "codigo_barras", "sku", "valores"},
+	"precios":     {"precio"},
+	"proveedores": {"archivado_en", "nombre"},
+
+	"stock":                {"cantidad", "costo_promedio", "minimo"},
+	"movimientos_stock":    {},
+	"compras":              anulacion,
+	"compra_lineas":        {},
+	"ajustes":              {},
+	"transferencias":       {},
+	"transferencia_lineas": {},
+	"importaciones":        {},
+
+	"promociones":          {"activa", "archivado_en", "hasta"},
+	"promocion_productos":  {},
+	"promocion_categorias": {},
+	"ventas":               anulacion,
+	"venta_lineas":         {},
+	"venta_pagos":          {},
+	"devoluciones":         {},
+	"devolucion_lineas":    {},
+
+	"gasto_categorias": {"archivado_en", "nombre"},
+	"gastos":           anulacion,
+
+	"cotizaciones_dolar": {},
+	"ipc_mensual":        {},
 }
 
 func tablas(t *testing.T, base *dbtest.Base) []string {

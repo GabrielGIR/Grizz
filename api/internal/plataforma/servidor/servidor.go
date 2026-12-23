@@ -18,10 +18,16 @@ const esperaApagado = 10 * time.Second
 
 // Nuevo arma el servidor, sin arrancarlo. v1 atiende todo lo que empieza con
 // /v1/; el resto va a rutas().
-func Nuevo(puerto int, v1 http.Handler) *http.Server {
+//
+// local es la entrada sin Auth0 para desarrollar. En AWS es nil y /local/ no
+// existe.
+func Nuevo(puerto int, v1, local http.Handler) *http.Server {
 	raiz := http.NewServeMux()
 	raiz.Handle("/", rutas())
 	raiz.Handle("/v1/", v1)
+	if local != nil {
+		raiz.Handle("/local/", local)
+	}
 
 	return &http.Server{
 		Addr: fmt.Sprintf(":%d", puerto),

@@ -15,7 +15,13 @@ import (
 	nethttpmiddleware "github.com/oapi-codegen/nethttp-middleware"
 
 	"github.com/GabrielGIR/Grizz/api/internal/contrato"
+	"github.com/GabrielGIR/Grizz/api/internal/exportacion"
+	"github.com/GabrielGIR/Grizz/api/internal/modulos/inventario"
+	"github.com/GabrielGIR/Grizz/api/internal/nucleo/acceso"
+	"github.com/GabrielGIR/Grizz/api/internal/nucleo/analisis"
+	"github.com/GabrielGIR/Grizz/api/internal/nucleo/negocios"
 	"github.com/GabrielGIR/Grizz/api/internal/nucleo/usuarios"
+	"github.com/GabrielGIR/Grizz/api/internal/nucleo/ventas"
 	"github.com/GabrielGIR/Grizz/api/internal/plataforma/auth"
 	"github.com/GabrielGIR/Grizz/api/internal/plataforma/db"
 	"github.com/GabrielGIR/Grizz/api/internal/plataforma/peticion"
@@ -26,8 +32,29 @@ import (
 // manejadores junta los de cada tema. Si falta alguna operación del contrato,
 // no compila.
 type manejadores struct {
-	*usuarios.Manejador
+	*deUsuarios
+	*deNegocios
+	*deInventario
+	*deVentas
+	*deAnalisis
+	*deExportacion
+	resto
 }
+
+// Un struct no puede tener dos campos embebidos con el mismo nombre, y todos los
+// tipos se llaman Manejador. Con un alias, cada uno tiene el suyo.
+type (
+	deUsuarios    = usuarios.Manejador
+	deNegocios    = negocios.Manejador
+	deInventario  = inventario.Manejador
+	deVentas      = ventas.Manejador
+	deAnalisis    = analisis.Manejador
+	deExportacion = exportacion.Manejador
+)
+
+// TODO(mvp): sacarlo cuando estén todas las operaciones.
+type resto struct{ masHondo }
+type masHondo struct{ contrato.StrictServerInterface }
 
 var _ contrato.StrictServerInterface = manejadores{}
 
@@ -43,8 +70,19 @@ func Nueva(bd *db.DB, tokens *validator.Validator) (http.Handler, error) {
 		return nil, fmt.Errorf("leer el contrato: %w", err)
 	}
 
+	// Acá se enchufan los módulos: el núcleo los usa a través de interfaces.
+	guardia := &acceso.Guardia{BD: bd}
+	stock := &inventario.Manejador{Acceso: guardia}
+
 	estricto := contrato.NewStrictHandlerWithOptions(
-		manejadores{&usuarios.Manejador{BD: bd}},
+		manejadores{
+			deUsuarios:    &usuarios.Manejador{BD: bd},
+			deNegocios:    &negocios.Manejador{Acceso: guardia, Inventario: stock},
+			deInventario:  stock,
+			deVentas:      &ventas.Manejador{Acceso: guardia, Inventario: stock},
+			deAnalisis:    &analisis.Manejador{Acceso: guardia, Catalogo: stock},
+			deExportacion: &exportacion.Manejador{Acceso: guardia},
+		},
 		nil,
 		contrato.StrictHTTPServerOptions{
 			RequestErrorHandlerFunc:  escribirNoSeEntiende,

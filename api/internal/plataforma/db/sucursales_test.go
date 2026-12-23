@@ -1,7 +1,6 @@
 package db_test
 
 import (
-	"slices"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -10,15 +9,9 @@ import (
 	"github.com/GabrielGIR/Grizz/api/internal/plataforma/dbtest"
 )
 
-// Tarea de Gabriel, punto 3: falla hasta que exista la migración de sucursales.
-// Instrucciones en docs/guias/tareas/03-migracion-sucursales.md.
-//
 // Que tenga RLS y los permisos justos lo revisan solos los tests de esquema_test.go.
-func TestTarea3Sucursales(t *testing.T) {
+func TestSucursales(t *testing.T) {
 	base := dbtest.Nueva(t)
-	if !slices.Contains(tablas(t, base), "sucursales") {
-		t.Fatal("no existe la tabla sucursales: falta api/migraciones/0004_sucursales.sql")
-	}
 	a, b := base.CrearNegocio(t), base.CrearNegocio(t)
 	bd := abrir(t, base)
 
@@ -29,7 +22,8 @@ func TestTarea3Sucursales(t *testing.T) {
 			return err
 		})
 	}
-	const crear = `INSERT INTO sucursales (id, negocio_id, nombre, creado_por) VALUES ($1, $2, $3, $4)`
+	const crear = `INSERT INTO sucursales (id, negocio_id, numero, nombre, creado_por)
+		SELECT $1, $2, coalesce(max(numero), 0) + 1, $3, $4 FROM sucursales WHERE negocio_id = $2`
 
 	deA, deB := dbtest.NuevoID(t), dbtest.NuevoID(t)
 	base.Ejecutar(t, crear, deB, b.ID, "Centro", b.DuenoID)

@@ -11,8 +11,15 @@ import (
 	"github.com/GabrielGIR/Grizz/api/internal/plataforma/peticion"
 )
 
-// maxCuerpo es el tamaño máximo del cuerpo de un request (ADR-0015).
-const maxCuerpo = 1 << 20 // 1 MB
+const (
+	// maxCuerpo es el tamaño máximo del cuerpo de un request (ADR-0015).
+	maxCuerpo = 1 << 20 // 1 MB
+
+	// La importación lleva un archivo de hasta 2 MB dentro del JSON, donde los
+	// saltos de línea y las comillas ocupan el doble.
+	rutaImportar      = "/v1/importaciones"
+	maxCuerpoImportar = 4 << 20
+)
 
 // Middleware envuelve un handler para hacer algo antes o después de él.
 type Middleware = func(http.Handler) http.Handler
@@ -71,10 +78,14 @@ func Recuperar(siguiente http.Handler) http.Handler {
 	})
 }
 
-// LimitarCuerpo corta los cuerpos de más de 1 MB al leerlos.
+// LimitarCuerpo corta los cuerpos demasiado grandes al leerlos.
 func LimitarCuerpo(siguiente http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		r.Body = http.MaxBytesReader(w, r.Body, maxCuerpo)
+		var limite int64 = maxCuerpo
+		if r.URL.Path == rutaImportar {
+			limite = maxCuerpoImportar
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, limite)
 		siguiente.ServeHTTP(w, r)
 	})
 }

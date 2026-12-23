@@ -8,9 +8,7 @@ import (
 	"github.com/GabrielGIR/Grizz/api/internal/plataforma/peticion"
 )
 
-// Tarea de Gabriel, punto 5: falla hasta que IDPeticion haga su trabajo.
-// Instrucciones en docs/guias/tareas/05-middleware-request-id.md.
-func TestTarea5IDPeticion(t *testing.T) {
+func TestIDPeticion(t *testing.T) {
 	var visto string // el ID que vio el handler de adentro
 	h := IDPeticion(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		visto = peticion.ID(r.Context())

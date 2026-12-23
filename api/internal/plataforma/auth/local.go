@@ -4,10 +4,12 @@ import (
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/x509"
+	"encoding/json"
 	"encoding/pem"
 	"errors"
 	"fmt"
 	"io/fs"
+	"net/http"
 	"os"
 	"path/filepath"
 	"time"
@@ -61,6 +63,33 @@ func crearClave(ruta string) (*rsa.PrivateKey, error) {
 		return nil, fmt.Errorf("guardar la clave local: %w", err)
 	}
 	return clave, nil
+}
+
+// IdentidadLocal es la persona de ese email. El mismo email es siempre la misma.
+func IdentidadLocal(email, nombre string) Identidad {
+	return Identidad{Sub: "local|" + email, Email: email, Nombre: nombre}
+}
+
+// EntradaLocal reemplaza a la pantalla de Auth0 al desarrollar: POST /local/token
+// con un email devuelve un token de esa persona, sin pedir contraseña. Se monta
+// solo si la API acepta tokens locales, que en AWS nunca pasa.
+func EntradaLocal(clave *rsa.PrivateKey) http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /local/token", func(w http.ResponseWriter, r *http.Request) {
+		var pedido struct{ Email, Nombre string }
+		if err := json.NewDecoder(r.Body).Decode(&pedido); err != nil || pedido.Email == "" {
+			http.Error(w, "mandá un JSON con email y nombre", http.StatusBadRequest)
+			return
+		}
+		token, err := FirmarLocal(clave, IdentidadLocal(pedido.Email, pedido.Nombre), 12*time.Hour)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]string{"token": token})
+	})
+	return mux
 }
 
 // FirmarLocal arma un token como los de Auth0, firmado con la clave local.

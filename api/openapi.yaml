@@ -2,6 +2,9 @@
 # la validación de cada request. Después de cambiarlo: go generate ./...
 #
 # GET /healthz no está: es para quien opera el servidor, no para los clientes.
+#
+# Convenciones (ADR-0015): montos, costos y cantidades son texto decimal; los
+# instantes, RFC 3339; los listados se paginan con un cursor que no hay que leer.
 openapi: 3.0.3
 info:
   title: API de Grizz
@@ -12,20 +15,1260 @@ info:
 security:
   - token: []
 
+tags:
+  - { name: cuenta, description: "La persona, sus negocios y el equipo" }
+  - { name: plan, description: Suscripción y baja }
+  - { name: catalogo, description: "Categorías, productos, precios y promociones" }
+  - { name: stock, description: "Compras, ajustes, transferencias e importación" }
+  - { name: ventas, description: "Ventas, anulaciones y devoluciones" }
+  - { name: analisis, description: "Gastos, dashboard, reportes y exportación" }
+
 paths:
   /v1/me:
     get:
+      tags: [cuenta]
       operationId: verMiUsuario
-      summary: Quién soy
+      summary: Quién soy y en qué negocios trabajo
       description: >
-        Devuelve a la persona del token. La primera vez que alguien entra, crea
-        su usuario.
+        La primera vez que alguien entra, crea su usuario.
       responses:
         "200":
           description: La persona que hace el request.
           content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Usuario" }
+            application/json: { schema: { $ref: "#/components/schemas/Yo" } }
+        default: { $ref: "#/components/responses/Problema" }
+
+  /v1/me/permisos:
+    get:
+      tags: [cuenta]
+      operationId: verPermisos
+      summary: Qué puede hacer la persona en este negocio
+      description: >
+        Rol, plan, estado de la cuenta, funciones, límites y uso (CU-22). La app lo usa para mostrar candados; quien decide es siempre el servidor.
+      parameters:
+        - { $ref: "#/components/parameters/NegocioId" }
+      responses:
+        "200":
+          description: Sus permisos.
+          content:
+            application/json: { schema: { $ref: "#/components/schemas/Permisos" } }
+        default: { $ref: "#/components/responses/Problema" }
+
+  /v1/negocios:
+    post:
+      tags: [cuenta]
+      operationId: crearNegocio
+      summary: Crear un negocio
+      description: >
+        La persona queda como dueña, con una sucursal. El primero tiene 30 días de prueba; los demás arrancan sin prueba (RN-27).
+      requestBody:
+        required: true
+        content:
+          application/json: { schema: { $ref: "#/components/schemas/NegocioNuevo" } }
+      responses:
+        "201":
+          description: Creado.
+          content:
+            application/json: { schema: { $ref: "#/components/schemas/Negocio" } }
+        default: { $ref: "#/components/responses/Problema" }
+
+  /v1/negocio:
+    get:
+      tags: [cuenta]
+      operationId: verNegocio
+      summary: Los datos del negocio
+      description: >
+        Solo el dueño.
+      parameters:
+        - { $ref: "#/components/parameters/NegocioId" }
+      responses:
+        "200":
+          description: El negocio.
+          content:
+            application/json: { schema: { $ref: "#/components/schemas/Negocio" } }
+        default: { $ref: "#/components/responses/Problema" }
+    patch:
+      tags: [cuenta]
+      operationId: cambiarNegocio
+      summary: Cambiar el nombre o la condición frente al IVA
+      description: >
+        Solo el dueño. La condición nueva rige desde ahora: no cambia los meses anteriores (RN-32).
+      parameters:
+        - { $ref: "#/components/parameters/NegocioId" }
+      requestBody:
+        required: true
+        content:
+          application/json: { schema: { $ref: "#/components/schemas/NegocioCambios" } }
+      responses:
+        "200":
+          description: Cambiado.
+          content:
+            application/json: { schema: { $ref: "#/components/schemas/Negocio" } }
+        default: { $ref: "#/components/responses/Problema" }
+
+  /v1/sucursales:
+    get:
+      tags: [cuenta]
+      operationId: listarSucursales
+      summary: Las sucursales del negocio
+      description: >
+        El empleado recibe solo la suya.
+      parameters:
+        - { $ref: "#/components/parameters/NegocioId" }
+        - { name: archivadas, in: query, description: "Incluir las archivadas. Solo el dueño.", schema: { type: boolean, default: false } }
+      responses:
+        "200":
+          description: Por número.
+          content:
+            application/json: { schema: { type: array, items: { $ref: "#/components/schemas/Sucursal" } } }
+        default: { $ref: "#/components/responses/Problema" }
+    post:
+      tags: [cuenta]
+      operationId: crearSucursal
+      summary: Abrir una sucursal
+      description: >
+        Solo el dueño. 402 si supera las contratadas (RN-33).
+      parameters:
+        - { $ref: "#/components/parameters/NegocioId" }
+      requestBody:
+        required: true
+        content:
+          application/json: { schema: { $ref: "#/components/schemas/SucursalNueva" } }
+      responses:
+        "201":
+          description: Creada.
+          content:
+            application/json: { schema: { $ref: "#/components/schemas/Sucursal" } }
+        default: { $ref: "#/components/responses/Problema" }
+
+  /v1/sucursales/{id}:
+    patch:
+      tags: [cuenta]
+      operationId: renombrarSucursal
+      summary: Cambiarle el nombre
+      description: >
+        Solo el dueño.
+      parameters:
+        - { $ref: "#/components/parameters/NegocioId" }
+        - { $ref: "#/components/parameters/Id" }
+      requestBody:
+        required: true
+        content:
+          application/json: { schema: { $ref: "#/components/schemas/SucursalCambios" } }
+      responses:
+        "200":
+          description: Cambiada.
+          content:
+            application/json: { schema: { $ref: "#/components/schemas/Sucursal" } }
+        default: { $ref: "#/components/responses/Problema" }
+
+  /v1/sucursales/{id}/archivar:
+    post:
+      tags: [cuenta]
+      operationId: archivarSucursal
+      summary: Archivar una sucursal
+      description: >
+        Solo el dueño. 409 si tiene stock o miembros activos, con la lista (RN-08). Revoca sus invitaciones.
+      parameters:
+        - { $ref: "#/components/parameters/NegocioId" }
+        - { $ref: "#/components/parameters/Id" }
+      responses:
+        "200":
+          description: Archivada.
+          content:
+            application/json: { schema: { $ref: "#/components/schemas/Sucursal" } }
+        default: { $ref: "#/components/responses/Problema" }
+
+  /v1/sucursales/{id}/desarchivar:
+    post:
+      tags: [cuenta]
+      operationId: desarchivarSucursal
+      summary: Volver a abrir una sucursal archivada
+      description: >
+        Solo el dueño. Vuelve con el stock que tenía. 402 si supera las contratadas.
+      parameters:
+        - { $ref: "#/components/parameters/NegocioId" }
+        - { $ref: "#/components/parameters/Id" }
+      responses:
+        "200":
+          description: Abierta.
+          content:
+            application/json: { schema: { $ref: "#/components/schemas/Sucursal" } }
+        default: { $ref: "#/components/responses/Problema" }
+
+  /v1/miembros:
+    get:
+      tags: [cuenta]
+      operationId: listarMiembros
+      summary: El equipo activo
+      description: >
+        Solo el dueño.
+      parameters:
+        - { $ref: "#/components/parameters/NegocioId" }
+      responses:
+        "200":
+          description: El equipo.
+          content:
+            application/json: { schema: { type: array, items: { $ref: "#/components/schemas/Miembro" } } }
+        default: { $ref: "#/components/responses/Problema" }
+
+  /v1/miembros/{id}/baja:
+    post:
+      tags: [cuenta]
+      operationId: darDeBajaMiembro
+      summary: Quitarle el acceso a alguien
+      description: >
+        Solo el dueño. Desde ese momento recibe 403; lo que registró sigue a su nombre (CU-04).
+      parameters:
+        - { $ref: "#/components/parameters/NegocioId" }
+        - { $ref: "#/components/parameters/Id" }
+      responses:
+        "200":
+          description: Dado de baja.
+          content:
+            application/json: { schema: { $ref: "#/components/schemas/Miembro" } }
+        default: { $ref: "#/components/responses/Problema" }
+
+  /v1/invitaciones:
+    get:
+      tags: [cuenta]
+      operationId: listarInvitaciones
+      summary: Las invitaciones pendientes
+      description: >
+        Solo el dueño.
+      parameters:
+        - { $ref: "#/components/parameters/NegocioId" }
+      responses:
+        "200":
+          description: Sin usar, sin revocar y sin vencer.
+          content:
+            application/json: { schema: { type: array, items: { $ref: "#/components/schemas/Invitacion" } } }
+        default: { $ref: "#/components/responses/Problema" }
+    post:
+      tags: [cuenta]
+      operationId: crearInvitacion
+      summary: Invitar a alguien con un link
+      description: >
+        Solo el dueño. El código se muestra una sola vez: la base guarda solo su hash.
+      parameters:
+        - { $ref: "#/components/parameters/NegocioId" }
+      requestBody:
+        required: true
+        content:
+          application/json: { schema: { $ref: "#/components/schemas/InvitacionNueva" } }
+      responses:
+        "201":
+          description: Creada, con el código para el link.
+          content:
+            application/json: { schema: { $ref: "#/components/schemas/InvitacionCreada" } }
+        default: { $ref: "#/components/responses/Problema" }
+
+  /v1/invitaciones/{id}/revocar:
+    post:
+      tags: [cuenta]
+      operationId: revocarInvitacion
+      summary: Anular un link
+      description: >
+        Solo el dueño, también con la cuenta en solo lectura.
+      parameters:
+        - { $ref: "#/components/parameters/NegocioId" }
+        - { $ref: "#/components/parameters/Id" }
+      responses:
+        "200":
+          description: Revocada.
+          content:
+            application/json: { schema: { $ref: "#/components/schemas/Invitacion" } }
+        default: { $ref: "#/components/responses/Problema" }
+
+  /v1/invitaciones/aceptar:
+    post:
+      tags: [cuenta]
+      operationId: aceptarInvitacion
+      summary: Sumarse a un negocio con un link
+      description: >
+        404 si no existe; 410 si venció, se usó o se revocó; 409 si ya trabaja ahí; 402 si el plan está completo (CU-03).
+      requestBody:
+        required: true
+        content:
+          application/json: { schema: { $ref: "#/components/schemas/InvitacionCodigo" } }
+      responses:
+        "200":
+          description: El negocio al que entró.
+          content:
+            application/json: { schema: { $ref: "#/components/schemas/Membresia" } }
+        default: { $ref: "#/components/responses/Problema" }
+
+  /v1/plan/eleccion:
+    post:
+      tags: [plan]
+      operationId: elegirPlan
+      summary: Elegir un plan
+      description: >
+        Solo el dueño, también con la cuenta vencida. Queda elegido hasta que se registra el pago. Para pasar a uno más chico, en el mismo pedido van las sucursales a archivar y los miembros a dar de baja; si lo que queda no entra, 409 con la lista de lo que sobra y no cambia nada (RN-29).
+      parameters:
+        - { $ref: "#/components/parameters/NegocioId" }
+      requestBody:
+        required: true
+        content:
+          application/json: { schema: { $ref: "#/components/schemas/PlanEleccion" } }
+      responses:
+        "200":
+          description: Elegido.
+          content:
+            application/json: { schema: { $ref: "#/components/schemas/Permisos" } }
+        default: { $ref: "#/components/responses/Problema" }
+
+  /v1/plan/baja:
+    post:
+      tags: [plan]
+      operationId: pedirBaja
+      summary: Pedir la baja de la cuenta
+      description: >
+        Solo el dueño. Queda en solo lectura y se borra a los 30 días (RN-30).
+      parameters:
+        - { $ref: "#/components/parameters/NegocioId" }
+      responses:
+        "200":
+          description: Pedida.
+          content:
+            application/json: { schema: { $ref: "#/components/schemas/Permisos" } }
+        default: { $ref: "#/components/responses/Problema" }
+
+  /v1/plan/baja/cancelar:
+    post:
+      tags: [plan]
+      operationId: cancelarBaja
+      summary: Arrepentirse de la baja
+      description: >
+        Solo el dueño.
+      parameters:
+        - { $ref: "#/components/parameters/NegocioId" }
+      responses:
+        "200":
+          description: Cancelada.
+          content:
+            application/json: { schema: { $ref: "#/components/schemas/Permisos" } }
+        default: { $ref: "#/components/responses/Problema" }
+
+  /v1/categorias:
+    get:
+      tags: [catalogo]
+      operationId: listarCategorias
+      summary: Las categorías
+      description: >
+        Todos los roles.
+      parameters:
+        - { $ref: "#/components/parameters/NegocioId" }
+        - { name: archivadas, in: query, schema: { type: boolean, default: false } }
+      responses:
+        "200":
+          description: Por nombre.
+          content:
+            application/json: { schema: { type: array, items: { $ref: "#/components/schemas/Etiqueta" } } }
+        default: { $ref: "#/components/responses/Problema" }
+    post:
+      tags: [catalogo]
+      operationId: crearCategoria
+      summary: Crear una categoría
+      description: >
+        Encargado y dueño. 409 si el nombre ya existe.
+      parameters:
+        - { $ref: "#/components/parameters/NegocioId" }
+      requestBody:
+        required: true
+        content:
+          application/json: { schema: { $ref: "#/components/schemas/EtiquetaNueva" } }
+      responses:
+        "201":
+          description: Listo.
+          content:
+            application/json: { schema: { $ref: "#/components/schemas/Etiqueta" } }
+        default: { $ref: "#/components/responses/Problema" }
+
+  /v1/categorias/{id}:
+    patch:
+      tags: [catalogo]
+      operationId: cambiarCategoria
+      summary: Renombrar o archivar
+      description: >
+        Encargado y dueño.
+      parameters:
+        - { $ref: "#/components/parameters/NegocioId" }
+        - { $ref: "#/components/parameters/Id" }
+      requestBody:
+        required: true
+        content:
+          application/json: { schema: { $ref: "#/components/schemas/EtiquetaCambios" } }
+      responses:
+        "200":
+          description: Listo.
+          content:
+            application/json: { schema: { $ref: "#/components/schemas/Etiqueta" } }
+        default: { $ref: "#/components/responses/Problema" }
+
+  /v1/proveedores:
+    get:
+      tags: [stock]
+      operationId: listarProveedores
+      summary: Los proveedores
+      description: >
+        Encargado y dueño.
+      parameters:
+        - { $ref: "#/components/parameters/NegocioId" }
+        - { name: archivadas, in: query, schema: { type: boolean, default: false } }
+      responses:
+        "200":
+          description: Por nombre.
+          content:
+            application/json: { schema: { type: array, items: { $ref: "#/components/schemas/Etiqueta" } } }
+        default: { $ref: "#/components/responses/Problema" }
+    post:
+      tags: [stock]
+      operationId: crearProveedor
+      summary: Crear un proveedor
+      description: >
+        Encargado y dueño. 409 si el nombre ya existe.
+      parameters:
+        - { $ref: "#/components/parameters/NegocioId" }
+      requestBody:
+        required: true
+        content:
+          application/json: { schema: { $ref: "#/components/schemas/EtiquetaNueva" } }
+      responses:
+        "201":
+          description: Listo.
+          content:
+            application/json: { schema: { $ref: "#/components/schemas/Etiqueta" } }
+        default: { $ref: "#/components/responses/Problema" }
+
+  /v1/proveedores/{id}:
+    patch:
+      tags: [stock]
+      operationId: cambiarProveedor
+      summary: Renombrar o archivar
+      description: >
+        Encargado y dueño.
+      parameters:
+        - { $ref: "#/components/parameters/NegocioId" }
+        - { $ref: "#/components/parameters/Id" }
+      requestBody:
+        required: true
+        content:
+          application/json: { schema: { $ref: "#/components/schemas/EtiquetaCambios" } }
+      responses:
+        "200":
+          description: Listo.
+          content:
+            application/json: { schema: { $ref: "#/components/schemas/Etiqueta" } }
+        default: { $ref: "#/components/responses/Problema" }
+
+  /v1/gasto-categorias:
+    get:
+      tags: [analisis]
+      operationId: listarGastoCategorias
+      summary: Las categorías de gasto
+      description: >
+        Solo el dueño.
+      parameters:
+        - { $ref: "#/components/parameters/NegocioId" }
+        - { name: archivadas, in: query, schema: { type: boolean, default: false } }
+      responses:
+        "200":
+          description: Por nombre.
+          content:
+            application/json: { schema: { type: array, items: { $ref: "#/components/schemas/Etiqueta" } } }
+        default: { $ref: "#/components/responses/Problema" }
+    post:
+      tags: [analisis]
+      operationId: crearGastoCategoria
+      summary: Crear una categoría de gasto
+      description: >
+        Solo el dueño. 409 si el nombre ya existe.
+      parameters:
+        - { $ref: "#/components/parameters/NegocioId" }
+      requestBody:
+        required: true
+        content:
+          application/json: { schema: { $ref: "#/components/schemas/EtiquetaNueva" } }
+      responses:
+        "201":
+          description: Listo.
+          content:
+            application/json: { schema: { $ref: "#/components/schemas/Etiqueta" } }
+        default: { $ref: "#/components/responses/Problema" }
+
+  /v1/gasto-categorias/{id}:
+    patch:
+      tags: [analisis]
+      operationId: cambiarGastoCategoria
+      summary: Renombrar o archivar
+      description: >
+        Solo el dueño.
+      parameters:
+        - { $ref: "#/components/parameters/NegocioId" }
+        - { $ref: "#/components/parameters/Id" }
+      requestBody:
+        required: true
+        content:
+          application/json: { schema: { $ref: "#/components/schemas/EtiquetaCambios" } }
+      responses:
+        "200":
+          description: Listo.
+          content:
+            application/json: { schema: { $ref: "#/components/schemas/Etiqueta" } }
+        default: { $ref: "#/components/responses/Problema" }
+
+  /v1/productos:
+    get:
+      tags: [catalogo]
+      operationId: listarProductos
+      summary: Los productos, por nombre
+      description: >
+        Con el precio y el stock en una sucursal.
+      parameters:
+        - { $ref: "#/components/parameters/NegocioId" }
+        - { name: sucursal_id, in: query, required: true, schema: { $ref: "#/components/schemas/Id" } }
+        - { name: buscar, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: categoria_id, in: query, schema: { $ref: "#/components/schemas/Id" } }
+        - { name: archivados, in: query, description: "Solo los archivados.", schema: { type: boolean, default: false } }
+        - { $ref: "#/components/parameters/Limite" }
+        - { $ref: "#/components/parameters/Despues" }
+      responses:
+        "200":
+          description: Una página.
+          content:
+            application/json: { schema: { $ref: "#/components/schemas/ProductosPagina" } }
+        default: { $ref: "#/components/responses/Problema" }
+    post:
+      tags: [catalogo]
+      operationId: crearProducto
+      summary: Crear un producto con sus variantes
+      description: >
+        Encargado y dueño. El precio vale en todas las sucursales si lo crea el dueño, y solo en la suya si lo crea un encargado (RN-12). 409 si un SKU o código de barras ya existe.
+      parameters:
+        - { $ref: "#/components/parameters/NegocioId" }
+      requestBody:
+        required: true
+        content:
+          application/json: { schema: { $ref: "#/components/schemas/ProductoNuevo" } }
+      responses:
+        "201":
+          description: Creado.
+          content:
+            application/json: { schema: { $ref: "#/components/schemas/Producto" } }
+        default: { $ref: "#/components/responses/Problema" }
+
+  /v1/productos/{id}:
+    get:
+      tags: [catalogo]
+      operationId: verProducto
+      summary: Un producto con sus variantes, precios y stock
+      description: >
+        El encargado y el empleado ven solo su sucursal.
+      parameters:
+        - { $ref: "#/components/parameters/NegocioId" }
+        - { $ref: "#/components/parameters/Id" }
+      responses:
+        "200":
+          description: El producto.
+          content:
+            application/json: { schema: { $ref: "#/components/schemas/Producto" } }
+        default: { $ref: "#/components/responses/Problema" }
+    patch:
+      tags: [catalogo]
+      operationId: cambiarProducto
+      summary: Cambiar o archivar un producto
+      description: >
+        Encargado y dueño. Un encargado no puede renombrar ni archivar uno que se vende en otra sucursal. La unidad no se cambia (RN-05).
+      parameters:
+        - { $ref: "#/components/parameters/NegocioId" }
+        - { $ref: "#/components/parameters/Id" }
+      requestBody:
+        required: true
+        content:
+          application/json: { schema: { $ref: "#/components/schemas/ProductoCambios" } }
+      responses:
+        "200":
+          description: Cambiado.
+          content:
+            application/json: { schema: { $ref: "#/components/schemas/Producto" } }
+        default: { $ref: "#/components/responses/Problema" }
+
+  /v1/productos/{id}/variantes:
+    post:
+      tags: [catalogo]
+      operationId: agregarVariante
+      summary: Sumarle una variante
+      description: >
+        Encargado y dueño.
+      parameters:
+        - { $ref: "#/components/parameters/NegocioId" }
+        - { $ref: "#/components/parameters/Id" }
+      requestBody:
+        required: true
+        content:
+          application/json: { schema: { $ref: "#/components/schemas/VarianteNueva" } }
+      responses:
+        "201":
+          description: El producto con la variante.
+          content:
+            application/json: { schema: { $ref: "#/components/schemas/Producto" } }
+        default: { $ref: "#/components/responses/Problema" }
+
+  /v1/variantes/{id}:
+    patch:
+      tags: [catalogo]
+      operationId: cambiarVariante
+      summary: Cambiar o archivar una variante
+      description: >
+        Encargado y dueño, con el mismo límite que el producto.
+      parameters:
+        - { $ref: "#/components/parameters/NegocioId" }
+        - { $ref: "#/components/parameters/Id" }
+      requestBody:
+        required: true
+        content:
+          application/json: { schema: { $ref: "#/components/schemas/VarianteCambios" } }
+      responses:
+        "200":
+          description: El producto con el cambio.
+          content:
+            application/json: { schema: { $ref: "#/components/schemas/Producto" } }
+        default: { $ref: "#/components/responses/Problema" }
+
+  /v1/variantes/{id}/minimo:
+    put:
+      tags: [stock]
+      operationId: fijarMinimo
+      summary: Fijar el stock mínimo en una sucursal
+      description: >
+        Encargado (la suya) y dueño. Es de Pro (RN-24).
+      parameters:
+        - { $ref: "#/components/parameters/NegocioId" }
+        - { $ref: "#/components/parameters/Id" }
+      requestBody:
+        required: true
+        content:
+          application/json: { schema: { $ref: "#/components/schemas/MinimoNuevo" } }
+      responses:
+        "200":
+          description: El producto con el cambio.
+          content:
+            application/json: { schema: { $ref: "#/components/schemas/Producto" } }
+        default: { $ref: "#/components/responses/Problema" }
+
+  /v1/variantes:
+    get:
+      tags: [ventas]
+      operationId: buscarVariantes
+      summary: Buscar qué vender
+      description: >
+        Por nombre, valores, SKU o código de barras (CU-12). Un SKU o código exacto va primero. Sin buscar, lo más vendido de los últimos 90 días.
+      parameters:
+        - { $ref: "#/components/parameters/NegocioId" }
+        - { name: sucursal_id, in: query, required: true, schema: { $ref: "#/components/schemas/Id" } }
+        - { name: buscar, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: limite, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 12 } }
+      responses:
+        "200":
+          description: Las que coinciden.
+          content:
+            application/json: { schema: { type: array, items: { $ref: "#/components/schemas/VarianteVenta" } } }
+        default: { $ref: "#/components/responses/Problema" }
+
+  /v1/precios:
+    put:
+      tags: [catalogo]
+      operationId: fijarPrecios
+      summary: Cambiar precios de lista
+      description: >
+        Encargado (los de su sucursal) y dueño. O se cambian todos o ninguno. Si se manda el precio anterior y ya no es ese, 409: alguien lo cambió antes. Es también la confirmación de un aumento masivo (RN-23).
+      parameters:
+        - { $ref: "#/components/parameters/NegocioId" }
+      requestBody:
+        required: true
+        content:
+          application/json: { schema: { $ref: "#/components/schemas/PreciosNuevos" } }
+      responses:
+        "200":
+          description: Cambiados.
+          content:
+            application/json: { schema: { $ref: "#/components/schemas/PreciosCambiados" } }
+        default: { $ref: "#/components/responses/Problema" }
+
+  /v1/precios/aumento:
+    post:
+      tags: [catalogo]
+      operationId: simularAumento
+      summary: Vista previa de un aumento por porcentaje
+      description: >
+        Encargado (en su sucursal) y dueño. Es de Pro. No cambia nada: para aplicarlo, mandar el resultado a PUT /v1/precios.
+      parameters:
+        - { $ref: "#/components/parameters/NegocioId" }
+      requestBody:
+        required: true
+        content:
+          application/json: { schema: { $ref: "#/components/schemas/AumentoPedido" } }
+      responses:
+        "200":
+          description: Los precios que quedarían.
+          content:
+            application/json: { schema: { $ref: "#/components/schemas/PreciosSimulados" } }
+        default: { $ref: "#/components/responses/Problema" }
+
+  /v1/precios/sugeridos:
+    post:
+      tags: [catalogo]
+      operationId: sugerirPrecios
+      summary: Vista previa de precios para llegar a un margen
+      description: >
+        Solo el dueño, porque muestra costos. Es de Pro. Deja afuera lo que no tiene costo.
+      parameters:
+        - { $ref: "#/components/parameters/NegocioId" }
+      requestBody:
+        required: true
+        content:
+          application/json: { schema: { $ref: "#/components/schemas/SugerenciaPedida" } }
+      responses:
+        "200":
+          description: Los precios que quedarían.
+          content:
+            application/json: { schema: { $ref: "#/components/schemas/PreciosSimulados" } }
+        default: { $ref: "#/components/responses/Problema" }
+
+  /v1/promociones:
+    get:
+      tags: [catalogo]
+      operationId: listarPromociones
+      summary: Las promociones
+      description: >
+        El encargado y el empleado reciben las de su sucursal y las de todas.
+      parameters:
+        - { $ref: "#/components/parameters/NegocioId" }
+        - { name: sucursal_id, in: query, description: "Sin ella, todas las que puede ver la persona.", schema: { $ref: "#/components/schemas/Id" } }
+        - { name: vigentes, in: query, description: "Solo las que se pueden usar hoy.", schema: { type: boolean, default: false } }
+      responses:
+        "200":
+          description: De la más nueva a la más vieja.
+          content:
+            application/json: { schema: { type: array, items: { $ref: "#/components/schemas/Promocion" } } }
+        default: { $ref: "#/components/responses/Problema" }
+    post:
+      tags: [catalogo]
+      operationId: crearPromocion
+      summary: Crear una promoción
+      description: >
+        El dueño, para una sucursal o para todas; el encargado, para la suya. Sus condiciones no se cambian después (RN-13).
+      parameters:
+        - { $ref: "#/components/parameters/NegocioId" }
+      requestBody:
+        required: true
+        content:
+          application/json: { schema: { $ref: "#/components/schemas/PromocionNueva" } }
+      responses:
+        "201":
+          description: Creada.
+          content:
+            application/json: { schema: { $ref: "#/components/schemas/Promocion" } }
+        default: { $ref: "#/components/responses/Problema" }
+
+  /v1/promociones/{id}:
+    patch:
+      tags: [catalogo]
+      operationId: cambiarPromocion
+      summary: Activar, desactivar, acortar o archivar
+      description: >
+        Encargado (las de su sucursal) y dueño.
+      parameters:
+        - { $ref: "#/components/parameters/NegocioId" }
+        - { $ref: "#/components/parameters/Id" }
+      requestBody:
+        required: true
+        content:
+          application/json: { schema: { $ref: "#/components/schemas/PromocionCambios" } }
+      responses:
+        "200":
+          description: Cambiada.
+          content:
+            application/json: { schema: { $ref: "#/components/schemas/Promocion" } }
+        default: { $ref: "#/components/responses/Problema" }
+
+  /v1/stock:
+    get:
+      tags: [stock]
+      operationId: listarStock
+      summary: El stock de una sucursal
+      description: >
+        El costo viene solo para el dueño.
+      parameters:
+        - { $ref: "#/components/parameters/NegocioId" }
+        - { name: sucursal_id, in: query, required: true, schema: { $ref: "#/components/schemas/Id" } }
+        - { name: buscar, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: categoria_id, in: query, schema: { $ref: "#/components/schemas/Id" } }
+        - { name: bajo_minimo, in: query, description: "Solo las alertas: lo que está por debajo del mínimo. Es de Pro (CU-21).", schema: { type: boolean, default: false } }
+        - { $ref: "#/components/parameters/Limite" }
+        - { $ref: "#/components/parameters/Despues" }
+      responses:
+        "200":
+          description: Una página, por nombre.
+          content:
+            application/json: { schema: { $ref: "#/components/schemas/StockPagina" } }
+        default: { $ref: "#/components/responses/Problema" }
+
+  /v1/stock/movimientos:
+    get:
+      tags: [stock]
+      operationId: listarMovimientos
+      summary: Por qué hay lo que hay
+      description: >
+        Encargado (su sucursal) y dueño. Cada cambio de stock de una variante, del más nuevo al más viejo.
+      parameters:
+        - { $ref: "#/components/parameters/NegocioId" }
+        - { name: sucursal_id, in: query, required: true, schema: { $ref: "#/components/schemas/Id" } }
+        - { name: variante_id, in: query, required: true, schema: { $ref: "#/components/schemas/Id" } }
+        - { $ref: "#/components/parameters/Limite" }
+        - { $ref: "#/components/parameters/Despues" }
+      responses:
+        "200":
+          description: Una página.
+          content:
+            application/json: { schema: { $ref: "#/components/schemas/MovimientosPagina" } }
+        default: { $ref: "#/components/responses/Problema" }
+
+  /v1/compras:
+    get:
+      tags: [stock]
+      operationId: listarCompras
+      summary: Las compras
+      description: >
+        Encargado (su sucursal) y dueño.
+      parameters:
+        - { $ref: "#/components/parameters/NegocioId" }
+        - { name: sucursal_id, in: query, description: "Sin ella, todas las que puede ver la persona.", schema: { $ref: "#/components/schemas/Id" } }
+        - { $ref: "#/components/parameters/Limite" }
+        - { $ref: "#/components/parameters/Despues" }
+      responses:
+        "200":
+          description: De la más nueva a la más vieja.
+          content:
+            application/json: { schema: { $ref: "#/components/schemas/ComprasPagina" } }
+        default: { $ref: "#/components/responses/Problema" }
+    post:
+      tags: [stock]
+      operationId: registrarCompra
+      summary: Registrar una compra
+      description: >
+        Encargado (en su sucursal) y dueño. Sube el stock y recalcula el costo promedio (CU-08). Repetir el pedido con el mismo id devuelve la compra ya registrada.
+      parameters:
+        - { $ref: "#/components/parameters/NegocioId" }
+      requestBody:
+        required: true
+        content:
+          application/json: { schema: { $ref: "#/components/schemas/CompraNueva" } }
+      responses:
+        "201":
+          description: Registrada.
+          content:
+            application/json: { schema: { $ref: "#/components/schemas/Compra" } }
+        "200":
+          description: Ya estaba registrada.
+          content:
+            application/json: { schema: { $ref: "#/components/schemas/Compra" } }
+        default: { $ref: "#/components/responses/Problema" }
+
+  /v1/compras/{id}:
+    get:
+      tags: [stock]
+      operationId: verCompra
+      summary: Una compra
+      description: >
+        Un encargado ve los costos solo si la cargó él.
+      parameters:
+        - { $ref: "#/components/parameters/NegocioId" }
+        - { $ref: "#/components/parameters/Id" }
+      responses:
+        "200":
+          description: La compra.
+          content:
+            application/json: { schema: { $ref: "#/components/schemas/Compra" } }
+        default: { $ref: "#/components/responses/Problema" }
+
+  /v1/compras/{id}/anular:
+    post:
+      tags: [stock]
+      operationId: anularCompra
+      summary: Anular una compra
+      description: >
+        Encargado (de su sucursal) y dueño. 409 si después salió mercadería de esas variantes (RN-09).
+      parameters:
+        - { $ref: "#/components/parameters/NegocioId" }
+        - { $ref: "#/components/parameters/Id" }
+      requestBody:
+        required: true
+        content:
+          application/json: { schema: { $ref: "#/components/schemas/Motivo" } }
+      responses:
+        "200":
+          description: Anulada.
+          content:
+            application/json: { schema: { $ref: "#/components/schemas/Compra" } }
+        default: { $ref: "#/components/responses/Problema" }
+
+  /v1/ajustes:
+    get:
+      tags: [stock]
+      operationId: listarAjustes
+      summary: Los ajustes de stock
+      description: >
+        Encargado (su sucursal) y dueño.
+      parameters:
+        - { $ref: "#/components/parameters/NegocioId" }
+        - { name: sucursal_id, in: query, description: "Sin ella, todas las que puede ver la persona.", schema: { $ref: "#/components/schemas/Id" } }
+        - { $ref: "#/components/parameters/Limite" }
+        - { $ref: "#/components/parameters/Despues" }
+      responses:
+        "200":
+          description: De lo más nuevo a lo más viejo.
+          content:
+            application/json: { schema: { $ref: "#/components/schemas/AjustesPagina" } }
+        default: { $ref: "#/components/responses/Problema" }
+    post:
+      tags: [stock]
+      operationId: registrarAjuste
+      summary: Corregir el stock
+      description: >
+        Encargado (en su sucursal) y dueño. Uno positivo entra al costo promedio vigente. Si nunca hubo costo, solo el dueño puede, indicándolo (CU-09).
+      parameters:
+        - { $ref: "#/components/parameters/NegocioId" }
+      requestBody:
+        required: true
+        content:
+          application/json: { schema: { $ref: "#/components/schemas/AjusteNuevo" } }
+      responses:
+        "201":
+          description: Registrado.
+          content:
+            application/json: { schema: { $ref: "#/components/schemas/Ajuste" } }
+        "200":
+          description: Ya estaba registrado.
+          content:
+            application/json: { schema: { $ref: "#/components/schemas/Ajuste" } }
+        default: { $ref: "#/components/responses/Problema" }
+
+  /v1/transferencias:
+    get:
+      tags: [stock]
+      operationId: listarTransferencias
+      summary: Las transferencias entre sucursales
+      description: >
+        Encargado (las que salen o entran en la suya) y dueño.
+      parameters:
+        - { $ref: "#/components/parameters/NegocioId" }
+        - { name: sucursal_id, in: query, description: "Sin ella, todas las que puede ver la persona.", schema: { $ref: "#/components/schemas/Id" } }
+        - { $ref: "#/components/parameters/Limite" }
+        - { $ref: "#/components/parameters/Despues" }
+      responses:
+        "200":
+          description: De la más nueva a la más vieja.
+          content:
+            application/json: { schema: { $ref: "#/components/schemas/TransferenciasPagina" } }
+        default: { $ref: "#/components/responses/Problema" }
+    post:
+      tags: [stock]
+      operationId: registrarTransferencia
+      summary: Mover mercadería entre sucursales
+      description: >
+        Encargado (desde la suya) y dueño. 409 si no alcanza el stock.
+      parameters:
+        - { $ref: "#/components/parameters/NegocioId" }
+      requestBody:
+        required: true
+        content:
+          application/json: { schema: { $ref: "#/components/schemas/TransferenciaNueva" } }
+      responses:
+        "201":
+          description: Registrada.
+          content:
+            application/json: { schema: { $ref: "#/components/schemas/Transferencia" } }
+        "200":
+          description: Ya estaba registrada.
+          content:
+            application/json: { schema: { $ref: "#/components/schemas/Transferencia" } }
+        default: { $ref: "#/components/responses/Problema" }
+
+  /v1/importaciones:
+    post:
+      tags: [stock]
+      operationId: importar
+      summary: Cargar productos desde un CSV
+      description: >
+        Solo el dueño. Con confirmar en false revisa el archivo y no guarda nada. Con algún error no se importa nada y vuelve la lista por fila (CU-07). La primera carga del negocio es gratis; las demás son de Pro.
+      parameters:
+        - { $ref: "#/components/parameters/NegocioId" }
+      requestBody:
+        required: true
+        content:
+          application/json: { schema: { $ref: "#/components/schemas/ImportacionPedida" } }
+      responses:
+        "200":
+          description: El informe.
+          content:
+            application/json: { schema: { $ref: "#/components/schemas/ImportacionInforme" } }
+        default: { $ref: "#/components/responses/Problema" }
+
+  /v1/ventas/vista-previa:
+    post:
+      tags: [ventas]
+      operationId: previsualizarVenta
+      summary: Calcular una venta sin registrarla
+      description: >
+        Los totales los calcula siempre el servidor: la app muestra esta respuesta mientras se arma la venta. Informa la falta de stock, los pagos que no cierran y las promociones incompletas en lugar de rechazarlas.
+      parameters:
+        - { $ref: "#/components/parameters/NegocioId" }
+      requestBody:
+        required: true
+        content:
+          application/json: { schema: { $ref: "#/components/schemas/BorradorVenta" } }
+      responses:
+        "200":
+          description: El cálculo.
+          content:
+            application/json: { schema: { $ref: "#/components/schemas/VistaPrevia" } }
+        default: { $ref: "#/components/responses/Problema" }
+
+  /v1/ventas:
+    get:
+      tags: [ventas]
+      operationId: listarVentas
+      summary: Las ventas
+      description: >
+        El encargado y el empleado ven solo las de su sucursal.
+      parameters:
+        - { $ref: "#/components/parameters/NegocioId" }
+        - { name: sucursal_id, in: query, description: "Sin ella, todas las que puede ver la persona.", schema: { $ref: "#/components/schemas/Id" } }
+        - { name: fecha, in: query, description: "Un día, en la zona del negocio.", schema: { type: string, format: date } }
+        - { name: numero, in: query, description: "Con o sin la sucursal: 0001-00000318 o 318.", schema: { type: string, maxLength: 20 } }
+        - { $ref: "#/components/parameters/Limite" }
+        - { $ref: "#/components/parameters/Despues" }
+      responses:
+        "200":
+          description: De la más nueva a la más vieja.
+          content:
+            application/json: { schema: { $ref: "#/components/schemas/VentasPagina" } }
+        default: { $ref: "#/components/responses/Problema" }
+    post:
+      tags: [ventas]
+      operationId: registrarVenta
+      summary: Registrar una venta
+      description: >
+        Todos los roles, cada uno en su sucursal (CU-12). Repetir el pedido con el mismo id devuelve la venta ya registrada. total es el que vio la persona: si el servidor calcula otro, 409. También 409 si no alcanza el stock, con variante_id.
+      parameters:
+        - { $ref: "#/components/parameters/NegocioId" }
+      requestBody:
+        required: true
+        content:
+          application/json: { schema: { $ref: "#/components/schemas/VentaNueva" } }
+      responses:
+        "201":
+          description: Registrada.
+          content:
+            application/json: { schema: { $ref: "#/components/schemas/Venta" } }
+        "200":
+          description: Ya estaba registrada.
+          content:
+            application/json: { schema: { $ref: "#/components/schemas/Venta" } }
+        default: { $ref: "#/components/responses/Problema" }
+
+  /v1/ventas/{id}:
+    get:
+      tags: [ventas]
+      operationId: verVenta
+      summary: Una venta, con lo necesario para su comprobante
+      description: >
+        Los costos vienen solo para el dueño.
+      parameters:
+        - { $ref: "#/components/parameters/NegocioId" }
+        - { $ref: "#/components/parameters/Id" }
+      responses:
+        "200":
+          description: La venta.
+          content:
+            application/json: { schema: { $ref: "#/components/schemas/Venta" } }
+        default: { $ref: "#/components/responses/Problema" }
+
+  /v1/ventas/{id}/anular:
+    post:
+      tags: [ventas]
+      operationId: anularVenta
+      summary: Anular una venta
+      description: >
+        Encargado (de su sucursal) y dueño, hasta fin del mes de la venta. 409 si pasó el mes o si tiene devoluciones (RN-17).
+      parameters:
+        - { $ref: "#/components/parameters/NegocioId" }
+        - { $ref: "#/components/parameters/Id" }
+      requestBody:
+        required: true
+        content:
+          application/json: { schema: { $ref: "#/components/schemas/Motivo" } }
+      responses:
+        "200":
+          description: Anulada.
+          content:
+            application/json: { schema: { $ref: "#/components/schemas/Venta" } }
+        default: { $ref: "#/components/responses/Problema" }
+
+  /v1/ventas/{id}/devoluciones:
+    post:
+      tags: [ventas]
+      operationId: registrarDevolucion
+      summary: Registrar una devolución
+      description: >
+        Encargado (de su sucursal) y dueño. Reintegra lo que se cobró por esa cantidad y reingresa el stock (RN-16). 409 si es más de lo que queda por devolver.
+      parameters:
+        - { $ref: "#/components/parameters/NegocioId" }
+        - { $ref: "#/components/parameters/Id" }
+      requestBody:
+        required: true
+        content:
+          application/json: { schema: { $ref: "#/components/schemas/DevolucionNueva" } }
+      responses:
+        "201":
+          description: "Registrada: la venta actualizada."
+          content:
+            application/json: { schema: { $ref: "#/components/schemas/Venta" } }
+        "200":
+          description: Ya estaba registrada.
+          content:
+            application/json: { schema: { $ref: "#/components/schemas/Venta" } }
+        default: { $ref: "#/components/responses/Problema" }
+
+  /v1/gastos:
+    get:
+      tags: [analisis]
+      operationId: listarGastos
+      summary: Los gastos de un mes
+      description: >
+        Solo el dueño.
+      parameters:
+        - { $ref: "#/components/parameters/NegocioId" }
+        - { name: mes, in: query, description: "Sin él, el mes en curso.", schema: { $ref: "#/components/schemas/Mes" } }
+      responses:
+        "200":
+          description: Los gastos y su total.
+          content:
+            application/json: { schema: { $ref: "#/components/schemas/GastosMes" } }
+        default: { $ref: "#/components/responses/Problema" }
+    post:
+      tags: [analisis]
+      operationId: registrarGasto
+      summary: Registrar un gasto
+      description: >
+        Solo el dueño. Cuenta en el mes de la fecha que se carga (RN-20).
+      parameters:
+        - { $ref: "#/components/parameters/NegocioId" }
+      requestBody:
+        required: true
+        content:
+          application/json: { schema: { $ref: "#/components/schemas/GastoNuevo" } }
+      responses:
+        "201":
+          description: Registrado.
+          content:
+            application/json: { schema: { $ref: "#/components/schemas/Gasto" } }
+        "200":
+          description: Ya estaba registrado.
+          content:
+            application/json: { schema: { $ref: "#/components/schemas/Gasto" } }
+        default: { $ref: "#/components/responses/Problema" }
+
+  /v1/gastos/{id}/anular:
+    post:
+      tags: [analisis]
+      operationId: anularGasto
+      summary: Anular un gasto
+      description: >
+        Solo el dueño.
+      parameters:
+        - { $ref: "#/components/parameters/NegocioId" }
+        - { $ref: "#/components/parameters/Id" }
+      requestBody:
+        required: true
+        content:
+          application/json: { schema: { $ref: "#/components/schemas/Motivo" } }
+      responses:
+        "200":
+          description: Anulado.
+          content:
+            application/json: { schema: { $ref: "#/components/schemas/Gasto" } }
+        default: { $ref: "#/components/responses/Problema" }
+
+  /v1/dashboard:
+    get:
+      tags: [analisis]
+      operationId: verDashboard
+      summary: El mes del negocio
+      description: >
+        Solo el dueño (CU-18). expresado elige la unidad de los montos: pesos, reales (pesos del último mes con IPC), oficial o blue (dólares, a la cotización de cada día). Las tres últimas son de Pro. 422 si el mes es futuro o anterior al primero con datos.
+      parameters:
+        - { $ref: "#/components/parameters/NegocioId" }
+        - { name: mes, in: query, description: "Sin él, el mes en curso en la zona del negocio.", schema: { $ref: "#/components/schemas/Mes" } }
+        - { name: expresado, in: query, schema: { type: string, enum: [pesos, reales, oficial, blue], default: pesos } }
+      responses:
+        "200":
+          description: El mes.
+          content:
+            application/json: { schema: { $ref: "#/components/schemas/Dashboard" } }
+        default: { $ref: "#/components/responses/Problema" }
+
+  /v1/reportes/dia:
+    get:
+      tags: [analisis]
+      operationId: verReporteDelDia
+      summary: Lo vendido y devuelto en un día, por medio de pago
+      description: >
+        Encargado (su sucursal) y dueño. Para controlar la caja a mano: no tiene costos (CU-19).
+      parameters:
+        - { $ref: "#/components/parameters/NegocioId" }
+        - { name: sucursal_id, in: query, description: "Sin ella, todas las que puede ver la persona.", schema: { $ref: "#/components/schemas/Id" } }
+        - { name: fecha, in: query, description: "Sin ella, hoy en la zona del negocio.", schema: { type: string, format: date } }
+      responses:
+        "200":
+          description: El reporte.
+          content:
+            application/json: { schema: { $ref: "#/components/schemas/ReporteDia" } }
+        default: { $ref: "#/components/responses/Problema" }
+
+  /v1/reportes/excel:
+    get:
+      tags: [analisis]
+      operationId: descargarExcel
+      summary: El mes en Excel
+      description: >
+        Solo el dueño. Es de Pro.
+      parameters:
+        - { $ref: "#/components/parameters/NegocioId" }
+        - { name: mes, in: query, schema: { $ref: "#/components/schemas/Mes" } }
+      responses:
+        "200":
+          description: Un .xlsx.
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet: { schema: { type: string, format: binary } }
+        default: { $ref: "#/components/responses/Problema" }
+
+  /v1/exportacion:
+    get:
+      tags: [analisis]
+      operationId: exportarDatos
+      summary: Todos los datos del negocio en CSV
+      description: >
+        Solo el dueño, en cualquier plan y estado (RN-31).
+      parameters:
+        - { $ref: "#/components/parameters/NegocioId" }
+      responses:
+        "200":
+          description: Un .zip con un CSV por tabla.
+          content:
+            application/zip: { schema: { type: string, format: binary } }
         default: { $ref: "#/components/responses/Problema" }
 
 components:
@@ -35,21 +1278,85 @@ components:
       scheme: bearer
       bearerFormat: JWT
 
+  parameters:
+    NegocioId:
+      name: X-Negocio-Id
+      in: header
+      required: true
+      schema: { $ref: "#/components/schemas/Id" }
+    Id:
+      name: id
+      in: path
+      required: true
+      schema: { $ref: "#/components/schemas/Id" }
+    Limite:
+      name: limite
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+    Despues:
+      name: despues
+      in: query
+      description: El valor de siguiente de la página anterior.
+      schema: { type: string, maxLength: 300 }
+
   responses:
     Problema:
       description: Un error, con el formato de RFC 9457.
       content:
-        application/problem+json:
-          schema: { $ref: "#/components/schemas/Problema" }
+        application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } }
 
   schemas:
-    Usuario:
-      type: object
-      required: [id, email, nombre]
-      properties:
-        id: { type: string, format: uuid }
-        email: { type: string }
-        nombre: { type: string }
+    # --- Piezas ---
+    Id: { type: string, format: uuid }
+    Mes:
+      type: string
+      pattern: '^\d{4}-(0[1-9]|1[0-2])$'
+      example: 2026-11
+    Monto:
+      type: string
+      description: Puede ser negativo (una pérdida).
+      pattern: '^-?\d{1,12}(\.\d{1,2})?$'
+      example: "4820000.00"
+      x-go-type: decimal.Decimal
+      x-go-type-import: { path: github.com/shopspring/decimal }
+    MontoPositivo:
+      type: string
+      pattern: '^\d{1,12}(\.\d{1,2})?$'
+      example: "82800"
+      x-go-type: decimal.Decimal
+      x-go-type-import: { path: github.com/shopspring/decimal }
+    Costo:
+      type: string
+      pattern: '^\d{1,10}(\.\d{1,4})?$'
+      example: "5123.4567"
+      x-go-type: decimal.Decimal
+      x-go-type-import: { path: github.com/shopspring/decimal }
+    Cantidad:
+      type: string
+      pattern: '^\d{1,9}(\.\d{1,3})?$'
+      example: "1.250"
+      x-go-type: decimal.Decimal
+      x-go-type-import: { path: github.com/shopspring/decimal }
+    CantidadConSigno:
+      type: string
+      pattern: '^-?\d{1,9}(\.\d{1,3})?$'
+      example: "-2"
+      x-go-type: decimal.Decimal
+      x-go-type-import: { path: github.com/shopspring/decimal }
+    Porcentaje:
+      type: string
+      description: Sin el signo %.
+      pattern: '^-?\d{1,6}(\.\d{1,2})?$'
+      example: "12.7"
+      x-go-type: decimal.Decimal
+      x-go-type-import: { path: github.com/shopspring/decimal }
+    Rol: { type: string, enum: [dueno, encargado, empleado] }
+    MedioPago: { type: string, enum: [efectivo, debito, credito, transferencia, mercado_pago, otro] }
+    Unidad: { type: string, enum: [unidad, kg, litro, metro] }
+    CondicionIva: { type: string, enum: [monotributo, responsable_inscripto] }
+    Plan: { type: string, enum: [basico, pro, avanzado] }
+    AlicuotaIva: { type: string, enum: ["0", "10.5", "21", "27"], description: "En por ciento. 0 es exento." }
+    Nombre: { type: string, minLength: 1, maxLength: 120, pattern: '\S' }
 
     Problema:
       type: object
@@ -57,13 +1364,845 @@ components:
       properties:
         title: { type: string }
         status: { type: integer }
-        detail:
-          type: string
-          description: Texto para mostrarle a la persona. Puede cambiar.
-        codigo:
-          type: string
-          description: Identificador fijo del error, para decidir en el código.
-          example: sin_acceso
-        request_id:
-          type: string
-          description: Para buscar en los logs qué pasó.
+        detail: { type: string, description: Texto para mostrarle a la persona. Puede cambiar. }
+        codigo: { type: string, description: "Identificador fijo del error, para decidir en el código.", example: sin_acceso }
+        request_id: { type: string, description: Para buscar en los logs qué pasó. }
+        variante_id: { type: string, format: uuid, description: "En sin_stock, la variante que no alcanzó." }
+        lista: { type: array, items: { type: string }, description: "Los motivos, cuando son varios: qué sobra al bajar de plan, quiénes siguen en una sucursal." }
+
+    Motivo:
+      type: object
+      required: [motivo]
+      properties:
+        motivo: { type: string, minLength: 1, maxLength: 300, pattern: '\S' }
+
+
+    # --- Cuenta ---
+    Usuario:
+      type: object
+      required: [id, email, nombre]
+      properties:
+        id: { $ref: "#/components/schemas/Id" }
+        email: { type: string }
+        nombre: { type: string }
+    Referencia:
+      type: object
+      description: Lo mínimo para nombrar algo.
+      required: [id, nombre]
+      properties:
+        id: { $ref: "#/components/schemas/Id" }
+        nombre: { type: string }
+    NegocioPropio:
+      type: object
+      required: [id, nombre, zona_horaria]
+      properties:
+        id: { $ref: "#/components/schemas/Id" }
+        nombre: { type: string }
+        zona_horaria: { type: string }
+    Membresia:
+      type: object
+      required: [negocio, rol, sucursal_id]
+      properties:
+        negocio: { $ref: "#/components/schemas/NegocioPropio" }
+        rol: { $ref: "#/components/schemas/Rol" }
+        sucursal_id: { nullable: true, allOf: [{ $ref: "#/components/schemas/Id" }], description: "null para el dueño, que trabaja en todas." }
+    Yo:
+      type: object
+      required: [usuario, membresias]
+      properties:
+        usuario: { $ref: "#/components/schemas/Usuario" }
+        membresias: { type: array, items: { $ref: "#/components/schemas/Membresia" } }
+    Limites:
+      type: object
+      required: [sucursales, usuarios]
+      properties:
+        sucursales: { type: integer }
+        usuarios: { type: integer, description: "Sin contar al dueño. 0 es sin límite." }
+    PlanElegido:
+      type: object
+      required: [plan, sucursales, elegido_en]
+      properties:
+        plan: { $ref: "#/components/schemas/Plan" }
+        sucursales: { type: integer }
+        elegido_en: { type: string, format: date-time }
+    Funcion:
+      type: string
+      enum: [exportar_excel, alertas_stock, ajuste_inflacion, importar_csv, actualizar_precios, flujo_de_caja, integraciones, comparacion_periodos]
+    EstadoCuenta: { type: string, enum: [en_prueba, activa, vencida, baja_pedida], description: vencida y baja_pedida son solo lectura. }
+    Permisos:
+      type: object
+      required: [rol, sucursal_id, estado, solo_lectura, plan, plan_efectivo, prueba_hasta, plan_vence_en, se_borra_en, plan_elegido, funciones, limites, uso]
+      properties:
+        rol: { $ref: "#/components/schemas/Rol" }
+        sucursal_id: { nullable: true, allOf: [{ $ref: "#/components/schemas/Id" }] }
+        estado: { $ref: "#/components/schemas/EstadoCuenta" }
+        solo_lectura: { type: boolean }
+        plan: { nullable: true, allOf: [{ $ref: "#/components/schemas/Plan" }], description: "El contratado. null si nunca pagó." }
+        plan_efectivo: { nullable: true, allOf: [{ $ref: "#/components/schemas/Plan" }], description: "El que rige ahora: en la prueba, Pro." }
+        prueba_hasta: { type: string, format: date-time }
+        plan_vence_en: { nullable: true, type: string, format: date-time }
+        se_borra_en: { nullable: true, type: string, format: date-time, description: "Cuándo se borran los datos, si la cuenta venció o se pidió la baja." }
+        plan_elegido: { nullable: true, allOf: [{ $ref: "#/components/schemas/PlanElegido" }], description: "Elegido por el dueño, a la espera del pago." }
+        funciones: { type: array, items: { $ref: "#/components/schemas/Funcion" } }
+        limites: { $ref: "#/components/schemas/Limites" }
+        uso: { $ref: "#/components/schemas/Limites" }
+    Negocio:
+      type: object
+      required: [id, nombre, zona_horaria, condicion_iva, creado_en]
+      properties:
+        id: { $ref: "#/components/schemas/Id" }
+        nombre: { type: string }
+        zona_horaria: { type: string }
+        condicion_iva: { $ref: "#/components/schemas/CondicionIva" }
+        creado_en: { type: string, format: date-time }
+    NegocioNuevo:
+      type: object
+      required: [nombre, condicion_iva]
+      properties:
+        nombre: { $ref: "#/components/schemas/Nombre" }
+        condicion_iva: { $ref: "#/components/schemas/CondicionIva" }
+        zona_horaria: { type: string, maxLength: 60, default: America/Argentina/Buenos_Aires, description: "No se cambia después." }
+        sucursal: { allOf: [{ $ref: "#/components/schemas/Nombre" }], description: "El nombre de la primera. Sin él, Principal." }
+    NegocioCambios:
+      type: object
+      properties:
+        nombre: { $ref: "#/components/schemas/Nombre" }
+        condicion_iva: { $ref: "#/components/schemas/CondicionIva" }
+    Sucursal:
+      type: object
+      required: [id, nombre, numero, archivada]
+      properties:
+        id: { $ref: "#/components/schemas/Id" }
+        nombre: { type: string }
+        numero: { type: integer, description: "La primera parte de sus comprobantes." }
+        archivada: { type: boolean }
+    SucursalNueva:
+      type: object
+      required: [nombre]
+      properties:
+        nombre: { $ref: "#/components/schemas/Nombre" }
+        copiar_precios_de: { nullable: true, allOf: [{ $ref: "#/components/schemas/Id" }], description: "Otra sucursal. Sin ella, arranca sin precios." }
+    SucursalCambios:
+      type: object
+      required: [nombre]
+      properties:
+        nombre: { $ref: "#/components/schemas/Nombre" }
+    Miembro:
+      type: object
+      required: [id, usuario, rol, sucursal_id, desde]
+      properties:
+        id: { allOf: [{ $ref: "#/components/schemas/Id" }], description: "El de la membresía: es el que se usa para dar de baja." }
+        usuario: { $ref: "#/components/schemas/Usuario" }
+        rol: { $ref: "#/components/schemas/Rol" }
+        sucursal_id: { nullable: true, allOf: [{ $ref: "#/components/schemas/Id" }] }
+        desde: { type: string, format: date-time }
+    RolInvitado: { type: string, enum: [encargado, empleado] }
+    Invitacion:
+      type: object
+      required: [id, rol, sucursal_id, vence_en, creado_en]
+      properties:
+        id: { $ref: "#/components/schemas/Id" }
+        rol: { $ref: "#/components/schemas/RolInvitado" }
+        sucursal_id: { $ref: "#/components/schemas/Id" }
+        vence_en: { type: string, format: date-time }
+        creado_en: { type: string, format: date-time }
+    InvitacionNueva:
+      type: object
+      required: [rol, sucursal_id]
+      properties:
+        rol: { $ref: "#/components/schemas/RolInvitado" }
+        sucursal_id: { $ref: "#/components/schemas/Id" }
+    InvitacionCreada:
+      type: object
+      required: [invitacion, codigo]
+      properties:
+        invitacion: { $ref: "#/components/schemas/Invitacion" }
+        codigo: { type: string, description: "Va después del # en el link, para que no quede en los logs." }
+    InvitacionCodigo:
+      type: object
+      required: [codigo]
+      properties:
+        codigo: { type: string, minLength: 1, maxLength: 200 }
+    PlanEleccion:
+      type: object
+      required: [plan, sucursales]
+      properties:
+        plan: { $ref: "#/components/schemas/Plan" }
+        sucursales: { type: integer, minimum: 1, maximum: 50, description: "Cuántas quiere tener. Las que pasan de las incluidas se pagan aparte." }
+        archivar_sucursales: { type: array, items: { $ref: "#/components/schemas/Id" }, maxItems: 50 }
+        dar_de_baja: { type: array, items: { $ref: "#/components/schemas/Id" }, maxItems: 200, description: "IDs de membresías." }
+
+    # --- Catálogo ---
+    Etiqueta:
+      type: object
+      description: Un ítem de una lista del negocio.
+      required: [id, nombre, archivada]
+      properties:
+        id: { $ref: "#/components/schemas/Id" }
+        nombre: { type: string }
+        archivada: { type: boolean }
+    EtiquetaNueva:
+      type: object
+      required: [nombre]
+      properties:
+        nombre: { $ref: "#/components/schemas/Nombre" }
+    EtiquetaCambios:
+      type: object
+      properties:
+        nombre: { $ref: "#/components/schemas/Nombre" }
+        archivada: { type: boolean }
+    ProductoResumen:
+      type: object
+      required: [id, nombre, categoria, unidad, archivado, variantes, stock, precio_desde, precio_hasta]
+      properties:
+        id: { $ref: "#/components/schemas/Id" }
+        nombre: { type: string }
+        categoria: { $ref: "#/components/schemas/Referencia" }
+        unidad: { $ref: "#/components/schemas/Unidad" }
+        archivado: { type: boolean }
+        variantes: { type: integer, description: "Cuántas activas." }
+        stock: { allOf: [{ $ref: "#/components/schemas/Cantidad" }], description: "En la sucursal pedida, sumando sus variantes." }
+        precio_desde: { nullable: true, allOf: [{ $ref: "#/components/schemas/MontoPositivo" }] }
+        precio_hasta: { nullable: true, allOf: [{ $ref: "#/components/schemas/MontoPositivo" }] }
+    ProductosPagina:
+      type: object
+      required: [items, siguiente]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/ProductoResumen" } }
+        siguiente: { nullable: true, type: string, description: "Para pedir la página que sigue. null si no hay más." }
+    VarianteEnSucursal:
+      type: object
+      required: [sucursal_id, precio, stock, minimo]
+      properties:
+        sucursal_id: { $ref: "#/components/schemas/Id" }
+        precio: { nullable: true, allOf: [{ $ref: "#/components/schemas/MontoPositivo" }], description: "null si todavía no tiene precio ahí." }
+        stock: { $ref: "#/components/schemas/Cantidad" }
+        minimo: { nullable: true, allOf: [{ $ref: "#/components/schemas/Cantidad" }] }
+        costo_promedio: { allOf: [{ $ref: "#/components/schemas/Costo" }], description: "Solo para el dueño." }
+    Variante:
+      type: object
+      required: [id, valores, sku, codigo_barras, archivada, sucursales]
+      properties:
+        id: { $ref: "#/components/schemas/Id" }
+        valores: { type: array, items: { type: string }, description: "Uno por atributo del producto, en su orden." }
+        sku: { nullable: true, type: string }
+        codigo_barras: { nullable: true, type: string }
+        archivada: { type: boolean }
+        sucursales: { type: array, items: { $ref: "#/components/schemas/VarianteEnSucursal" } }
+    Producto:
+      type: object
+      required: [id, nombre, categoria, unidad, descripcion, alicuota_iva, atributos, archivado, variantes]
+      properties:
+        id: { $ref: "#/components/schemas/Id" }
+        nombre: { type: string }
+        categoria: { $ref: "#/components/schemas/Referencia" }
+        unidad: { $ref: "#/components/schemas/Unidad" }
+        descripcion: { type: string }
+        alicuota_iva: { $ref: "#/components/schemas/AlicuotaIva" }
+        atributos: { type: array, items: { type: string } }
+        archivado: { type: boolean }
+        variantes: { type: array, items: { $ref: "#/components/schemas/Variante" } }
+    Codigo: { type: string, maxLength: 60, description: "Vacío es sin código." }
+    Atributos: { type: array, maxItems: 3, items: { type: string, minLength: 1, maxLength: 40, pattern: '\S' } }
+    Valores: { type: array, maxItems: 3, items: { type: string, minLength: 1, maxLength: 60, pattern: '\S' } }
+    VarianteNueva:
+      type: object
+      required: [valores, precio]
+      properties:
+        valores: { $ref: "#/components/schemas/Valores" }
+        sku: { $ref: "#/components/schemas/Codigo" }
+        codigo_barras: { $ref: "#/components/schemas/Codigo" }
+        precio: { $ref: "#/components/schemas/MontoPositivo" }
+    ProductoNuevo:
+      type: object
+      required: [nombre, categoria_id, unidad, atributos, variantes]
+      properties:
+        nombre: { $ref: "#/components/schemas/Nombre" }
+        categoria_id: { $ref: "#/components/schemas/Id" }
+        unidad: { $ref: "#/components/schemas/Unidad" }
+        descripcion: { type: string, maxLength: 2000 }
+        alicuota_iva: { allOf: [{ $ref: "#/components/schemas/AlicuotaIva" }], description: "21 si no se indica." }
+        atributos: { $ref: "#/components/schemas/Atributos" }
+        variantes: { type: array, items: { $ref: "#/components/schemas/VarianteNueva" }, minItems: 1, maxItems: 200 }
+    ProductoCambios:
+      type: object
+      properties:
+        nombre: { $ref: "#/components/schemas/Nombre" }
+        categoria_id: { $ref: "#/components/schemas/Id" }
+        descripcion: { type: string, maxLength: 2000 }
+        alicuota_iva: { $ref: "#/components/schemas/AlicuotaIva" }
+        atributos: { allOf: [{ $ref: "#/components/schemas/Atributos" }], description: "Los nombres. Tienen que ser tantos como antes." }
+        archivado: { type: boolean }
+    VarianteCambios:
+      type: object
+      properties:
+        valores: { $ref: "#/components/schemas/Valores" }
+        sku: { $ref: "#/components/schemas/Codigo" }
+        codigo_barras: { $ref: "#/components/schemas/Codigo" }
+        archivada: { type: boolean }
+    MinimoNuevo:
+      type: object
+      required: [sucursal_id, minimo]
+      properties:
+        sucursal_id: { $ref: "#/components/schemas/Id" }
+        minimo: { nullable: true, allOf: [{ $ref: "#/components/schemas/Cantidad" }], description: "null saca la alerta." }
+    ValorDeAtributo:
+      type: object
+      required: [atributo, valor]
+      properties:
+        atributo: { type: string }
+        valor: { type: string }
+    VarianteVenta:
+      type: object
+      required: [id, producto_id, producto, valores, categoria_id, categoria, unidad, sku, codigo_barras, precio, stock]
+      properties:
+        id: { $ref: "#/components/schemas/Id" }
+        producto_id: { $ref: "#/components/schemas/Id" }
+        producto: { type: string }
+        valores: { type: array, items: { $ref: "#/components/schemas/ValorDeAtributo" } }
+        categoria_id: { $ref: "#/components/schemas/Id" }
+        categoria: { type: string }
+        unidad: { $ref: "#/components/schemas/Unidad" }
+        sku: { nullable: true, type: string }
+        codigo_barras: { nullable: true, type: string }
+        precio: { nullable: true, allOf: [{ $ref: "#/components/schemas/MontoPositivo" }], description: "null: esa sucursal todavía no le puso precio y no se puede vender." }
+        stock: { $ref: "#/components/schemas/Cantidad" }
+    PrecioNuevo:
+      type: object
+      required: [sucursal_id, variante_id, precio]
+      properties:
+        sucursal_id: { $ref: "#/components/schemas/Id" }
+        variante_id: { $ref: "#/components/schemas/Id" }
+        precio: { $ref: "#/components/schemas/MontoPositivo" }
+        anterior: { allOf: [{ $ref: "#/components/schemas/MontoPositivo" }], description: "El que vio la persona. Si ya no es ese, 409." }
+    PreciosNuevos:
+      type: object
+      required: [precios]
+      properties:
+        precios: { type: array, items: { $ref: "#/components/schemas/PrecioNuevo" }, minItems: 1, maxItems: 5000 }
+    PreciosCambiados:
+      type: object
+      required: [cambiados]
+      properties:
+        cambiados: { type: integer }
+    Redondeo: { type: integer, enum: [0, 1, 10, 50, 100, 500, 1000], default: 0, description: "Redondea al múltiplo más cercano. 0 deja los centavos." }
+    AumentoPedido:
+      type: object
+      required: [porcentaje]
+      properties:
+        porcentaje: { allOf: [{ $ref: "#/components/schemas/Porcentaje" }], description: "Entre -90 y 1000." }
+        sucursal_id: { nullable: true, allOf: [{ $ref: "#/components/schemas/Id" }], description: "Sin ella, todas las que puede cambiar la persona." }
+        categoria_id: { nullable: true, allOf: [{ $ref: "#/components/schemas/Id" }] }
+        producto_ids: { type: array, items: { $ref: "#/components/schemas/Id" }, maxItems: 500 }
+        redondear_a: { $ref: "#/components/schemas/Redondeo" }
+    SugerenciaPedida:
+      type: object
+      required: [margen]
+      properties:
+        margen: { allOf: [{ $ref: "#/components/schemas/Porcentaje" }], description: "Ganancia sobre el precio de venta: entre 0 y 95." }
+        sucursal_id: { nullable: true, allOf: [{ $ref: "#/components/schemas/Id" }], description: "Sin ella, todas las que puede cambiar la persona." }
+        categoria_id: { nullable: true, allOf: [{ $ref: "#/components/schemas/Id" }] }
+        producto_ids: { type: array, items: { $ref: "#/components/schemas/Id" }, maxItems: 500 }
+        redondear_a: { $ref: "#/components/schemas/Redondeo" }
+    PrecioSimulado:
+      type: object
+      required: [sucursal_id, variante_id, producto_id, descripcion, anterior, nuevo]
+      properties:
+        sucursal_id: { $ref: "#/components/schemas/Id" }
+        variante_id: { $ref: "#/components/schemas/Id" }
+        producto_id: { $ref: "#/components/schemas/Id" }
+        descripcion: { type: string }
+        anterior: { nullable: true, allOf: [{ $ref: "#/components/schemas/MontoPositivo" }] }
+        nuevo: { $ref: "#/components/schemas/MontoPositivo" }
+        costo_promedio: { allOf: [{ $ref: "#/components/schemas/Costo" }], description: "Solo para el dueño." }
+    PreciosSimulados:
+      type: object
+      required: [precios]
+      properties:
+        precios: { type: array, items: { $ref: "#/components/schemas/PrecioSimulado" } }
+    TipoPromocion: { type: string, enum: [porcentaje, cantidad, medio_pago] }
+    UnidadesGratis: { type: string, enum: [menor_precio, mayor_precio] }
+    PromocionNueva:
+      type: object
+      required: [nombre, tipo, desde, hasta]
+      properties:
+        nombre: { $ref: "#/components/schemas/Nombre" }
+        tipo: { $ref: "#/components/schemas/TipoPromocion" }
+        sucursal_id: { nullable: true, allOf: [{ $ref: "#/components/schemas/Id" }], description: "Sin ella rige en todas. Solo el dueño." }
+        porcentaje: { $ref: "#/components/schemas/Porcentaje" }
+        lleva: { type: integer, minimum: 2, maximum: 100 }
+        paga: { type: integer, minimum: 1, maximum: 99 }
+        combina_variantes: { type: boolean, description: "Un talle S y un talle M cuentan juntos." }
+        gratis: { allOf: [{ $ref: "#/components/schemas/UnidadesGratis" }], description: "Al combinar, cuáles no se cobran." }
+        medio_pago: { $ref: "#/components/schemas/MedioPago" }
+        producto_ids: { type: array, items: { $ref: "#/components/schemas/Id" }, maxItems: 500 }
+        categoria_ids: { type: array, items: { $ref: "#/components/schemas/Id" }, maxItems: 100 }
+        desde: { type: string, format: date }
+        hasta: { type: string, format: date, description: "Incluido." }
+    PromocionCambios:
+      type: object
+      properties:
+        activa: { type: boolean }
+        hasta: { type: string, format: date, description: "Solo para acortarla." }
+        archivada: { type: boolean }
+    Promocion:
+      type: object
+      required: [id, nombre, tipo, sucursal_id, porcentaje, lleva, paga, combina_variantes, gratis, medio_pago, producto_ids, categoria_ids, desde, hasta, activa, archivada, vigente]
+      properties:
+        id: { $ref: "#/components/schemas/Id" }
+        nombre: { type: string }
+        tipo: { $ref: "#/components/schemas/TipoPromocion" }
+        sucursal_id: { nullable: true, allOf: [{ $ref: "#/components/schemas/Id" }] }
+        porcentaje: { nullable: true, allOf: [{ $ref: "#/components/schemas/Porcentaje" }] }
+        lleva: { nullable: true, type: integer }
+        paga: { nullable: true, type: integer }
+        combina_variantes: { nullable: true, type: boolean }
+        gratis: { nullable: true, allOf: [{ $ref: "#/components/schemas/UnidadesGratis" }] }
+        medio_pago: { nullable: true, allOf: [{ $ref: "#/components/schemas/MedioPago" }] }
+        producto_ids: { type: array, items: { $ref: "#/components/schemas/Id" } }
+        categoria_ids: { type: array, items: { $ref: "#/components/schemas/Id" } }
+        desde: { type: string, format: date }
+        hasta: { type: string, format: date }
+        activa: { type: boolean }
+        archivada: { type: boolean }
+        vigente: { type: boolean, description: "Se puede usar hoy." }
+
+    # --- Stock ---
+    StockItem:
+      type: object
+      required: [variante_id, producto_id, descripcion, categoria, unidad, sku, codigo_barras, cantidad, minimo, precio]
+      properties:
+        variante_id: { $ref: "#/components/schemas/Id" }
+        producto_id: { $ref: "#/components/schemas/Id" }
+        descripcion: { type: string, description: "El producto y sus valores: Casco integral · M · Negro." }
+        categoria: { type: string }
+        unidad: { $ref: "#/components/schemas/Unidad" }
+        sku: { nullable: true, type: string }
+        codigo_barras: { nullable: true, type: string }
+        cantidad: { $ref: "#/components/schemas/Cantidad" }
+        minimo: { nullable: true, allOf: [{ $ref: "#/components/schemas/Cantidad" }] }
+        precio: { nullable: true, allOf: [{ $ref: "#/components/schemas/MontoPositivo" }] }
+        costo_promedio: { allOf: [{ $ref: "#/components/schemas/Costo" }], description: "Solo para el dueño." }
+    StockPagina:
+      type: object
+      required: [items, siguiente]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/StockItem" } }
+        siguiente: { nullable: true, type: string, description: "Para pedir la página que sigue. null si no hay más." }
+    TipoMovimiento: { type: string, enum: [carga_inicial, compra, anulacion_compra, venta, anulacion_venta, devolucion, ajuste, transferencia_salida, transferencia_entrada] }
+    Movimiento:
+      type: object
+      required: [id, tipo, cantidad, saldo, documento_id, usuario, creado_en]
+      properties:
+        id: { $ref: "#/components/schemas/Id" }
+        tipo: { $ref: "#/components/schemas/TipoMovimiento" }
+        cantidad: { $ref: "#/components/schemas/CantidadConSigno" }
+        saldo: { allOf: [{ $ref: "#/components/schemas/Cantidad" }], description: "Lo que quedó después." }
+        documento_id: { $ref: "#/components/schemas/Id" }
+        usuario: { type: string }
+        creado_en: { type: string, format: date-time }
+        costo_unitario: { allOf: [{ $ref: "#/components/schemas/Costo" }], description: "Solo para el dueño." }
+    MovimientosPagina:
+      type: object
+      required: [items, siguiente]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/Movimiento" } }
+        siguiente: { nullable: true, type: string, description: "Para pedir la página que sigue. null si no hay más." }
+    CompraLineaNueva:
+      type: object
+      required: [variante_id, cantidad, costo_unitario]
+      properties:
+        variante_id: { $ref: "#/components/schemas/Id" }
+        cantidad: { $ref: "#/components/schemas/Cantidad" }
+        costo_unitario: { allOf: [{ $ref: "#/components/schemas/Costo" }], description: "Sin IVA si el negocio es Responsable Inscripto." }
+    CompraNueva:
+      type: object
+      required: [id, sucursal_id, lineas]
+      properties:
+        id: { allOf: [{ $ref: "#/components/schemas/Id" }], description: "UUID v7 que genera el cliente." }
+        sucursal_id: { $ref: "#/components/schemas/Id" }
+        proveedor_id: { nullable: true, allOf: [{ $ref: "#/components/schemas/Id" }] }
+        lineas: { type: array, items: { $ref: "#/components/schemas/CompraLineaNueva" }, minItems: 1, maxItems: 200 }
+    CompraLinea:
+      type: object
+      required: [variante_id, descripcion, cantidad]
+      properties:
+        variante_id: { $ref: "#/components/schemas/Id" }
+        descripcion: { type: string }
+        cantidad: { $ref: "#/components/schemas/Cantidad" }
+        costo_unitario: { $ref: "#/components/schemas/Costo" }
+    Compra:
+      type: object
+      required: [id, numero, sucursal, proveedor, usuario, creado_en, anulado_en, motivo_anulacion, lineas]
+      properties:
+        id: { $ref: "#/components/schemas/Id" }
+        numero: { type: string }
+        sucursal: { $ref: "#/components/schemas/Referencia" }
+        proveedor: { nullable: true, allOf: [{ $ref: "#/components/schemas/Referencia" }] }
+        usuario: { type: string }
+        creado_en: { type: string, format: date-time }
+        anulado_en: { nullable: true, type: string, format: date-time }
+        motivo_anulacion: { nullable: true, type: string }
+        total: { allOf: [{ $ref: "#/components/schemas/MontoPositivo" }], description: "Para el dueño y para quien la cargó." }
+        lineas: { type: array, items: { $ref: "#/components/schemas/CompraLinea" } }
+    CompraResumen:
+      type: object
+      required: [id, numero, sucursal, proveedor, usuario, creado_en, anulado_en]
+      properties:
+        id: { $ref: "#/components/schemas/Id" }
+        numero: { type: string }
+        sucursal: { $ref: "#/components/schemas/Referencia" }
+        proveedor: { nullable: true, allOf: [{ $ref: "#/components/schemas/Referencia" }] }
+        usuario: { type: string }
+        creado_en: { type: string, format: date-time }
+        anulado_en: { nullable: true, type: string, format: date-time }
+        total: { $ref: "#/components/schemas/MontoPositivo" }
+    ComprasPagina:
+      type: object
+      required: [items, siguiente]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/CompraResumen" } }
+        siguiente: { nullable: true, type: string, description: "Para pedir la página que sigue. null si no hay más." }
+    MotivoAjuste: { type: string, enum: [merma, rotura, conteo, otro] }
+    AjusteNuevo:
+      type: object
+      required: [id, sucursal_id, variante_id, cantidad, motivo]
+      properties:
+        id: { $ref: "#/components/schemas/Id" }
+        sucursal_id: { $ref: "#/components/schemas/Id" }
+        variante_id: { $ref: "#/components/schemas/Id" }
+        cantidad: { allOf: [{ $ref: "#/components/schemas/CantidadConSigno" }], description: "Negativa si falta mercadería." }
+        motivo: { $ref: "#/components/schemas/MotivoAjuste" }
+        detalle: { type: string, maxLength: 300 }
+        costo_unitario: { allOf: [{ $ref: "#/components/schemas/Costo" }], description: "Solo el dueño, y solo si la variante nunca tuvo costo en esa sucursal." }
+    Ajuste:
+      type: object
+      required: [id, sucursal, variante_id, descripcion, cantidad, motivo, detalle, usuario, creado_en]
+      properties:
+        id: { $ref: "#/components/schemas/Id" }
+        sucursal: { $ref: "#/components/schemas/Referencia" }
+        variante_id: { $ref: "#/components/schemas/Id" }
+        descripcion: { type: string }
+        cantidad: { $ref: "#/components/schemas/CantidadConSigno" }
+        motivo: { $ref: "#/components/schemas/MotivoAjuste" }
+        detalle: { type: string }
+        usuario: { type: string }
+        creado_en: { type: string, format: date-time }
+    AjustesPagina:
+      type: object
+      required: [items, siguiente]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/Ajuste" } }
+        siguiente: { nullable: true, type: string, description: "Para pedir la página que sigue. null si no hay más." }
+    TransferenciaLineaNueva:
+      type: object
+      required: [variante_id, cantidad]
+      properties:
+        variante_id: { $ref: "#/components/schemas/Id" }
+        cantidad: { $ref: "#/components/schemas/Cantidad" }
+    TransferenciaNueva:
+      type: object
+      required: [id, origen_id, destino_id, lineas]
+      properties:
+        id: { $ref: "#/components/schemas/Id" }
+        origen_id: { $ref: "#/components/schemas/Id" }
+        destino_id: { $ref: "#/components/schemas/Id" }
+        lineas: { type: array, items: { $ref: "#/components/schemas/TransferenciaLineaNueva" }, minItems: 1, maxItems: 200 }
+    TransferenciaLinea:
+      type: object
+      required: [variante_id, descripcion, cantidad]
+      properties:
+        variante_id: { $ref: "#/components/schemas/Id" }
+        descripcion: { type: string }
+        cantidad: { $ref: "#/components/schemas/Cantidad" }
+    Transferencia:
+      type: object
+      required: [id, origen, destino, usuario, creado_en, lineas]
+      properties:
+        id: { $ref: "#/components/schemas/Id" }
+        origen: { $ref: "#/components/schemas/Referencia" }
+        destino: { $ref: "#/components/schemas/Referencia" }
+        usuario: { type: string }
+        creado_en: { type: string, format: date-time }
+        lineas: { type: array, items: { $ref: "#/components/schemas/TransferenciaLinea" } }
+    TransferenciasPagina:
+      type: object
+      required: [items, siguiente]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/Transferencia" } }
+        siguiente: { nullable: true, type: string, description: "Para pedir la página que sigue. null si no hay más." }
+    ImportacionPedida:
+      type: object
+      required: [id, sucursal_id, confirmar, csv]
+      properties:
+        id: { $ref: "#/components/schemas/Id" }
+        sucursal_id: { allOf: [{ $ref: "#/components/schemas/Id" }], description: "Donde entra el stock." }
+        confirmar: { type: boolean }
+        csv: { type: string, minLength: 1, maxLength: 2000000, description: "El archivo, con la primera fila de títulos. Separado por comas o punto y coma." }
+    ErrorDeFila:
+      type: object
+      required: [fila, columna, detalle]
+      properties:
+        fila: { type: integer, description: "Como en la planilla: la 1 son los títulos." }
+        columna: { type: string }
+        detalle: { type: string }
+    ImportacionInforme:
+      type: object
+      required: [confirmada, filas, productos, categorias_nuevas, errores, total_errores]
+      properties:
+        confirmada: { type: boolean }
+        filas: { type: integer }
+        productos: { type: integer }
+        categorias_nuevas: { type: array, items: { type: string } }
+        errores: { type: array, items: { $ref: "#/components/schemas/ErrorDeFila" }, description: "A lo sumo 200." }
+        total_errores: { type: integer }
+
+    # --- Ventas ---
+    LineaPedida:
+      type: object
+      required: [variante_id, cantidad]
+      properties:
+        variante_id: { $ref: "#/components/schemas/Id" }
+        cantidad: { $ref: "#/components/schemas/Cantidad" }
+        precio_manual: { allOf: [{ $ref: "#/components/schemas/MontoPositivo" }], description: "Por unidad. Solo encargado o dueño. No se combina con una promoción (RN-14)." }
+        promocion_id: { $ref: "#/components/schemas/Id" }
+    Pago:
+      type: object
+      required: [medio, monto]
+      properties:
+        medio: { $ref: "#/components/schemas/MedioPago" }
+        monto: { $ref: "#/components/schemas/MontoPositivo" }
+    BorradorVenta:
+      type: object
+      required: [sucursal_id, lineas, pagos]
+      properties:
+        sucursal_id: { $ref: "#/components/schemas/Id" }
+        promocion_medio_id: { allOf: [{ $ref: "#/components/schemas/Id" }], description: "Promoción por medio de pago: aplica si la venta se paga entera con ese medio, sobre las líneas sin otro descuento (RN-15)." }
+        lineas: { type: array, items: { $ref: "#/components/schemas/LineaPedida" }, maxItems: 200 }
+        pagos: { type: array, items: { $ref: "#/components/schemas/Pago" }, maxItems: 6 }
+    VentaNueva:
+      type: object
+      required: [id, sucursal_id, lineas, pagos, total]
+      properties:
+        id: { allOf: [{ $ref: "#/components/schemas/Id" }], description: "UUID v7 que genera el cliente." }
+        sucursal_id: { $ref: "#/components/schemas/Id" }
+        promocion_medio_id: { allOf: [{ $ref: "#/components/schemas/Id" }], description: "Promoción por medio de pago: aplica si la venta se paga entera con ese medio, sobre las líneas sin otro descuento (RN-15)." }
+        lineas: { type: array, items: { $ref: "#/components/schemas/LineaPedida" }, minItems: 1, maxItems: 200 }
+        pagos: { type: array, items: { $ref: "#/components/schemas/Pago" }, minItems: 1, maxItems: 6 }
+        total: { allOf: [{ $ref: "#/components/schemas/MontoPositivo" }], description: "El que vio la persona." }
+    VistaPreviaLinea:
+      type: object
+      required: [variante_id, cantidad, precio_lista, precio_cobrado, promociones, promocion_id, promocion_incompleta, importe, descuento_medio_pago, total, stock, alcanza]
+      properties:
+        variante_id: { $ref: "#/components/schemas/Id" }
+        cantidad: { $ref: "#/components/schemas/Cantidad" }
+        precio_lista: { $ref: "#/components/schemas/MontoPositivo" }
+        precio_cobrado: { allOf: [{ $ref: "#/components/schemas/MontoPositivo" }], description: "Por unidad, después de la promoción o el precio manual." }
+        promociones: { type: array, items: { $ref: "#/components/schemas/Id" }, description: "Las que se pueden elegir para esta línea." }
+        promocion_id: { nullable: true, allOf: [{ $ref: "#/components/schemas/Id" }], description: "La pedida. null si no corresponde." }
+        promocion_incompleta: { type: boolean, description: "Faltan unidades para completarla: todavía se calcula a precio de lista y no se puede cobrar." }
+        importe: { allOf: [{ $ref: "#/components/schemas/MontoPositivo" }], description: "Antes del descuento por medio de pago." }
+        descuento_medio_pago: { $ref: "#/components/schemas/MontoPositivo" }
+        total: { $ref: "#/components/schemas/MontoPositivo" }
+        stock: { $ref: "#/components/schemas/Cantidad" }
+        alcanza: { type: boolean }
+    VistaPrevia:
+      type: object
+      required: [lineas, promociones_medio, promocion_medio_aplica, subtotal, descuento_medio_pago, total, pagado, falta]
+      properties:
+        lineas: { type: array, items: { $ref: "#/components/schemas/VistaPreviaLinea" } }
+        promociones_medio: { type: array, items: { $ref: "#/components/schemas/Id" }, description: "Las promociones por medio de pago vigentes." }
+        promocion_medio_aplica: { type: boolean, description: "Si la pedida aplica a los pagos cargados. Sin pagos, sí." }
+        subtotal: { $ref: "#/components/schemas/MontoPositivo" }
+        descuento_medio_pago: { $ref: "#/components/schemas/MontoPositivo" }
+        total: { $ref: "#/components/schemas/MontoPositivo" }
+        pagado: { $ref: "#/components/schemas/MontoPositivo" }
+        falta: { allOf: [{ $ref: "#/components/schemas/Monto" }], description: "Negativo si se pagó de más." }
+    VentaLinea:
+      type: object
+      required: [id, variante_id, descripcion, cantidad, devuelto, precio_lista, precio_cobrado, promocion, importe, descuento_medio_pago, total]
+      properties:
+        id: { $ref: "#/components/schemas/Id" }
+        variante_id: { $ref: "#/components/schemas/Id" }
+        descripcion: { type: string }
+        cantidad: { $ref: "#/components/schemas/Cantidad" }
+        devuelto: { allOf: [{ $ref: "#/components/schemas/Cantidad" }], description: "De esa cantidad, cuánto se devolvió." }
+        precio_lista: { $ref: "#/components/schemas/MontoPositivo" }
+        precio_cobrado: { $ref: "#/components/schemas/MontoPositivo" }
+        promocion: { nullable: true, type: string }
+        importe: { $ref: "#/components/schemas/MontoPositivo" }
+        descuento_medio_pago: { $ref: "#/components/schemas/MontoPositivo" }
+        total: { $ref: "#/components/schemas/MontoPositivo" }
+        costo_unitario: { allOf: [{ $ref: "#/components/schemas/Costo" }], description: "Solo para el dueño." }
+    Devolucion:
+      type: object
+      required: [id, numero, medio_reintegro, total, usuario, creado_en]
+      properties:
+        id: { $ref: "#/components/schemas/Id" }
+        numero: { type: string }
+        medio_reintegro: { $ref: "#/components/schemas/MedioPago" }
+        total: { $ref: "#/components/schemas/MontoPositivo" }
+        usuario: { type: string }
+        creado_en: { type: string, format: date-time }
+    Venta:
+      type: object
+      required: [id, numero, negocio, sucursal, vendedor, creado_en, lineas, pagos, promocion_medio, subtotal, descuento_medio_pago, total, devoluciones, anulado_en, motivo_anulacion, se_puede_anular]
+      properties:
+        id: { $ref: "#/components/schemas/Id" }
+        numero: { type: string, description: "0001-00000318" }
+        negocio: { type: string }
+        sucursal: { $ref: "#/components/schemas/Referencia" }
+        vendedor: { type: string }
+        creado_en: { type: string, format: date-time }
+        lineas: { type: array, items: { $ref: "#/components/schemas/VentaLinea" } }
+        pagos: { type: array, items: { $ref: "#/components/schemas/Pago" } }
+        promocion_medio: { nullable: true, type: string }
+        subtotal: { $ref: "#/components/schemas/MontoPositivo" }
+        descuento_medio_pago: { $ref: "#/components/schemas/MontoPositivo" }
+        total: { $ref: "#/components/schemas/MontoPositivo" }
+        devoluciones: { type: array, items: { $ref: "#/components/schemas/Devolucion" } }
+        anulado_en: { nullable: true, type: string, format: date-time }
+        motivo_anulacion: { nullable: true, type: string }
+        se_puede_anular: { type: boolean, description: "Sigue en su mes y no tiene devoluciones." }
+    VentaResumen:
+      type: object
+      required: [id, numero, sucursal, vendedor, creado_en, total, devuelto, medios, anulado_en]
+      properties:
+        id: { $ref: "#/components/schemas/Id" }
+        numero: { type: string }
+        sucursal: { $ref: "#/components/schemas/Referencia" }
+        vendedor: { type: string }
+        creado_en: { type: string, format: date-time }
+        total: { $ref: "#/components/schemas/MontoPositivo" }
+        devuelto: { $ref: "#/components/schemas/MontoPositivo" }
+        medios: { type: array, items: { $ref: "#/components/schemas/MedioPago" } }
+        anulado_en: { nullable: true, type: string, format: date-time }
+    VentasPagina:
+      type: object
+      required: [items, siguiente]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/VentaResumen" } }
+        siguiente: { nullable: true, type: string, description: "Para pedir la página que sigue. null si no hay más." }
+    DevolucionLineaNueva:
+      type: object
+      required: [venta_linea_id, cantidad]
+      properties:
+        venta_linea_id: { $ref: "#/components/schemas/Id" }
+        cantidad: { $ref: "#/components/schemas/Cantidad" }
+    DevolucionNueva:
+      type: object
+      required: [id, medio_reintegro, lineas]
+      properties:
+        id: { $ref: "#/components/schemas/Id" }
+        medio_reintegro: { $ref: "#/components/schemas/MedioPago" }
+        lineas: { type: array, items: { $ref: "#/components/schemas/DevolucionLineaNueva" }, minItems: 1, maxItems: 200 }
+
+    # --- Análisis ---
+    GastoNuevo:
+      type: object
+      required: [id, fecha, categoria_id, monto]
+      properties:
+        id: { $ref: "#/components/schemas/Id" }
+        fecha: { type: string, format: date }
+        categoria_id: { $ref: "#/components/schemas/Id" }
+        monto: { $ref: "#/components/schemas/MontoPositivo" }
+        descripcion: { type: string, maxLength: 300 }
+        sucursal_id: { nullable: true, allOf: [{ $ref: "#/components/schemas/Id" }], description: "Sin ella, es de todo el negocio." }
+    Gasto:
+      type: object
+      required: [id, fecha, categoria, monto, descripcion, sucursal_id, usuario, anulado_en, motivo_anulacion]
+      properties:
+        id: { $ref: "#/components/schemas/Id" }
+        fecha: { type: string, format: date }
+        categoria: { $ref: "#/components/schemas/Referencia" }
+        monto: { $ref: "#/components/schemas/MontoPositivo" }
+        descripcion: { type: string }
+        sucursal_id: { nullable: true, allOf: [{ $ref: "#/components/schemas/Id" }] }
+        usuario: { type: string }
+        anulado_en: { nullable: true, type: string, format: date-time }
+        motivo_anulacion: { nullable: true, type: string }
+    GastosMes:
+      type: object
+      required: [mes, total, gastos]
+      properties:
+        mes: { $ref: "#/components/schemas/Mes" }
+        total: { allOf: [{ $ref: "#/components/schemas/MontoPositivo" }], description: "Sin los anulados." }
+        gastos: { type: array, items: { $ref: "#/components/schemas/Gasto" } }
+    Resumen:
+      type: object
+      required: [ventas, devoluciones, costo, gastos, ganancia, margen]
+      properties:
+        ventas: { $ref: "#/components/schemas/Monto" }
+        devoluciones: { $ref: "#/components/schemas/Monto" }
+        costo: { allOf: [{ $ref: "#/components/schemas/Monto" }], description: "De lo vendido, neto de devoluciones." }
+        gastos: { $ref: "#/components/schemas/Monto" }
+        ganancia: { $ref: "#/components/schemas/Monto" }
+        margen: { nullable: true, allOf: [{ $ref: "#/components/schemas/Porcentaje" }], description: "Ganancia sobre ventas netas. null si no hubo." }
+    FilaMargen:
+      type: object
+      required: [id, nombre, ventas, costo, ganancia, margen]
+      properties:
+        id: { $ref: "#/components/schemas/Id" }
+        nombre: { type: string }
+        ventas: { allOf: [{ $ref: "#/components/schemas/Monto" }], description: "Netas de devoluciones." }
+        costo: { $ref: "#/components/schemas/Monto" }
+        ganancia: { allOf: [{ $ref: "#/components/schemas/Monto" }], description: "Bruta, sin gastos." }
+        margen: { nullable: true, allOf: [{ $ref: "#/components/schemas/Porcentaje" }] }
+    MesDeSerie:
+      type: object
+      required: [mes, ventas, ganancia, pendiente]
+      properties:
+        mes: { $ref: "#/components/schemas/Mes" }
+        ventas: { $ref: "#/components/schemas/Monto" }
+        ganancia: { $ref: "#/components/schemas/Monto" }
+        pendiente: { type: boolean, description: "Con expresado=reales, un mes sin IPC publicado." }
+    MontoPorMedio:
+      type: object
+      required: [medio, monto]
+      properties:
+        medio: { $ref: "#/components/schemas/MedioPago" }
+        monto: { $ref: "#/components/schemas/Monto" }
+    Ipc:
+      type: object
+      description: Solo cuenta con expresado=reales.
+      required: [base, pendiente]
+      properties:
+        base: { nullable: true, allOf: [{ $ref: "#/components/schemas/Mes" }], description: "El último mes con IPC: los montos van en pesos de ese mes. null si no hay ninguno." }
+        pendiente: { type: boolean, description: "El IPC del mes pedido todavía no se publicó." }
+    Expresado: { type: string, enum: [pesos, reales, oficial, blue] }
+    Dashboard:
+      type: object
+      required: [mes, primer_mes, expresado, hasta, en_curso, sin_cotizacion, ipc, resumen, anterior, serie, por_producto, por_categoria, por_medio]
+      properties:
+        mes: { $ref: "#/components/schemas/Mes" }
+        primer_mes: { allOf: [{ $ref: "#/components/schemas/Mes" }], description: "El primero con datos: no se puede ir más atrás." }
+        expresado: { $ref: "#/components/schemas/Expresado" }
+        hasta: { type: string, format: date, description: "El último día incluido." }
+        en_curso: { type: boolean }
+        sin_cotizacion: { type: boolean, description: "En dólares, faltan cotizaciones de algunos días y esos montos no están sumados." }
+        ipc: { $ref: "#/components/schemas/Ipc" }
+        resumen: { $ref: "#/components/schemas/Resumen" }
+        anterior: { nullable: true, allOf: [{ $ref: "#/components/schemas/Resumen" }], description: "El mes anterior completo. null si no hay datos." }
+        serie: { type: array, items: { $ref: "#/components/schemas/MesDeSerie" }, description: "Este mes y hasta cinco anteriores." }
+        por_producto: { type: array, items: { $ref: "#/components/schemas/FilaMargen" }, description: "De mayor a menor venta." }
+        por_categoria: { type: array, items: { $ref: "#/components/schemas/FilaMargen" } }
+        por_medio: { type: array, items: { $ref: "#/components/schemas/MontoPorMedio" }, description: "Netas de lo reintegrado por ese medio." }
+    MedioDelDia:
+      type: object
+      required: [medio, vendido, devuelto, neto]
+      properties:
+        medio: { $ref: "#/components/schemas/MedioPago" }
+        vendido: { $ref: "#/components/schemas/MontoPositivo" }
+        devuelto: { $ref: "#/components/schemas/MontoPositivo" }
+        neto: { $ref: "#/components/schemas/Monto" }
+    ReporteDia:
+      type: object
+      required: [fecha, sucursal_id, ventas, vendido, devuelto, neto, por_medio]
+      properties:
+        fecha: { type: string, format: date }
+        sucursal_id: { nullable: true, allOf: [{ $ref: "#/components/schemas/Id" }] }
+        ventas: { type: integer, description: "Cuántas, sin las anuladas." }
+        vendido: { $ref: "#/components/schemas/MontoPositivo" }
+        devuelto: { $ref: "#/components/schemas/MontoPositivo" }
+        neto: { $ref: "#/components/schemas/Monto" }
+        por_medio: { type: array, items: { $ref: "#/components/schemas/MedioDelDia" } }

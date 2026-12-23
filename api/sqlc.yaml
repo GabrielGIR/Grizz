@@ -1,5 +1,5 @@
-# sqlc lee las migraciones como esquema y genera Go a partir de cada
-# consultas.sql. Para regenerar: go generate ./...
+# sqlc lee las migraciones como esquema y genera Go a partir de los .sql de cada
+# paquete. Para regenerar: go generate ./...
 version: "2"
 sql:
   - schema: migraciones
@@ -11,9 +11,45 @@ sql:
         out: internal/plataforma/db/sqlcgen
         sql_package: pgx/v5
         omit_unused_structs: true
+        emit_pointers_for_null_types: true
         overrides:
           - { db_type: uuid, go_type: github.com/google/uuid.UUID }
           - { db_type: uuid, nullable: true, go_type: { import: github.com/google/uuid, type: UUID, pointer: true } }
           - { db_type: timestamptz, go_type: time.Time }
           - { db_type: timestamptz, nullable: true, go_type: { import: time, type: Time, pointer: true } }
+          - { db_type: date, go_type: time.Time }
+          - { db_type: date, nullable: true, go_type: { import: time, type: Time, pointer: true } }
           - { db_type: pg_catalog.numeric, go_type: github.com/shopspring/decimal.Decimal }
+          - { db_type: pg_catalog.numeric, nullable: true, go_type: { import: github.com/shopspring/decimal, type: Decimal, pointer: true } }
+  - schema: migraciones
+    queries: internal/nucleo/acceso/consultas.sql
+    engine: postgresql
+    gen: { go: { <<: *go, out: internal/nucleo/acceso/sqlcgen } }
+  - schema: migraciones
+    queries: internal/nucleo/usuarios/consultas.sql
+    engine: postgresql
+    gen: { go: { <<: *go, out: internal/nucleo/usuarios/sqlcgen } }
+  - schema: migraciones
+    queries: internal/nucleo/negocios/consultas.sql
+    engine: postgresql
+    gen: { go: { <<: *go, out: internal/nucleo/negocios/sqlcgen } }
+  - schema: migraciones
+    queries: internal/nucleo/ventas/consultas.sql
+    engine: postgresql
+    gen: { go: { <<: *go, out: internal/nucleo/ventas/sqlcgen } }
+  - schema: migraciones
+    queries: internal/nucleo/analisis/consultas.sql
+    engine: postgresql
+    gen: { go: { <<: *go, out: internal/nucleo/analisis/sqlcgen } }
+  - schema: migraciones
+    queries: internal/nucleo/externos/consultas.sql
+    engine: postgresql
+    gen: { go: { <<: *go, out: internal/nucleo/externos/sqlcgen } }
+  - schema: migraciones
+    queries: internal/modulos/inventario/consultas
+    engine: postgresql
+    gen: { go: { <<: *go, out: internal/modulos/inventario/sqlcgen } }
+  - schema: migraciones
+    queries: internal/administracion/consultas.sql
+    engine: postgresql
+    gen: { go: { <<: *go, out: internal/administracion/sqlcgen } }

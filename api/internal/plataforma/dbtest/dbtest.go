@@ -89,25 +89,6 @@ func Nueva(t *testing.T) *Base {
 	return b
 }
 
-// Negocio es un negocio de prueba con su dueño.
-type Negocio struct {
-	ID      uuid.UUID
-	DuenoID uuid.UUID
-	Dueno   auth.Identidad
-}
-
-// CrearNegocio crea un negocio nuevo, distinto en cada llamada, con un dueño.
-func (b *Base) CrearNegocio(t *testing.T) Negocio {
-	t.Helper()
-	n := Negocio{ID: NuevoID(t)}
-	n.DuenoID, n.Dueno = b.CrearUsuario(t)
-	b.Ejecutar(t, `INSERT INTO negocios (id, nombre, condicion_iva, prueba_hasta, creado_por)
-		VALUES ($1, 'Negocio de prueba', 'monotributo', now() + interval '30 days', $2)`, n.ID, n.DuenoID)
-	b.Ejecutar(t, `INSERT INTO membresias (id, negocio_id, usuario_id, rol, creado_por)
-		VALUES ($1, $2, $3, 'dueno', $3)`, NuevoID(t), n.ID, n.DuenoID)
-	return n
-}
-
 // CrearUsuario crea a una persona que todavía no trabaja en ningún negocio.
 func (b *Base) CrearUsuario(t *testing.T) (uuid.UUID, auth.Identidad) {
 	t.Helper()

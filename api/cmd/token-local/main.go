@@ -20,9 +20,7 @@ func main() {
 	clave, err := auth.ClaveLocal(config.RutaClaveLocal)
 	if err == nil {
 		var token string
-		token, err = auth.FirmarLocal(clave, auth.Identidad{
-			Sub: "local|" + *email, Email: *email, Nombre: *nombre,
-		}, 12*time.Hour)
+		token, err = auth.FirmarLocal(clave, auth.IdentidadLocal(*email, *nombre), 12*time.Hour)
 		fmt.Println(token)
 	}
 	if err != nil {

@@ -24,21 +24,8 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with: { go-version-file: api/go.mod, cache-dependency-path: api/go.sum }
-      # Los TestTarea son de tareas sin terminar: corren aparte, abajo.
       # -count=1: sin resultados guardados. Go no nota los cambios en infra/.
-      - run: go test -count=1 -race -skip '^TestTarea' ./...
-
-  # Muestra qué tareas del plan de trabajo faltan. Que fallen es lo esperado, así
-  # que no pone en rojo el resto. Al terminar una, su test pierde el prefijo
-  # "TestTarea" y pasa a ser obligatorio.
-  tareas-pendientes:
-    runs-on: ubuntu-latest
-    continue-on-error: true
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
-        with: { go-version-file: api/go.mod, cache-dependency-path: api/go.sum }
-      - run: go test -run '^TestTarea' ./...
+      - run: go test -count=1 -race ./...
 
   lint:
     runs-on: ubuntu-latest
@@ -48,6 +35,10 @@ jobs:
         with: { go-version-file: api/go.mod, cache-dependency-path: api/go.sum }
       - uses: golangci/golangci-lint-action@v10.0.0
         with: { version: v2.16.0, working-directory: api }
+      - name: Formato
+        run: |
+          gofmt -l . | tee /tmp/sin-formato
+          test ! -s /tmp/sin-formato
 
   # Falla si alguien cambió openapi.yaml o un .sql y no corrió go generate.
   generado:

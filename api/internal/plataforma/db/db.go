@@ -145,6 +145,15 @@ func (d *DB) EnNegocio(ctx context.Context, i auth.Identidad, negocioID uuid.UUI
 	})
 }
 
+// ElegirNegocio fija el negocio de una transacción de EnUsuario, sin comprobar
+// que la persona trabaje ahí. Es solo para los dos casos donde todavía no puede
+// trabajar: crear el negocio y aceptar una invitación. Para todo lo demás está
+// EnNegocio.
+func ElegirNegocio(ctx context.Context, tx pgx.Tx, negocioID uuid.UUID) error {
+	peticion.Anotar(ctx, "negocio_id", negocioID.String())
+	return fijar(ctx, sqlcgen.New(tx), "app.negocio_id", negocioID.String())
+}
+
 func fijar(ctx context.Context, q *sqlcgen.Queries, variable, valor string) error {
 	if err := q.FijarContexto(ctx, sqlcgen.FijarContextoParams{Variable: variable, Valor: valor}); err != nil {
 		return fmt.Errorf("fijar %s: %w", variable, err)
