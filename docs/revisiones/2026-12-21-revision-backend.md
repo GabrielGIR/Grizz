@@ -31,7 +31,7 @@
 | C-4 | ✅ Resuelto en [ADR-0023](../adr/0023-estado-suscripcion-y-solo-lectura.md) y la guía de permisos: filtrar siempre por negocio |
 | C-5 | ⏳ Sin decidir: material de estudio en la [bibliografía](../guias/bibliografia.md), sección 11 |
 | C-6 | 📝 Documentado como riesgo conocido en el [diseño](../arquitectura/diseno-del-sistema.md), sección 11; se actúa si pasa |
-| C-7 | 📝 Propuesta en el diseño, sección 11; postergable hasta antes de abrir el registro al público |
+| C-7 | ✅ [ADR-0029](../adr/0029-emails-ses-aviso-de-borrado.md): SES para Auth0 y para el aviso de borrado (23/12/2026) |
 | C-8 | ✅ Resuelto en el diseño, sección 5 |
 | C-9 | ✅ Resuelto en [ADR-0024](../adr/0024-versiones-minimas-validacion.md) |
 

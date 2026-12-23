@@ -38,7 +38,7 @@ Grizz es una herramienta de análisis para comercios: con lo que el negocio ya r
 - Prueba de 30 días con todo lo de Pro, sin tarjeta. Al terminar, la cuenta queda en solo lectura y se pueden exportar los datos.
 - Los precios nunca cambian solos: el aumento masivo y el precio sugerido muestran una vista previa y se aplican al confirmar.
 - Los datos se exportan siempre en CSV, en cualquier plan y estado.
-- No hay: facturación electrónica, clientes ni cuenta corriente, caja, emails, cuenta de demostración pública.
+- No hay: facturación electrónica, clientes ni cuenta corriente, caja, emails propios (salvo el aviso de borrado de datos), cuenta de demostración pública.
 - Sin decidir: URL de registro e ingreso a la app (los botones quedan sin destino); términos y política de privacidad (pendientes, Ley 25.326).
 
 ## Brand Commitments

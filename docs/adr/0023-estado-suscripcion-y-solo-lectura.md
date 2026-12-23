@@ -40,7 +40,7 @@ Modifica [ADR-0018](0018-datos-externos-cotizaciones-ipc.md) (criterio de la pur
 
 - `POST /v1/plan/eleccion` recibe el plan elegido y, si sobran recursos, las **sucursales a archivar** y los **miembros a dar de baja**. El dueño decide cuáles (decidido el 21/12/2026).
 - Todo ocurre en una transacción, con la fila del negocio bloqueada: se valida que lo que queda entre en el plan nuevo, se archivan las sucursales, se dan de baja sus miembros y se revocan sus invitaciones pendientes. Si lo que queda no entra, se responde `409` con lo que sigue sobrando, y no se cambia nada.
-- **Una sucursal archivada así conserva su stock** y no se exige dejarlo en cero (excepción a RN-08). Archivar es reversible: si el negocio vuelve a un plan que la incluya, el dueño la desarchiva con su stock intacto. Se elige así porque transferir y ajustar son escrituras que el modo solo lectura no permite *(supuesto, confirmar)*.
+- **Una sucursal archivada así conserva su stock** y no se exige dejarlo en cero (excepción a RN-08). Archivar es reversible: si el negocio vuelve a un plan que la incluya, el dueño la desarchiva con su stock intacto. Se elige así porque transferir y ajustar son escrituras que el modo solo lectura no permite (confirmado el 23/12/2026).
 - Los miembros de una sucursal que se archiva tienen que estar en la lista de bajas. Si no están, la respuesta es `409` y los nombra: nada se da de baja sin que el dueño lo vea.
 - El plan queda **elegido**, y sigue activándolo el administrador cuando recibe el pago (CU-22).
 

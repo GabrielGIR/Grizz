@@ -2,7 +2,7 @@
 
 > Qué hace el producto en su primera versión. Surge de la entrevista de requisitos del 15/12/2026.
 > El **cómo** está en el [diseño del sistema](../arquitectura/diseno-del-sistema.md) y en los [ADR](../adr/README.md); los planes y precios, en la [estrategia de precios](../negocio/estrategia-precios.md).
-> Los puntos marcados *(supuesto, confirmar)* son detalles que no se discutieron y se resolvieron por defecto.
+> Los puntos que estaban marcados (confirmado el 23/12/2026) eran detalles que no se discutieron y se resolvieron por defecto.
 > Actualizado el 21/12/2026 con las decisiones de la [revisión del backend](../revisiones/2026-12-21-revision-backend.md) (D-1 a D-7).
 
 ---
@@ -20,7 +20,7 @@
 | Fiado, cuenta corriente, cobros parciales | Las cuotas las resuelve la tarjeta o Mercado Pago |
 | Comisiones automáticas por medio de pago | Se cargan a mano como gasto |
 | Caja (apertura, cierre, arqueo) | Se reemplaza por el reporte de ventas del día (CU-19) |
-| Envío de emails | Invitaciones por link y alertas dentro de la app |
+| Envío de emails, salvo el aviso de borrado | Invitaciones por link y alertas dentro de la app. El único email propio es el aviso de borrado (RN-28, [ADR-0029](../adr/0029-emails-ses-aviso-de-borrado.md)) |
 | Funciones del plan Avanzado | Flujo de caja, integraciones Mercado Pago y Tiendanube, comparación entre períodos |
 | Cobro automático (suscripciones) | En el MVP el pago es manual (CU-21) |
 | Cambiar a un usuario de sucursal | Quien trabaja en dos sucursales usa dos usuarios |
@@ -57,10 +57,10 @@ Una persona puede pertenecer a varios negocios (por ejemplo, dueña de uno y emp
 | Dashboard, ganancia, gastos, inflación y dólar | ❌ | ❌ | ✅ |
 | Equipo, sucursales, plan, exportar datos, baja de cuenta | ❌ | ❌ | ✅ |
 
-- **Su sucursal es todo lo que ven y tocan**: el empleado y el encargado ven las ventas, el stock y el reporte **solo de su sucursal**, y el encargado cambia precios y promociones **solo de su sucursal** (decidido el 21/12/2026). El catálogo (productos, variantes, categorías) es común a todo el negocio: el encargado puede crear productos, pero no archivar ni renombrar los que ya se venden en otras sucursales *(supuesto, confirmar)*.
+- **Su sucursal es todo lo que ven y tocan**: el empleado y el encargado ven las ventas, el stock y el reporte **solo de su sucursal**, y el encargado cambia precios y promociones **solo de su sucursal** (decidido el 21/12/2026). El catálogo (productos, variantes, categorías) es común a todo el negocio: el encargado puede crear productos, pero no archivar ni renombrar los que ya se venden en otras sucursales (confirmado el 23/12/2026).
 - Ningún dato de costo sale del servidor hacia un empleado o un encargado: el servidor lo omite de las respuestas, no el front.
 - El encargado ve el costo que **él mismo** escribe al cargar una compra, pero no el costo promedio ni los márgenes. Por eso el precio sugerido por margen (que muestra costos) es solo del dueño, y el aumento masivo por porcentaje es de los dos.
-- El reporte del día muestra montos por medio de pago, sin costos *(supuesto, confirmar)*.
+- El reporte del día muestra montos por medio de pago, sin costos (confirmado el 23/12/2026).
 
 ---
 
@@ -88,13 +88,13 @@ Una persona puede pertenecer a varios negocios (por ejemplo, dueña de uno y emp
 - **RN-12** El **precio de lista es por sucursal**: cada variante tiene un precio en cada sucursal. Al crear una variante se fija para todas las sucursales (el encargado, solo para la suya); al crear una sucursal, se copian los precios de otra que elige el dueño. Cada línea de venta guarda el **precio de lista** de la sucursal y el **precio cobrado**. Solo el dueño y el encargado pueden escribir un precio manual.
 - **RN-13** Promociones con **vigencia** (desde, hasta) y activables. Las crea el dueño (para una sucursal o para todas) o el encargado (solo para la suya):
   - **Porcentaje** sobre productos o categorías elegidos.
-  - **Cantidad** (lleve N, pague M) sobre productos o categorías elegidos. Quien la crea elige si **combina variantes** (un talle S y un talle M cuentan juntos para el 2x1) o si cuenta solo unidades de la misma variante (decidido el 21/12/2026). Al combinar, las unidades gratis son las de menor precio *(supuesto, confirmar)*.
-  - **Porcentaje por medio de pago**; aplica solo si la venta se paga **entera** con ese medio *(supuesto, confirmar)*.
+  - **Cantidad** (lleve N, pague M) sobre productos o categorías elegidos. Quien la crea elige si **combina variantes** (un talle S y un talle M cuentan juntos para el 2x1) o si cuenta solo unidades de la misma variante (decidido el 21/12/2026). Al combinar, **quien crea la promoción elige** qué unidades salen gratis: las de menor precio o las de mayor precio. Grizz no impone cómo maneja cada negocio sus promociones (decidido el 23/12/2026).
+  - **Porcentaje por medio de pago**; aplica solo si la venta se paga **entera** con ese medio (confirmado el 23/12/2026).
 - Una promoción creada **no cambia sus condiciones**: solo se activa, se desactiva, se acorta su vigencia o se archiva. Para cambiar el porcentaje o el alcance, se archiva y se crea otra ([ADR-0025](../adr/0025-permisos-por-columna.md)).
 - **RN-14** **Un solo descuento por línea**, sin acumular (decidido el 21/12/2026). El vendedor **elige** qué promoción aplicar entre las vigentes que corresponden. Una línea puede llevar una promoción de producto o categoría, o el descuento por medio de pago, pero no los dos. Una línea con precio manual no lleva ningún descuento. Las líneas que entran en una promoción de cantidad combinada cuentan como líneas con promoción.
 - **RN-15** El descuento por medio de pago se aplica solo a las líneas **sin otro descuento** y se **reparte entre ellas** en proporción a su monto, para que el margen por producto sea real. El redondeo a centavos se ajusta en la última línea.
 - **RN-16** Una **devolución** se registra sobre una venta **no anulada**, por algunas líneas o parte de su cantidad (nunca más de lo vendido menos lo ya devuelto). Reintegra **lo efectivamente cobrado** por esa cantidad (la devolución que completa la línea reintegra lo que falta del total, para no perder centavos), reingresa el stock al costo fijado en la venta y descuenta de las ventas del **mes en que se devuelve**. Se registra el medio por el que se reintegra el dinero.
-- **RN-17** Anular una venta la deja sin efecto completa. Solo se puede anular **hasta el último día del mes de la venta**, en la zona horaria del negocio (decidido el 21/12/2026): así un mes que ya terminó no cambia. Después, se registra una devolución. Una venta con devoluciones no se anula: se devuelve el resto *(supuesto, confirmar)*.
+- **RN-17** Anular una venta la deja sin efecto completa. Solo se puede anular **hasta el último día del mes de la venta**, en la zona horaria del negocio (decidido el 21/12/2026): así un mes que ya terminó no cambia. Después, se registra una devolución. Una venta con devoluciones no se anula: se devuelve el resto (confirmado el 23/12/2026).
 - **RN-18** El comprobante es un PDF que arma el front (A4 o ticket de 80 mm), con número correlativo por sucursal y la leyenda **"Documento no válido como factura"**.
 
 **Gastos y dashboard**
@@ -112,7 +112,7 @@ Una persona puede pertenecer a varios negocios (por ejemplo, dueña de uno y emp
 - **RN-26** El límite de usuarios del plan **no cuenta al dueño** y se verifica **al aceptar** la invitación. Un miembro dado de baja puede volver con una invitación nueva.
 - **RN-33** **Sucursales contratadas**: cada negocio tiene un número de sucursales contratadas, que fija el administrador al activar el plan (las incluidas más las extras pagas). Para sumar una, el dueño la pide desde la app, la paga por fuera y el administrador sube el número. Durante la prueba, una sola.
 - **RN-27** Prueba de 30 días con funciones de Pro, **sin tarjeta** y **una por persona** (decidido el 22/12/2026): solo el primer negocio que crea un usuario como dueño la tiene. Un segundo negocio del mismo usuario arranca sin prueba, en solo lectura hasta que elige un plan. Contratar un plan termina la prueba ([guía de permisos](../guias/permisos-por-plan.md)).
-- **RN-28** Sin plan vigente, la cuenta queda **vencida**: solo lectura y exportación. El estado se calcula con las fechas de la prueba y del plan, no se guarda ([ADR-0023](../adr/0023-estado-suscripcion-y-solo-lectura.md)). A los **150 días** se muestra un aviso en la app; a los **180 días** se borran todos los datos del negocio.
+- **RN-28** Sin plan vigente, la cuenta queda **vencida**: solo lectura y exportación. El estado se calcula con las fechas de la prueba y del plan, no se guarda ([ADR-0023](../adr/0023-estado-suscripcion-y-solo-lectura.md)). A los **150 días** se avisa al dueño **por email** y en la app ([ADR-0029](../adr/0029-emails-ses-aviso-de-borrado.md)); a los **180 días** se borran todos los datos del negocio.
 - **RN-29** **Bajar de plan**, también con la cuenta vencida o al terminar la prueba: el dueño elige el plan y, en el mismo paso, **qué sucursales archiva y a qué miembros da de baja** (decidido el 21/12/2026). Si lo que queda no entra en el plan nuevo, se rechaza con la lista de lo que sobra y no cambia nada.
 - **RN-30** **Baja pedida por el dueño**: la cuenta pasa a solo lectura y se borra a los **30 días**; el dueño puede arrepentirse en ese plazo.
 - **RN-31** El dueño puede **exportar todos sus datos** (CSV) siempre, en cualquier plan y estado. La exportación a Excel con formato es de Pro.
@@ -121,8 +121,8 @@ Una persona puede pertenecer a varios negocios (por ejemplo, dueña de uno y emp
 
 - **RN-32** Al crear el negocio, el dueño elige su **condición frente al IVA**: **monotributista** o **Responsable Inscripto**, y puede cambiarla después (decidido el 21/12/2026).
   - **Monotributista**: todo con IVA incluido, como en RN-02; el IVA es parte del costo.
-  - **Responsable Inscripto**: los precios de venta siguen siendo finales, pero la venta cuenta para la ganancia **sin IVA** (precio ÷ (1 + alícuota del producto)). Los costos de compra se cargan **sin IVA** (el neto de la factura A). Los gastos se cargan por su total, sin separar IVA *(supuesto, confirmar)*.
-  - Cada línea de venta guarda la alícuota con la que se vendió (0 para un monotributista): cambiar la condición rige **desde ese momento** y no modifica los meses anteriores. El costo promedio del stock que ya había no se recalcula *(supuesto, confirmar)*.
+  - **Responsable Inscripto**: los precios de venta siguen siendo finales, pero la venta cuenta para la ganancia **sin IVA** (precio ÷ (1 + alícuota del producto)). Los costos de compra se cargan **sin IVA** (el neto de la factura A). Los gastos se cargan por su total, sin separar IVA (confirmado el 23/12/2026).
+  - Cada línea de venta guarda la alícuota con la que se vendió (0 para un monotributista): cambiar la condición rige **desde ese momento** y no modifica los meses anteriores. El costo promedio del stock que ya había no se recalcula (confirmado el 23/12/2026).
   - Grizz sigue sin facturar ni liquidar IVA: solo lo separa para que la ganancia sea real.
 
 ---
@@ -258,11 +258,10 @@ Cada paso deja algo que se puede probar de punta a punta.
 | 8 | Planes: prueba, solo lectura, límites, activación, bajar de plan | CU-22 |
 | 9 | Funciones Pro: inflación y dólar, actualización de precios, alertas, Excel | CU-18 (Pro), CU-20, CU-21, CU-23 (Excel) |
 | 10 | Transferencias | CU-10 |
-| 11 | Exportación de datos, baja de cuenta y borrado | CU-23, CU-24 |
+| 11 | Exportación de datos, baja de cuenta, borrado y aviso de borrado por email | CU-23, CU-24 |
 
 ---
 
 ## 6. Pendientes fuera del backend
 
 - **Legales**: términos y condiciones y política de privacidad (Ley 25.326). Grizz guarda datos personales de **sus usuarios** (email, nombre), no de los compradores. Los dumps se conservan 30 días después de un borrado ([guía de backups](../guias/backups.md)): la política de privacidad debe decirlo.
-- **Aviso de borrado** (RN-28): sin emails, el aviso de los 150 días solo se ve si el dueño entra a la app *(supuesto, confirmar)*.

@@ -57,7 +57,7 @@ flowchart LR
 | Caché (Redis) | **No** | El volumen no lo justifica; Postgres con índices alcanza |
 | Colas | **No** | Ningún proceso del MVP necesita correr después de responder |
 | Tareas programadas | EventBridge Scheduler + GitHub Actions | Cotizaciones, IPC y purga de negocios ([ADR-0018](../adr/0018-datos-externos-cotizaciones-ipc.md)) |
-| Envío de emails | **No** | Invitaciones por link y alertas dentro de la app ([requisitos](../requisitos/mvp.md)) |
+| Envío de emails | Amazon SES, mínimo | Los emails de Auth0 (verificación y contraseña) y el aviso de borrado; nada más ([ADR-0029](../adr/0029-emails-ses-aviso-de-borrado.md)) |
 | Monitoreo | CloudWatch + SNS | [ADR-0017](../adr/0017-observabilidad-y-operacion.md) |
 
 ---
@@ -69,7 +69,7 @@ Un repositorio, dos binarios Go ([ADR-0001](../adr/0001-monolito-modular.md), [A
 ```
 api/
   cmd/api/main.go            arranque: config, pool, registro de módulos, http.Server
-  cmd/grizz-admin/           purgar, activar-plan (plan, vencimiento y sucursales contratadas;
+  cmd/grizz-admin/           purgar, avisar, activar-plan (plan, vencimiento y sucursales contratadas;
                              con app_migraciones, nunca desde la API)
   openapi.yaml → generado    oapi-codegen (strict-server) + tipos
   migraciones/               goose, embebidas
@@ -162,7 +162,7 @@ Todas las tablas: `id uuid` v7, `negocio_id` (salvo `usuarios`, `negocios` y los
 
 | Tabla | Columnas clave | `app_api` puede |
 |-------|----------------|-----------------|
-| `negocios` | `nombre`, `plan`, `plan_vence_en`, `prueba_hasta`, `baja_solicitada_en` (el estado se calcula, [ADR-0023](../adr/0023-estado-suscripcion-y-solo-lectura.md)), `zona_horaria`, `condicion_iva` (`monotributo`, `responsable_inscripto`), `sucursales_contratadas` (la fija `grizz-admin`) | SELECT, INSERT, UPDATE |
+| `negocios` | `nombre`, `plan`, `plan_vence_en`, `prueba_hasta`, `baja_solicitada_en` (el estado se calcula, [ADR-0023](../adr/0023-estado-suscripcion-y-solo-lectura.md)), `zona_horaria`, `condicion_iva` (`monotributo`, `responsable_inscripto`), `sucursales_contratadas` (la fija `grizz-admin`), `aviso_borrado_en` (lo escribe `grizz-admin avisar`) | SELECT, INSERT, UPDATE |
 | `usuarios` | `auth0_sub` UNIQUE, `email` UNIQUE, `nombre` | SELECT, INSERT, UPDATE |
 | `membresias` | `usuario_id`, `rol` (`dueno`, `encargado`, `empleado`), `sucursal_id` (null para el dueño), `baja_en`; UNIQUE `(negocio_id, usuario_id) WHERE baja_en IS NULL` (quien vuelve tiene una membresía nueva) | SELECT, INSERT, UPDATE |
 | `invitaciones` | `token_hash` UNIQUE, `rol`, `sucursal_id`, `vence_en`, `usada_en`, `usada_por`, `revocada_en` | SELECT, INSERT, UPDATE |
@@ -173,7 +173,7 @@ Todas las tablas: `id uuid` v7, `negocio_id` (salvo `usuarios`, `negocios` y los
 | `variantes` | `producto_id`, `valores` (uno por atributo), `sku` y `codigo_barras` UNIQUE por negocio, `archivado_en` | SELECT, INSERT, UPDATE |
 | `precios` | PK `(negocio_id, sucursal_id, variante_id)`, `precio` | SELECT, INSERT, UPDATE |
 | `proveedores` | `nombre`, `archivado_en` | SELECT, INSERT, UPDATE |
-| `promociones` | `sucursal_id` (null = todas, solo el dueño), `tipo` (`porcentaje`, `cantidad`, `medio_pago`), `porcentaje` o `lleva`/`paga`, `combina_variantes`, `medio_pago`, alcance (`producto_id`s o `categoria_id`s), `desde`, `hasta`, `activa` | SELECT, INSERT, UPDATE |
+| `promociones` | `sucursal_id` (null = todas, solo el dueño), `tipo` (`porcentaje`, `cantidad`, `medio_pago`), `porcentaje` o `lleva`/`paga`, `combina_variantes`, `gratis` (`menor_precio`, `mayor_precio`), `medio_pago`, alcance (`producto_id`s o `categoria_id`s), `desde`, `hasta`, `activa` | SELECT, INSERT, UPDATE |
 | `stock` | PK `(negocio_id, sucursal_id, variante_id)`, `cantidad ≥ 0`, `costo_promedio ≥ 0`, `minimo` | SELECT, INSERT, UPDATE |
 | `movimientos_stock` | `orden` identity, `tipo`, `cantidad` con signo, `costo_unitario`, documento de origen | SELECT, INSERT |
 | `ventas`, `compras`, `gastos`, `ajustes`, `transferencias` | `sucursal_id`, `numero`, `total`, `hash_pedido`, `anulado_*` | SELECT, INSERT, UPDATE solo de `anulado_*` |
@@ -194,7 +194,7 @@ Nadie tiene `DELETE` salvo `app_migraciones`, que lo usa solo en la purga. Lo qu
 |-----|--------------|
 | Importación CSV asincrónica | Si el límite de 2 MB / 5.000 filas no alcanza |
 | Cobro automático (Mercado Pago) | Cuando el pago manual no escale; webhooks a una ruta sin JWT y con firma verificada |
-| Envío de emails (Amazon SES) | Si las invitaciones por link o los avisos dentro de la app no alcanzan |
+| Más emails propios (aviso de fin de prueba, invitaciones) | Si los avisos dentro de la app no alcanzan; SES ya está configurado ([ADR-0029](../adr/0029-emails-ses-aviso-de-borrado.md)) |
 | Permisos por plan en la base | Al necesitar excepciones por cliente ([guía de permisos](../guias/permisos-por-plan.md)) |
 | Trazas (OpenTelemetry) | Si los logs no alcanzan para diagnosticar |
 | Entorno de staging | Las migraciones se prueban en una branch de Neon creada por CI; un staging completo, si aparecen errores que solo se ven en la nube |
@@ -215,7 +215,7 @@ Reunidos de los ADR y los requisitos; todos con Postgres real (testcontainers) y
 6. Matriz plan × función, bordes de la prueba y bajar de plan ([guía de permisos](../guias/permisos-por-plan.md)).
 7. Matriz rol × acción de los [requisitos](../requisitos/mvp.md#2-roles), incluida la operación sobre otra sucursal (`403`), y ninguna respuesta a un empleado o encargado contiene costos.
 8. Idempotencia: el mismo `POST /v1/ventas` dos veces, incluso concurrentes, crea una venta y descuenta stock una vez; mismo ID con otro cuerpo o con la hora corrida, `422` ([ADR-0026](../adr/0026-ids-del-cliente-y-venta-idempotente.md)).
-9. Precios: un total manipulado por el cliente se rechaza; promociones fuera de vigencia, de otra sucursal, dos descuentos en la misma línea o de medio de pago con pago mixto se rechazan; el 2x1 que combina variantes regala las más baratas; la ganancia de un Responsable Inscripto sale sin IVA; el reparto del descuento suma exacto al centavo.
+9. Precios: un total manipulado por el cliente se rechaza; promociones fuera de vigencia, de otra sucursal, dos descuentos en la misma línea o de medio de pago con pago mixto se rechazan; el 2x1 que combina variantes regala las unidades que eligió quien lo creó (las más baratas o las más caras); la ganancia de un Responsable Inscripto sale sin IVA; el reparto del descuento suma exacto al centavo.
 10. Devoluciones: no se devuelve más de lo vendido, incluso con dos devoluciones concurrentes de la misma venta.
 11. Invitaciones: vencida, revocada, usada, de otro negocio y con el plan completo, incluso cuando el invitado es miembro de otros negocios ([ADR-0023](../adr/0023-estado-suscripcion-y-solo-lectura.md)).
 13. Estado de la suscripción en los bordes, y bajar de plan desde una cuenta vencida eligiendo qué se archiva ([ADR-0023](../adr/0023-estado-suscripcion-y-solo-lectura.md)).
@@ -229,7 +229,7 @@ Reunidos de los ADR y los requisitos; todos con Postgres real (testcontainers) y
 | Decisión | Propuesta por defecto | Quién decide |
 |----------|------------------------|--------------|
 | Versión de Postgres en Neon | 17. Los UUID se generan en Go, así que `uuidv7()` de la 18 no hace falta. Cambiarla obliga a actualizar el cliente de `pg_dump` | Técnica |
-| Detalles marcados *(supuesto, confirmar)* en los [requisitos](../requisitos/mvp.md) | Los valores por defecto escritos ahí | Negocio |
+| Supuestos de los [requisitos](../requisitos/mvp.md) | Confirmados el 23/12/2026; queda el límite del CSV de Básico (D-6), que está en el vault | Negocio |
 | Exportación de datos grande (supera 6 MB o 25 s) | Sin decidir: material de estudio en la [bibliografía](../guias/bibliografia.md), sección 11 | Técnica, después de estudiarlo |
 
 ---
@@ -247,4 +247,3 @@ Reunidos de los ADR y los requisitos; todos con Postgres real (testcontainers) y
 | Riesgo | Cómo se ve si pasa | Qué hacer |
 |--------|--------------------|-----------|
 | La cuenta nueva de AWS no deja reservar concurrencia de 10 en Lambda ([ADR-0017](../adr/0017-observabilidad-y-operacion.md)) | El `terraform apply` falla al configurar la concurrencia reservada | Pedir el aumento de la cuota de concurrencia de Lambda en `sa-east-1` y, mientras tanto, quitar la concurrencia reservada y confiar en el throttling de API Gateway |
-| El email incluido en Auth0 es solo para pruebas (verificación y recuperación de contraseña) | Usuarios que no reciben el email de verificación y no pueden entrar ([ADR-0016](../adr/0016-identidad-usuarios-auth0.md)) | **Propuesta, antes de abrir el registro al público**: configurar Amazon SES como proveedor de email de Auth0, o usar solo login con Google |
