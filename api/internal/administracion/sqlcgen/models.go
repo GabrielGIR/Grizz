@@ -3,3 +3,27 @@
 //   sqlc v1.32.0
 
 package sqlcgen
+
+import (
+	"time"
+
+	"github.com/google/uuid"
+)
+
+type Negocio struct {
+	ID                    uuid.UUID
+	Nombre                string
+	ZonaHoraria           string
+	CondicionIva          string
+	PruebaHasta           time.Time
+	Plan                  *string
+	PlanVenceEn           *time.Time
+	BajaSolicitadaEn      *time.Time
+	SucursalesContratadas int32
+	AvisoBorradoEn        *time.Time
+	CreadoPor             uuid.UUID
+	CreadoEn              time.Time
+	PlanElegido           *string
+	SucursalesElegidas    *int32
+	PlanElegidoEn         *time.Time
+}

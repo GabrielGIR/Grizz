@@ -28,6 +28,7 @@ curl.exe -H "Authorization: Bearer $t" http://localhost:8080/v1/me
 | Traer las cotizaciones del dólar y el IPC a la base local | `go run ./cmd/datos-externos` |
 | Dar formato al código | `gofmt -w .` |
 | Regenerar, después de tocar `openapi.yaml` o un `.sql` | `go generate ./...` (la primera vez tarda unos minutos) |
+| Ver las tareas del administrador (planes, avisos y borrado) | `go run ./cmd/grizz-admin` |
 | Borrar la base local y empezar de cero | `docker compose down -v` |
 
 ## Variables de entorno
@@ -41,6 +42,9 @@ En una compu son todas opcionales. En AWS, las tres primeras son obligatorias.
 | `AUTH0_AUDIENCIA` | El identificador de la API en Auth0. Va junto con la anterior | Vacía |
 | `PUERTO` | Dónde escucha la API | `8080` |
 | `BASE_DATOS_ADMIN_URL` | Conexión de `app_migraciones`, para `grizz-admin` | La base local |
+| `SMTP_SERVIDOR` | Con qué servidor manda emails `grizz-admin avisar`: `host:puerto`, el 587 en SES | Vacía: no manda nada |
+| `SMTP_USUARIO`, `SMTP_CLAVE` | Las credenciales SMTP de SES. Van juntas | Vacías |
+| `EMAIL_REMITENTE` | Quién firma los emails, por ejemplo `Grizz <no-responder@dominio>`. Obligatoria con `SMTP_SERVIDOR` | Vacía |
 
 ## Para seguir
 
