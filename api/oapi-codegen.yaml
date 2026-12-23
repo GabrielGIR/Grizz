@@ -1,0 +1,8 @@
+# Qué genera oapi-codegen a partir de openapi.yaml. Ver generar.go.
+package: contrato
+output: internal/contrato/contrato.gen.go
+generate:
+  models: true
+  std-http-server: true
+  strict-server: true # los handlers reciben y devuelven tipos, no w y r
+  embedded-spec: true # el contrato viaja en el binario, para validar con él

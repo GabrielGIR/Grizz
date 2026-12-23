@@ -1,0 +1,128 @@
+// Package api arma las rutas de /v1: junta los handlers de cada tema y les pone
+// adelante el token y la validación del contrato.
+package api
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+
+	"github.com/auth0/go-jwt-middleware/v3/validator"
+	"github.com/getkin/kin-openapi/openapi3"
+	"github.com/getkin/kin-openapi/openapi3filter"
+	"github.com/getkin/kin-openapi/routers"
+	nethttpmiddleware "github.com/oapi-codegen/nethttp-middleware"
+
+	"github.com/GabrielGIR/Grizz/api/internal/contrato"
+	"github.com/GabrielGIR/Grizz/api/internal/nucleo/usuarios"
+	"github.com/GabrielGIR/Grizz/api/internal/plataforma/auth"
+	"github.com/GabrielGIR/Grizz/api/internal/plataforma/db"
+	"github.com/GabrielGIR/Grizz/api/internal/plataforma/peticion"
+	"github.com/GabrielGIR/Grizz/api/internal/plataforma/problema"
+	"github.com/GabrielGIR/Grizz/api/internal/plataforma/web"
+)
+
+// manejadores junta los de cada tema. Si falta alguna operación del contrato,
+// no compila.
+type manejadores struct {
+	*usuarios.Manejador
+}
+
+var _ contrato.StrictServerInterface = manejadores{}
+
+// Nueva arma el handler de /v1. Cada request pasa por: token, validación del
+// contrato y, recién ahí, el handler.
+func Nueva(bd *db.DB, tokens *validator.Validator) (http.Handler, error) {
+	exigirToken, err := auth.Exigir(tokens)
+	if err != nil {
+		return nil, err
+	}
+	spec, err := contrato.GetSpec()
+	if err != nil {
+		return nil, fmt.Errorf("leer el contrato: %w", err)
+	}
+
+	estricto := contrato.NewStrictHandlerWithOptions(
+		manejadores{&usuarios.Manejador{BD: bd}},
+		nil,
+		contrato.StrictHTTPServerOptions{
+			RequestErrorHandlerFunc:  escribirNoSeEntiende,
+			ResponseErrorHandlerFunc: web.EscribirError,
+		},
+	)
+	rutas := contrato.HandlerWithOptions(estricto, contrato.StdHTTPServerOptions{
+		Middlewares:      []contrato.MiddlewareFunc{anotarRuta},
+		ErrorHandlerFunc: escribirNoSeEntiende,
+	})
+	return web.Encadenar(rutas, exigirToken, validarContrato(spec)), nil
+}
+
+// anotarRuta deja en el log el patrón de la ruta (/v1/ventas/{id}) y no la URL,
+// que tiene IDs y haría imposible agrupar.
+func anotarRuta(siguiente http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		peticion.Anotar(r.Context(), "ruta", r.Pattern)
+		siguiente.ServeHTTP(w, r)
+	})
+}
+
+// validarContrato rechaza los requests que no cumplen openapi.yaml. El código
+// generado no lo hace: solo pasa el JSON a structs (ADR-0015).
+func validarContrato(spec *openapi3.T) web.Middleware {
+	return nethttpmiddleware.OapiRequestValidatorWithOptions(spec, &nethttpmiddleware.Options{
+		Options: openapi3filter.Options{
+			// El token ya lo validó auth.Exigir (ADR-0024).
+			AuthenticationFunc: openapi3filter.NoopAuthenticationFunc,
+		},
+		ErrorHandlerWithOpts: func(_ context.Context, err error, w http.ResponseWriter, r *http.Request, _ nethttpmiddleware.ErrorHandlerOpts) {
+			web.EscribirError(w, r, pedidoInvalido(err))
+		},
+	})
+}
+
+// pedidoInvalido traduce los errores de validación a algo que se pueda mostrar.
+// Los que no conoce los deja como están: terminan en 500 y en el log.
+func pedidoInvalido(err error) error {
+	var (
+		muyGrande *http.MaxBytesError
+		pedido    *openapi3filter.RequestError
+		esquema   *openapi3.SchemaError
+	)
+	switch {
+	case errors.Is(err, routers.ErrPathNotFound):
+		return problema.Nuevo(http.StatusNotFound, "ruta_inexistente", "esa ruta no existe")
+	case errors.Is(err, routers.ErrMethodNotAllowed):
+		return problema.Nuevo(http.StatusMethodNotAllowed, "metodo_no_permitido", "esa ruta no admite ese método")
+	case errors.As(err, &muyGrande):
+		return err // lo traduce web.EscribirError
+	case errors.As(err, &esquema):
+		// Reason y no Error(), que además copia el esquema y el valor recibido.
+		return problema.Nuevo(http.StatusBadRequest, "pedido_invalido", donde(esquema)+esquema.Reason)
+	case errors.As(err, &pedido):
+		return noSeEntiende
+	}
+	return err
+}
+
+var noSeEntiende = problema.Nuevo(http.StatusBadRequest, "pedido_invalido", "el pedido no cumple el contrato de la API")
+
+// escribirNoSeEntiende atiende los errores del código generado al leer los
+// parámetros o el cuerpo. Casi nunca corre, porque la validación va antes.
+func escribirNoSeEntiende(w http.ResponseWriter, r *http.Request, _ error) {
+	web.EscribirError(w, r, noSeEntiende)
+}
+
+func donde(e *openapi3.SchemaError) string {
+	ruta := ""
+	for i, parte := range e.JSONPointer() {
+		if i > 0 {
+			ruta += "."
+		}
+		ruta += parte
+	}
+	if ruta == "" {
+		return ""
+	}
+	return ruta + ": "
+}

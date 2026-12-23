@@ -8,3 +8,6 @@ node_modules/
 
 # Capturas de taste-skill: se regeneran con su inspector
 .taste-skill/inspect*/
+
+# Clave que firma los tokens de desarrollo: cada compu tiene la suya
+api/.local/

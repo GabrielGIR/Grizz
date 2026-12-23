@@ -9,16 +9,25 @@ import (
 	"net"
 	"net/http"
 	"time"
+
+	"github.com/GabrielGIR/Grizz/api/internal/plataforma/web"
 )
 
 // esperaApagado es cuánto se espera a los requests en curso antes de cortar.
 const esperaApagado = 10 * time.Second
 
-// Nuevo arma el servidor, sin arrancarlo.
-func Nuevo(puerto int) *http.Server {
+// Nuevo arma el servidor, sin arrancarlo. v1 atiende todo lo que empieza con
+// /v1/; el resto va a rutas().
+func Nuevo(puerto int, v1 http.Handler) *http.Server {
+	raiz := http.NewServeMux()
+	raiz.Handle("/", rutas())
+	raiz.Handle("/v1/", v1)
+
 	return &http.Server{
-		Addr:    fmt.Sprintf(":%d", puerto),
-		Handler: rutas(),
+		Addr: fmt.Sprintf(":%d", puerto),
+		// El orden importa: el ID va primero para que lo tengan todos, y
+		// Registrar envuelve a Recuperar para anotar también los 500.
+		Handler: web.Encadenar(raiz, web.IDPeticion, web.Registrar, web.Recuperar, web.LimitarCuerpo),
 		// Sin estos límites, un cliente lento ocupa una conexión para siempre.
 		ReadHeaderTimeout: 5 * time.Second, // ADR-0017
 		ReadTimeout:       15 * time.Second,

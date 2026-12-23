@@ -1,0 +1,29 @@
+# Reglas que controla el CI. Para correrlo en tu compu:
+#   go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0 run
+version: "2"
+linters:
+  default: standard
+  enable:
+    - depguard
+    - bodyclose
+    - errorlint
+    - sqlclosecheck
+  settings:
+    depguard:
+      # Los límites entre paquetes (ADR-0001): lo técnico no conoce el negocio, y
+      # el núcleo no conoce los módulos de cada rubro.
+      rules:
+        plataforma:
+          files: ["**/internal/plataforma/**"]
+          deny:
+            - { pkg: github.com/GabrielGIR/Grizz/api/internal/nucleo, desc: plataforma no conoce el negocio }
+            - { pkg: github.com/GabrielGIR/Grizz/api/internal/modulos, desc: plataforma no conoce el negocio }
+        nucleo:
+          files: ["**/internal/nucleo/**"]
+          deny:
+            - { pkg: github.com/GabrielGIR/Grizz/api/internal/modulos, desc: "el núcleo no importa módulos: usa los hooks que registran al arrancar" }
+  exclusions:
+    rules:
+      # Cerrar o escribir en un test que ya terminó no necesita revisar el error.
+      - path: _test\.go
+        linters: [errcheck]

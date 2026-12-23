@@ -8,7 +8,7 @@ import (
 
 // Tarea de Gabriel, punto 1: estos tests fallan hasta que exista GET /healthz.
 
-func TestHealthzResponde(t *testing.T) {
+func TestTarea1HealthzResponde(t *testing.T) {
 	// httptest simula un request sin abrir un puerto.
 	resp := httptest.NewRecorder()
 	rutas().ServeHTTP(resp, httptest.NewRequest(http.MethodGet, "/healthz", nil))
@@ -21,7 +21,7 @@ func TestHealthzResponde(t *testing.T) {
 	}
 }
 
-func TestHealthzSoloAceptaGet(t *testing.T) {
+func TestTarea1HealthzSoloAceptaGet(t *testing.T) {
 	resp := httptest.NewRecorder()
 	rutas().ServeHTTP(resp, httptest.NewRequest(http.MethodPost, "/healthz", nil))
 
