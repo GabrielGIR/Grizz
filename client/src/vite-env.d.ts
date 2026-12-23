@@ -7,4 +7,6 @@ interface ImportMetaEnv {
   readonly VITE_AUTH0_DOMAIN?: string
   readonly VITE_AUTH0_CLIENT_ID?: string
   readonly VITE_AUTH0_AUDIENCE?: string
+  /** Where the owner writes to pay for a plan: an email or a phone. */
+  readonly VITE_CONTACTO?: string
 }

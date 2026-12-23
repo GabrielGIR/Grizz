@@ -1785,6 +1785,14 @@ input[type='radio'] {
   cursor: pointer;
 }
 
+.sub {
+  display: block;
+}
+
+.btn-abajo {
+  margin-top: 20px;
+}
+
 /* Facts of one thing: label and value. */
 .ficha {
   display: grid;
