@@ -248,7 +248,7 @@ Cada paso deja algo que se puede probar de punta a punta.
 
 | Paso | Contenido | Casos de uso |
 |------|-----------|--------------|
-| 1 | Base: repo, CI, `infra/bootstrap`, Terraform, Auth0, roles de base, middlewares, tests de RLS | — |
+| 1 | Base en local: esqueleto de la API, roles de base, primeras migraciones, tests de RLS, middlewares y CI; después, Neon y Auth0 de desarrollo ([ADR-0030](../adr/0030-orden-de-arranque-y-ubicacion-contrato.md)) | — |
 | 2 | Negocios, sucursales, invitaciones, miembros | CU-01 a CU-05 |
 | 3 | Catálogo y carga CSV | CU-06, CU-07 |
 | 4 | Compras, ajustes, stock, anulación de compras | CU-08, CU-09, CU-11 |
@@ -259,6 +259,7 @@ Cada paso deja algo que se puede probar de punta a punta.
 | 9 | Funciones Pro: inflación y dólar, actualización de precios, alertas, Excel | CU-18 (Pro), CU-20, CU-21, CU-23 (Excel) |
 | 10 | Transferencias | CU-10 |
 | 11 | Exportación de datos, baja de cuenta, borrado y aviso de borrado por email | CU-23, CU-24 |
+| 12 | AWS: `infra/bootstrap`, Terraform, Lambda, alarmas, SES y lanzamiento. El deploy de prueba se hace bastante antes ([ADR-0030](../adr/0030-orden-de-arranque-y-ubicacion-contrato.md)) | — |
 
 ---
 

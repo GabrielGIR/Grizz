@@ -12,12 +12,12 @@ Vista de conjunto: [diseño del sistema](../arquitectura/diseno-del-sistema.md).
 | [0003](0003-postgres-neon.md) | PostgreSQL administrado en Neon (São Paulo) | aceptada |
 | [0004](0004-multi-tenant-rls.md) | Multi-tenant con `negocio_id` + Row-Level Security | modificada por 0014 |
 | [0005](0005-goose-sqlc.md) | Migraciones con goose y consultas con sqlc | aceptada |
-| [0006](0006-contrato-openapi.md) | Contrato OpenAPI escrito primero | modificada por 0015 |
+| [0006](0006-contrato-openapi.md) | Contrato OpenAPI escrito primero | modificada por 0015 y 0030 |
 | [0007](0007-stock-movimientos-saldo.md) | Stock como movimientos + saldo, con `numeric` | modificada por 0013 y 0028 |
 | [0008](0008-costo-promedio-ponderado.md) | Costo de lo vendido por promedio ponderado | modificada por 0013 |
 | [0009](0009-uuid-v7.md) | UUID v7 como identificador | modificada por 0026 |
 | [0010](0010-auth0.md) | Autenticación con Auth0 | modificada por 0016 |
-| [0011](0011-deploy-lambda-amplify.md) | Deploy: API en Lambda, front en Amplify Hosting | modificada por 0017 y 0028 |
+| [0011](0011-deploy-lambda-amplify.md) | Deploy: API en Lambda, front en Amplify Hosting | modificada por 0017, 0028 y 0030 |
 | [0012](0012-terraform.md) | Infraestructura como código con Terraform | aceptada |
 | [0013](0013-anulacion-compras-y-concurrencia-stock.md) | Anulación de compras y escritura concurrente del stock | modificada por 0028 |
 | [0014](0014-roles-y-endurecimiento-rls.md) | Roles de base de datos y endurecimiento de RLS | modificada por 0025 y 0028 |
@@ -36,6 +36,7 @@ Vista de conjunto: [diseño del sistema](../arquitectura/diseno-del-sistema.md).
 | [0027](0027-tareas-programadas-reintentos-y-avisos.md) | Tareas programadas: reintentos, fuente de respaldo y avisos de la purga | modificada por 0029 |
 | [0028](0028-ajustes-menores-revision.md) | Ajustes menores de la revisión del backend | aceptada |
 | [0029](0029-emails-ses-aviso-de-borrado.md) | Emails con Amazon SES: autenticación y aviso de borrado | aceptada |
+| [0030](0030-orden-de-arranque-y-ubicacion-contrato.md) | Arranque en local, AWS al final, y `openapi.yaml` dentro de `api/` | aceptada |
 
 **Menciones que ya no rigen**: ADR-0001 nombra `clientes` y «caja», y ADR-0014 nombra `clientes`. Los clientes y la caja salieron del MVP ([requisitos](../requisitos/mvp.md#1-alcance), decidido el 15/12/2026). Esos ADR no se editan porque están aceptados: esas menciones no rigen.
 
