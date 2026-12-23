@@ -7,15 +7,700 @@ package sqlcgen
 
 import (
 	"context"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/shopspring/decimal"
 )
 
-const provisoria = `-- name: Provisoria :one
-SELECT 1::int
+const anularGasto = `-- name: AnularGasto :exec
+UPDATE gastos
+SET anulado_por = $1::uuid, anulado_en = now(), motivo_anulacion = $2::text
+WHERE negocio_id = $3 AND id = $4 AND anulado_en IS NULL
 `
 
-func (q *Queries) Provisoria(ctx context.Context) (int32, error) {
-	row := q.db.QueryRow(ctx, provisoria)
-	var column_1 int32
-	err := row.Scan(&column_1)
-	return column_1, err
+type AnularGastoParams struct {
+	UsuarioID uuid.UUID
+	Motivo    string
+	NegocioID uuid.UUID
+	ID        uuid.UUID
+}
+
+// Si ya estaba anulado no cambia nada: queda quién y por qué lo hizo primero.
+func (q *Queries) AnularGasto(ctx context.Context, arg AnularGastoParams) error {
+	_, err := q.db.Exec(ctx, anularGasto,
+		arg.UsuarioID,
+		arg.Motivo,
+		arg.NegocioID,
+		arg.ID,
+	)
+	return err
+}
+
+const cambiarGastoCategoria = `-- name: CambiarGastoCategoria :one
+UPDATE gasto_categorias
+SET nombre = coalesce($1, nombre),
+    archivado_en = CASE WHEN coalesce($2::bool, archivado_en IS NOT NULL)
+      THEN coalesce(archivado_en, now()) END
+WHERE negocio_id = $3 AND id = $4
+RETURNING id, nombre, (archivado_en IS NOT NULL)::bool AS archivada
+`
+
+type CambiarGastoCategoriaParams struct {
+	Nombre    *string
+	Archivada *bool
+	NegocioID uuid.UUID
+	ID        uuid.UUID
+}
+
+type CambiarGastoCategoriaRow struct {
+	ID        uuid.UUID
+	Nombre    string
+	Archivada bool
+}
+
+// Lo que llega vacío queda como estaba.
+func (q *Queries) CambiarGastoCategoria(ctx context.Context, arg CambiarGastoCategoriaParams) (CambiarGastoCategoriaRow, error) {
+	row := q.db.QueryRow(ctx, cambiarGastoCategoria,
+		arg.Nombre,
+		arg.Archivada,
+		arg.NegocioID,
+		arg.ID,
+	)
+	var i CambiarGastoCategoriaRow
+	err := row.Scan(&i.ID, &i.Nombre, &i.Archivada)
+	return i, err
+}
+
+const contarVentas = `-- name: ContarVentas :one
+SELECT count(*) FROM ventas v
+WHERE v.negocio_id = $1 AND v.anulado_en IS NULL
+  AND v.creado_en >= $2 AND v.creado_en < $3
+  AND ($4::uuid IS NULL OR v.sucursal_id = $4)
+`
+
+type ContarVentasParams struct {
+	NegocioID  uuid.UUID
+	Desde      time.Time
+	Hasta      time.Time
+	SucursalID *uuid.UUID
+}
+
+func (q *Queries) ContarVentas(ctx context.Context, arg ContarVentasParams) (int64, error) {
+	row := q.db.QueryRow(ctx, contarVentas,
+		arg.NegocioID,
+		arg.Desde,
+		arg.Hasta,
+		arg.SucursalID,
+	)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const cotizaciones = `-- name: Cotizaciones :many
+SELECT c.fecha, c.venta FROM cotizaciones_dolar c
+WHERE c.tipo = $1 AND c.fecha < $2::date AND c.fecha >= coalesce(
+  (SELECT max(p.fecha) FROM cotizaciones_dolar p WHERE p.tipo = $1 AND p.fecha <= $3::date),
+  $3::date)
+ORDER BY c.fecha
+`
+
+type CotizacionesParams struct {
+	Tipo  string
+	Hasta time.Time
+	Desde time.Time
+}
+
+type CotizacionesRow struct {
+	Fecha time.Time
+	Venta decimal.Decimal
+}
+
+// Las del período y la última anterior, que vale hasta que haya otra (RN-22).
+func (q *Queries) Cotizaciones(ctx context.Context, arg CotizacionesParams) ([]CotizacionesRow, error) {
+	rows, err := q.db.Query(ctx, cotizaciones, arg.Tipo, arg.Hasta, arg.Desde)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CotizacionesRow
+	for rows.Next() {
+		var i CotizacionesRow
+		if err := rows.Scan(&i.Fecha, &i.Venta); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const crearGasto = `-- name: CrearGasto :execrows
+INSERT INTO gastos (id, negocio_id, sucursal_id, categoria_id, fecha, descripcion, monto, hash_pedido, creado_por)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+ON CONFLICT (id) DO NOTHING
+`
+
+type CrearGastoParams struct {
+	ID          uuid.UUID
+	NegocioID   uuid.UUID
+	SucursalID  *uuid.UUID
+	CategoriaID uuid.UUID
+	Fecha       time.Time
+	Descripcion string
+	Monto       decimal.Decimal
+	HashPedido  []byte
+	CreadoPor   uuid.UUID
+}
+
+func (q *Queries) CrearGasto(ctx context.Context, arg CrearGastoParams) (int64, error) {
+	result, err := q.db.Exec(ctx, crearGasto,
+		arg.ID,
+		arg.NegocioID,
+		arg.SucursalID,
+		arg.CategoriaID,
+		arg.Fecha,
+		arg.Descripcion,
+		arg.Monto,
+		arg.HashPedido,
+		arg.CreadoPor,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const crearGastoCategoria = `-- name: CrearGastoCategoria :exec
+INSERT INTO gasto_categorias (id, negocio_id, nombre, creado_por) VALUES ($1, $2, $3, $4)
+`
+
+type CrearGastoCategoriaParams struct {
+	ID        uuid.UUID
+	NegocioID uuid.UUID
+	Nombre    string
+	CreadoPor uuid.UUID
+}
+
+func (q *Queries) CrearGastoCategoria(ctx context.Context, arg CrearGastoCategoriaParams) error {
+	_, err := q.db.Exec(ctx, crearGastoCategoria,
+		arg.ID,
+		arg.NegocioID,
+		arg.Nombre,
+		arg.CreadoPor,
+	)
+	return err
+}
+
+const existeSucursal = `-- name: ExisteSucursal :one
+
+SELECT EXISTS (SELECT FROM sucursales WHERE negocio_id = $1 AND id = $2)
+`
+
+type ExisteSucursalParams struct {
+	NegocioID uuid.UUID
+	ID        uuid.UUID
+}
+
+// Reporte del día. Sin sucursal, son todas.
+func (q *Queries) ExisteSucursal(ctx context.Context, arg ExisteSucursalParams) (bool, error) {
+	row := q.db.QueryRow(ctx, existeSucursal, arg.NegocioID, arg.ID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const gastoCategoriaArchivada = `-- name: GastoCategoriaArchivada :one
+SELECT (archivado_en IS NOT NULL)::bool AS archivada
+FROM gasto_categorias WHERE negocio_id = $1 AND id = $2 FOR SHARE
+`
+
+type GastoCategoriaArchivadaParams struct {
+	NegocioID uuid.UUID
+	ID        uuid.UUID
+}
+
+// FOR SHARE: mientras se registra el gasto, nadie la puede archivar.
+func (q *Queries) GastoCategoriaArchivada(ctx context.Context, arg GastoCategoriaArchivadaParams) (bool, error) {
+	row := q.db.QueryRow(ctx, gastoCategoriaArchivada, arg.NegocioID, arg.ID)
+	var archivada bool
+	err := row.Scan(&archivada)
+	return archivada, err
+}
+
+const hashDelGasto = `-- name: HashDelGasto :one
+
+SELECT hash_pedido FROM gastos WHERE negocio_id = $1 AND id = $2
+`
+
+type HashDelGastoParams struct {
+	NegocioID uuid.UUID
+	ID        uuid.UUID
+}
+
+// Gastos.
+func (q *Queries) HashDelGasto(ctx context.Context, arg HashDelGastoParams) ([]byte, error) {
+	row := q.db.QueryRow(ctx, hashDelGasto, arg.NegocioID, arg.ID)
+	var hash_pedido []byte
+	err := row.Scan(&hash_pedido)
+	return hash_pedido, err
+}
+
+const indicesDePrecios = `-- name: IndicesDePrecios :many
+SELECT i.mes, i.indice FROM ipc_mensual i
+WHERE i.mes >= $1 OR i.mes = (SELECT max(u.mes) FROM ipc_mensual u)
+ORDER BY i.mes
+`
+
+// Los del período y el último publicado, que es la base (RN-21).
+func (q *Queries) IndicesDePrecios(ctx context.Context, desde time.Time) ([]IpcMensual, error) {
+	rows, err := q.db.Query(ctx, indicesDePrecios, desde)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []IpcMensual
+	for rows.Next() {
+		var i IpcMensual
+		if err := rows.Scan(&i.Mes, &i.Indice); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listarGastoCategorias = `-- name: ListarGastoCategorias :many
+
+SELECT id, nombre, (archivado_en IS NOT NULL)::bool AS archivada
+FROM gasto_categorias
+WHERE negocio_id = $1 AND (archivado_en IS NULL OR $2::bool)
+ORDER BY lower(nombre), id
+`
+
+type ListarGastoCategoriasParams struct {
+	NegocioID  uuid.UUID
+	Archivadas bool
+}
+
+type ListarGastoCategoriasRow struct {
+	ID        uuid.UUID
+	Nombre    string
+	Archivada bool
+}
+
+// Categorías de gasto.
+func (q *Queries) ListarGastoCategorias(ctx context.Context, arg ListarGastoCategoriasParams) ([]ListarGastoCategoriasRow, error) {
+	rows, err := q.db.Query(ctx, listarGastoCategorias, arg.NegocioID, arg.Archivadas)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListarGastoCategoriasRow
+	for rows.Next() {
+		var i ListarGastoCategoriasRow
+		if err := rows.Scan(&i.ID, &i.Nombre, &i.Archivada); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listarGastos = `-- name: ListarGastos :many
+SELECT g.id, g.fecha, g.categoria_id, c.nombre AS categoria, g.monto, g.descripcion, g.sucursal_id,
+  u.nombre AS usuario, g.anulado_en, g.motivo_anulacion
+FROM gastos g
+JOIN gasto_categorias c ON c.negocio_id = g.negocio_id AND c.id = g.categoria_id
+JOIN usuarios u ON u.id = g.creado_por
+WHERE g.negocio_id = $1 AND g.fecha >= $2 AND g.fecha < $3
+ORDER BY g.fecha DESC, g.id DESC
+`
+
+type ListarGastosParams struct {
+	NegocioID uuid.UUID
+	Desde     time.Time
+	Hasta     time.Time
+}
+
+type ListarGastosRow struct {
+	ID              uuid.UUID
+	Fecha           time.Time
+	CategoriaID     uuid.UUID
+	Categoria       string
+	Monto           decimal.Decimal
+	Descripcion     string
+	SucursalID      *uuid.UUID
+	Usuario         string
+	AnuladoEn       *time.Time
+	MotivoAnulacion *string
+}
+
+// Los últimos primero, también los anulados.
+func (q *Queries) ListarGastos(ctx context.Context, arg ListarGastosParams) ([]ListarGastosRow, error) {
+	rows, err := q.db.Query(ctx, listarGastos, arg.NegocioID, arg.Desde, arg.Hasta)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListarGastosRow
+	for rows.Next() {
+		var i ListarGastosRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Fecha,
+			&i.CategoriaID,
+			&i.Categoria,
+			&i.Monto,
+			&i.Descripcion,
+			&i.SucursalID,
+			&i.Usuario,
+			&i.AnuladoEn,
+			&i.MotivoAnulacion,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const mediosDelDia = `-- name: MediosDelDia :many
+WITH plata AS (
+  SELECT p.medio, p.monto AS vendido, 0 AS devuelto
+  FROM ventas v
+  JOIN venta_pagos p ON p.negocio_id = v.negocio_id AND p.venta_id = v.id
+  WHERE v.negocio_id = $1 AND v.anulado_en IS NULL
+    AND v.creado_en >= $2::timestamptz AND v.creado_en < $3::timestamptz
+    AND ($4::uuid IS NULL OR v.sucursal_id = $4)
+  UNION ALL
+  SELECT d.medio_reintegro, 0, d.total
+  FROM devoluciones d
+  WHERE d.negocio_id = $1
+    AND d.creado_en >= $2::timestamptz AND d.creado_en < $3::timestamptz
+    AND ($4::uuid IS NULL OR d.sucursal_id = $4)
+)
+SELECT medio, sum(vendido)::numeric AS vendido, sum(devuelto)::numeric AS devuelto
+FROM plata GROUP BY medio
+`
+
+type MediosDelDiaParams struct {
+	NegocioID  uuid.UUID
+	Desde      time.Time
+	Hasta      time.Time
+	SucursalID *uuid.UUID
+}
+
+type MediosDelDiaRow struct {
+	Medio    string
+	Vendido  decimal.Decimal
+	Devuelto decimal.Decimal
+}
+
+func (q *Queries) MediosDelDia(ctx context.Context, arg MediosDelDiaParams) ([]MediosDelDiaRow, error) {
+	rows, err := q.db.Query(ctx, mediosDelDia,
+		arg.NegocioID,
+		arg.Desde,
+		arg.Hasta,
+		arg.SucursalID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MediosDelDiaRow
+	for rows.Next() {
+		var i MediosDelDiaRow
+		if err := rows.Scan(&i.Medio, &i.Vendido, &i.Devuelto); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const primerMes = `-- name: PrimerMes :one
+
+SELECT date_trunc('month', LEAST(
+    (n.creado_en AT TIME ZONE $1::text)::date,
+    (SELECT min(g.fecha) FROM gastos g WHERE g.negocio_id = n.id AND g.anulado_en IS NULL)
+  ))::date AS primer_mes
+FROM negocios n WHERE n.id = $2
+`
+
+type PrimerMesParams struct {
+	Zona      string
+	NegocioID uuid.UUID
+}
+
+// Dashboard. Las tres consultas de montos reciben una tasa por día y multiplican
+// por ella: así la misma cuenta sirve para pesos, para pesos reales y para
+// dólares. Un día sin tasa no suma y queda avisado en sin_tasa.
+// LEAST ignora el gasto si no hay ninguno.
+func (q *Queries) PrimerMes(ctx context.Context, arg PrimerMesParams) (time.Time, error) {
+	row := q.db.QueryRow(ctx, primerMes, arg.Zona, arg.NegocioID)
+	var primer_mes time.Time
+	err := row.Scan(&primer_mes)
+	return primer_mes, err
+}
+
+const sumarGastos = `-- name: SumarGastos :many
+WITH tasas AS (
+  SELECT unnest($1::date[]) AS dia, unnest($2::numeric[]) AS tasa
+)
+SELECT date_trunc('month', g.fecha)::date AS mes,
+  coalesce(sum(g.monto * t.tasa), 0)::numeric AS gastos,
+  bool_or(t.tasa IS NULL)::bool AS sin_tasa
+FROM gastos g LEFT JOIN tasas t ON t.dia = g.fecha
+WHERE g.negocio_id = $3 AND g.anulado_en IS NULL
+  AND g.fecha >= $4 AND g.fecha < $5
+GROUP BY 1
+`
+
+type SumarGastosParams struct {
+	Dias      []time.Time
+	Tasas     []decimal.Decimal
+	NegocioID uuid.UUID
+	Desde     time.Time
+	Hasta     time.Time
+}
+
+type SumarGastosRow struct {
+	Mes     time.Time
+	Gastos  decimal.Decimal
+	SinTasa bool
+}
+
+func (q *Queries) SumarGastos(ctx context.Context, arg SumarGastosParams) ([]SumarGastosRow, error) {
+	rows, err := q.db.Query(ctx, sumarGastos,
+		arg.Dias,
+		arg.Tasas,
+		arg.NegocioID,
+		arg.Desde,
+		arg.Hasta,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SumarGastosRow
+	for rows.Next() {
+		var i SumarGastosRow
+		if err := rows.Scan(&i.Mes, &i.Gastos, &i.SinTasa); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const sumarLineas = `-- name: SumarLineas :many
+WITH tasas AS (
+  SELECT unnest($1::date[]) AS dia, unnest($2::numeric[]) AS tasa
+), lineas AS (
+  SELECT (v.creado_en AT TIME ZONE $3::text)::date AS dia, l.producto_id, l.categoria_id,
+    round(l.total / (1 + l.alicuota_iva / 100), 2) AS vendido, 0 AS devuelto, l.cantidad * l.costo_unitario AS costo
+  FROM ventas v
+  JOIN venta_lineas l ON l.negocio_id = v.negocio_id AND l.venta_id = v.id
+  WHERE v.negocio_id = $4 AND v.anulado_en IS NULL
+    AND v.creado_en >= $5::timestamptz AND v.creado_en < $6::timestamptz
+  UNION ALL
+  SELECT (d.creado_en AT TIME ZONE $3::text)::date, l.producto_id, l.categoria_id,
+    0, round(dl.monto / (1 + l.alicuota_iva / 100), 2), -dl.cantidad * l.costo_unitario
+  FROM devoluciones d
+  JOIN devolucion_lineas dl ON dl.negocio_id = d.negocio_id AND dl.devolucion_id = d.id
+  JOIN venta_lineas l ON l.negocio_id = dl.negocio_id AND l.id = dl.venta_linea_id
+  WHERE d.negocio_id = $4
+    AND d.creado_en >= $5::timestamptz AND d.creado_en < $6::timestamptz
+)
+SELECT date_trunc('month', l.dia)::date AS mes, l.producto_id, l.categoria_id,
+  coalesce(sum(l.vendido * t.tasa), 0)::numeric AS ventas,
+  coalesce(sum(l.devuelto * t.tasa), 0)::numeric AS devoluciones,
+  coalesce(sum(l.costo * t.tasa), 0)::numeric AS costo,
+  bool_or(t.tasa IS NULL)::bool AS sin_tasa
+FROM lineas l LEFT JOIN tasas t ON t.dia = l.dia
+GROUP BY 1, 2, 3
+`
+
+type SumarLineasParams struct {
+	Dias      []time.Time
+	Tasas     []decimal.Decimal
+	Zona      string
+	NegocioID uuid.UUID
+	Desde     time.Time
+	Hasta     time.Time
+}
+
+type SumarLineasRow struct {
+	Mes          time.Time
+	ProductoID   uuid.UUID
+	CategoriaID  uuid.UUID
+	Ventas       decimal.Decimal
+	Devoluciones decimal.Decimal
+	Costo        decimal.Decimal
+	SinTasa      bool
+}
+
+// Lo vendido y lo devuelto por mes y producto, sin IVA (RN-32). La línea de venta
+// guarda alícuota 0 si el negocio era monotributista. La categoría es la que
+// tenía el producto al venderse.
+func (q *Queries) SumarLineas(ctx context.Context, arg SumarLineasParams) ([]SumarLineasRow, error) {
+	rows, err := q.db.Query(ctx, sumarLineas,
+		arg.Dias,
+		arg.Tasas,
+		arg.Zona,
+		arg.NegocioID,
+		arg.Desde,
+		arg.Hasta,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SumarLineasRow
+	for rows.Next() {
+		var i SumarLineasRow
+		if err := rows.Scan(
+			&i.Mes,
+			&i.ProductoID,
+			&i.CategoriaID,
+			&i.Ventas,
+			&i.Devoluciones,
+			&i.Costo,
+			&i.SinTasa,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const sumarMedios = `-- name: SumarMedios :many
+WITH tasas AS (
+  SELECT unnest($1::date[]) AS dia, unnest($2::numeric[]) AS tasa
+), plata AS (
+  SELECT (v.creado_en AT TIME ZONE $3::text)::date AS dia, p.medio, p.monto
+  FROM ventas v
+  JOIN venta_pagos p ON p.negocio_id = v.negocio_id AND p.venta_id = v.id
+  WHERE v.negocio_id = $4 AND v.anulado_en IS NULL
+    AND v.creado_en >= $5::timestamptz AND v.creado_en < $6::timestamptz
+  UNION ALL
+  SELECT (d.creado_en AT TIME ZONE $3::text)::date, d.medio_reintegro, -d.total
+  FROM devoluciones d
+  WHERE d.negocio_id = $4
+    AND d.creado_en >= $5::timestamptz AND d.creado_en < $6::timestamptz
+)
+SELECT p.medio, coalesce(sum(p.monto * t.tasa), 0)::numeric AS monto
+FROM plata p LEFT JOIN tasas t ON t.dia = p.dia
+GROUP BY p.medio
+`
+
+type SumarMediosParams struct {
+	Dias      []time.Time
+	Tasas     []decimal.Decimal
+	Zona      string
+	NegocioID uuid.UUID
+	Desde     time.Time
+	Hasta     time.Time
+}
+
+type SumarMediosRow struct {
+	Medio string
+	Monto decimal.Decimal
+}
+
+// La plata que entró por cada medio, con IVA, menos la que se devolvió por ese
+// medio.
+func (q *Queries) SumarMedios(ctx context.Context, arg SumarMediosParams) ([]SumarMediosRow, error) {
+	rows, err := q.db.Query(ctx, sumarMedios,
+		arg.Dias,
+		arg.Tasas,
+		arg.Zona,
+		arg.NegocioID,
+		arg.Desde,
+		arg.Hasta,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SumarMediosRow
+	for rows.Next() {
+		var i SumarMediosRow
+		if err := rows.Scan(&i.Medio, &i.Monto); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const verGasto = `-- name: VerGasto :one
+SELECT g.id, g.fecha, g.categoria_id, c.nombre AS categoria, g.monto, g.descripcion, g.sucursal_id,
+  u.nombre AS usuario, g.anulado_en, g.motivo_anulacion
+FROM gastos g
+JOIN gasto_categorias c ON c.negocio_id = g.negocio_id AND c.id = g.categoria_id
+JOIN usuarios u ON u.id = g.creado_por
+WHERE g.negocio_id = $1 AND g.id = $2
+`
+
+type VerGastoParams struct {
+	NegocioID uuid.UUID
+	ID        uuid.UUID
+}
+
+type VerGastoRow struct {
+	ID              uuid.UUID
+	Fecha           time.Time
+	CategoriaID     uuid.UUID
+	Categoria       string
+	Monto           decimal.Decimal
+	Descripcion     string
+	SucursalID      *uuid.UUID
+	Usuario         string
+	AnuladoEn       *time.Time
+	MotivoAnulacion *string
+}
+
+func (q *Queries) VerGasto(ctx context.Context, arg VerGastoParams) (VerGastoRow, error) {
+	row := q.db.QueryRow(ctx, verGasto, arg.NegocioID, arg.ID)
+	var i VerGastoRow
+	err := row.Scan(
+		&i.ID,
+		&i.Fecha,
+		&i.CategoriaID,
+		&i.Categoria,
+		&i.Monto,
+		&i.Descripcion,
+		&i.SucursalID,
+		&i.Usuario,
+		&i.AnuladoEn,
+		&i.MotivoAnulacion,
+	)
+	return i, err
 }
