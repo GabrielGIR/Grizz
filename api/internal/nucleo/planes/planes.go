@@ -52,6 +52,18 @@ var catalogo = map[Plan]limites{
 	},
 }
 
+// Sucursales dice cuántas incluye el plan, y si se pueden pagar más (RN-33).
+func (p Plan) Sucursales() (incluidas int, extra bool) {
+	return catalogo[p].sucursales, catalogo[p].sucursalesExtra
+}
+
+// MaxUsuarios es cuántas personas puede haber sin contar al dueño. Si limitado
+// es false, no hay tope. Sin plan, no puede haber ninguna.
+func (p Plan) MaxUsuarios() (maximo int, limitado bool) {
+	plan, existe := catalogo[p]
+	return plan.usuarios, !existe || plan.usuarios > 0
+}
+
 // Estado de una suscripción.
 type Estado string
 
@@ -151,25 +163,29 @@ func (s Suscripcion) Funciones(ahora time.Time) []Funcion {
 
 // MaxSucursales es cuántas sucursales activas puede tener el negocio (RN-33).
 func (s Suscripcion) MaxSucursales(ahora time.Time) int {
-	plan := catalogo[s.PlanEfectivo(ahora)]
-	if !plan.sucursalesExtra {
-		return plan.sucursales
+	incluidas, extra := s.PlanEfectivo(ahora).Sucursales()
+	if !extra {
+		return incluidas
 	}
-	return max(plan.sucursales, s.SucursalesContratadas)
+	return max(incluidas, s.SucursalesContratadas)
 }
 
-// MaxUsuarios es cuántas personas puede haber sin contar al dueño. Si limitado
-// es false, no hay tope.
+// MaxUsuarios es el tope del plan que rige ahora (ver Plan.MaxUsuarios).
 func (s Suscripcion) MaxUsuarios(ahora time.Time) (maximo int, limitado bool) {
-	plan, existe := catalogo[s.PlanEfectivo(ahora)]
-	return plan.usuarios, !existe || plan.usuarios > 0
+	return s.PlanEfectivo(ahora).MaxUsuarios()
 }
 
 // FinDePrueba es cuándo termina la prueba de un negocio creado ahora: al final
 // del día 30, en su zona horaria (RN-27).
 func FinDePrueba(creado time.Time, zona *time.Location) time.Time {
 	a, m, d := creado.In(zona).Date()
-	return time.Date(a, m, d+31, 0, 0, 0, 0, zona) // las 0:00 del día siguiente
+	fin := time.Date(a, m, d+31, 0, 0, 0, 0, zona) // las 0:00 del día siguiente
+	// Donde hay horario de verano, el mes en que termina dura una hora más, y la
+	// base no acepta más de 31 días justos (0002_negocios.sql).
+	if tope := creado.Add(31 * 24 * time.Hour); fin.After(tope) {
+		return tope
+	}
+	return fin
 }
 
 func (s Suscripcion) planVigente(ahora time.Time) bool {

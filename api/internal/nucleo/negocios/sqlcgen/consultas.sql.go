@@ -7,15 +7,766 @@ package sqlcgen
 
 import (
 	"context"
+	"time"
+
+	"github.com/google/uuid"
 )
 
-const provisoria = `-- name: Provisoria :one
-SELECT 1::int
+const archivarSucursales = `-- name: ArchivarSucursales :exec
+UPDATE sucursales SET archivado_en = now()
+WHERE negocio_id = $1 AND id = ANY($2::uuid[]) AND archivado_en IS NULL
 `
 
-func (q *Queries) Provisoria(ctx context.Context) (int32, error) {
-	row := q.db.QueryRow(ctx, provisoria)
-	var column_1 int32
-	err := row.Scan(&column_1)
-	return column_1, err
+type ArchivarSucursalesParams struct {
+	NegocioID uuid.UUID
+	Ids       []uuid.UUID
+}
+
+func (q *Queries) ArchivarSucursales(ctx context.Context, arg ArchivarSucursalesParams) error {
+	_, err := q.db.Exec(ctx, archivarSucursales, arg.NegocioID, arg.Ids)
+	return err
+}
+
+const bloquearInvitacion = `-- name: BloquearInvitacion :one
+SELECT id, rol, sucursal_id, creado_por,
+  (usada_en IS NOT NULL)::bool AS usada, (revocada_en IS NOT NULL)::bool AS revocada, vence_en <= now() AS vencida
+FROM invitaciones WHERE negocio_id = $1 AND token_hash = $2 FOR UPDATE
+`
+
+type BloquearInvitacionParams struct {
+	NegocioID uuid.UUID
+	TokenHash []byte
+}
+
+type BloquearInvitacionRow struct {
+	ID         uuid.UUID
+	Rol        string
+	SucursalID uuid.UUID
+	CreadoPor  uuid.UUID
+	Usada      bool
+	Revocada   bool
+	Vencida    bool
+}
+
+func (q *Queries) BloquearInvitacion(ctx context.Context, arg BloquearInvitacionParams) (BloquearInvitacionRow, error) {
+	row := q.db.QueryRow(ctx, bloquearInvitacion, arg.NegocioID, arg.TokenHash)
+	var i BloquearInvitacionRow
+	err := row.Scan(
+		&i.ID,
+		&i.Rol,
+		&i.SucursalID,
+		&i.CreadoPor,
+		&i.Usada,
+		&i.Revocada,
+		&i.Vencida,
+	)
+	return i, err
+}
+
+const bloquearNegocio = `-- name: BloquearNegocio :one
+SELECT prueba_hasta, plan, plan_vence_en, baja_solicitada_en, sucursales_contratadas
+FROM negocios WHERE id = $1 FOR NO KEY UPDATE
+`
+
+type BloquearNegocioRow struct {
+	PruebaHasta           time.Time
+	Plan                  *string
+	PlanVenceEn           *time.Time
+	BajaSolicitadaEn      *time.Time
+	SucursalesContratadas int32
+}
+
+// Los cambios de sucursales, equipo y plan de un negocio van de a uno: así dos a
+// la vez no pasan el tope.
+//
+// Es FOR NO KEY UPDATE y no FOR UPDATE porque cada venta o compra, por su clave
+// foránea, toma FOR KEY SHARE sobre el negocio. FOR UPDATE las frenaría, y con
+// una venta en curso en la sucursal que se archiva quedarían las dos esperándose.
+func (q *Queries) BloquearNegocio(ctx context.Context, id uuid.UUID) (BloquearNegocioRow, error) {
+	row := q.db.QueryRow(ctx, bloquearNegocio, id)
+	var i BloquearNegocioRow
+	err := row.Scan(
+		&i.PruebaHasta,
+		&i.Plan,
+		&i.PlanVenceEn,
+		&i.BajaSolicitadaEn,
+		&i.SucursalesContratadas,
+	)
+	return i, err
+}
+
+const bloquearSucursales = `-- name: BloquearSucursales :many
+SELECT id FROM sucursales
+WHERE negocio_id = $1 AND id = ANY($2::uuid[])
+ORDER BY id FOR UPDATE
+`
+
+type BloquearSucursalesParams struct {
+	NegocioID uuid.UUID
+	Ids       []uuid.UUID
+}
+
+// Espera a que termine lo que se está cargando en ellas: acceso.Operar las tiene
+// FOR SHARE. Lo que venga después ya las ve archivadas. El orden evita que dos
+// pedidos se queden esperando entre sí.
+func (q *Queries) BloquearSucursales(ctx context.Context, arg BloquearSucursalesParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, bloquearSucursales, arg.NegocioID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const bloquearUsuario = `-- name: BloquearUsuario :one
+
+SELECT now()::timestamptz AS ahora FROM usuarios WHERE id = $1 FOR NO KEY UPDATE
+`
+
+// === El negocio ===
+// Deja pasar una sola alta por vez de cada persona. Devuelve la hora de la
+// transacción, que es la que queda en creado_en.
+func (q *Queries) BloquearUsuario(ctx context.Context, id uuid.UUID) (time.Time, error) {
+	row := q.db.QueryRow(ctx, bloquearUsuario, id)
+	var ahora time.Time
+	err := row.Scan(&ahora)
+	return ahora, err
+}
+
+const cambiarNegocio = `-- name: CambiarNegocio :exec
+UPDATE negocios
+SET nombre = coalesce($2, nombre), condicion_iva = coalesce($3, condicion_iva)
+WHERE id = $1
+`
+
+type CambiarNegocioParams struct {
+	ID           uuid.UUID
+	Nombre       *string
+	CondicionIva *string
+}
+
+func (q *Queries) CambiarNegocio(ctx context.Context, arg CambiarNegocioParams) error {
+	_, err := q.db.Exec(ctx, cambiarNegocio, arg.ID, arg.Nombre, arg.CondicionIva)
+	return err
+}
+
+const cancelarBaja = `-- name: CancelarBaja :exec
+UPDATE negocios SET baja_solicitada_en = NULL WHERE id = $1
+`
+
+func (q *Queries) CancelarBaja(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, cancelarBaja, id)
+	return err
+}
+
+const crearContadores = `-- name: CrearContadores :exec
+INSERT INTO contadores (negocio_id, sucursal_id, tipo)
+SELECT $1::uuid, $2::uuid, unnest(ARRAY['venta', 'devolucion', 'compra'])
+`
+
+type CrearContadoresParams struct {
+	NegocioID  uuid.UUID
+	SucursalID uuid.UUID
+}
+
+func (q *Queries) CrearContadores(ctx context.Context, arg CrearContadoresParams) error {
+	_, err := q.db.Exec(ctx, crearContadores, arg.NegocioID, arg.SucursalID)
+	return err
+}
+
+const crearGastoCategorias = `-- name: CrearGastoCategorias :exec
+INSERT INTO gasto_categorias (id, negocio_id, nombre, creado_por)
+SELECT unnest($1::uuid[]), $2, unnest($3::text[]), $4
+`
+
+type CrearGastoCategoriasParams struct {
+	Ids       []uuid.UUID
+	NegocioID uuid.UUID
+	Nombres   []string
+	CreadoPor uuid.UUID
+}
+
+func (q *Queries) CrearGastoCategorias(ctx context.Context, arg CrearGastoCategoriasParams) error {
+	_, err := q.db.Exec(ctx, crearGastoCategorias,
+		arg.Ids,
+		arg.NegocioID,
+		arg.Nombres,
+		arg.CreadoPor,
+	)
+	return err
+}
+
+const crearInvitacion = `-- name: CrearInvitacion :exec
+
+INSERT INTO invitaciones (id, negocio_id, token_hash, rol, sucursal_id, vence_en, creado_por)
+VALUES ($1, $2, $3, $4, $5, now() + interval '7 days', $6)
+`
+
+type CrearInvitacionParams struct {
+	ID         uuid.UUID
+	NegocioID  uuid.UUID
+	TokenHash  []byte
+	Rol        string
+	SucursalID uuid.UUID
+	CreadoPor  uuid.UUID
+}
+
+// === Invitaciones ===
+func (q *Queries) CrearInvitacion(ctx context.Context, arg CrearInvitacionParams) error {
+	_, err := q.db.Exec(ctx, crearInvitacion,
+		arg.ID,
+		arg.NegocioID,
+		arg.TokenHash,
+		arg.Rol,
+		arg.SucursalID,
+		arg.CreadoPor,
+	)
+	return err
+}
+
+const crearMembresia = `-- name: CrearMembresia :exec
+
+INSERT INTO membresias (id, negocio_id, usuario_id, rol, sucursal_id, creado_por)
+VALUES ($1, $2, $3, $4, $5, $6)
+`
+
+type CrearMembresiaParams struct {
+	ID         uuid.UUID
+	NegocioID  uuid.UUID
+	UsuarioID  uuid.UUID
+	Rol        string
+	SucursalID *uuid.UUID
+	CreadoPor  uuid.UUID
+}
+
+// === Equipo ===
+func (q *Queries) CrearMembresia(ctx context.Context, arg CrearMembresiaParams) error {
+	_, err := q.db.Exec(ctx, crearMembresia,
+		arg.ID,
+		arg.NegocioID,
+		arg.UsuarioID,
+		arg.Rol,
+		arg.SucursalID,
+		arg.CreadoPor,
+	)
+	return err
+}
+
+const crearNegocio = `-- name: CrearNegocio :exec
+INSERT INTO negocios (id, nombre, zona_horaria, condicion_iva, prueba_hasta, creado_por)
+VALUES ($1, $2, $3, $4, $5, $6)
+`
+
+type CrearNegocioParams struct {
+	ID           uuid.UUID
+	Nombre       string
+	ZonaHoraria  string
+	CondicionIva string
+	PruebaHasta  time.Time
+	CreadoPor    uuid.UUID
+}
+
+func (q *Queries) CrearNegocio(ctx context.Context, arg CrearNegocioParams) error {
+	_, err := q.db.Exec(ctx, crearNegocio,
+		arg.ID,
+		arg.Nombre,
+		arg.ZonaHoraria,
+		arg.CondicionIva,
+		arg.PruebaHasta,
+		arg.CreadoPor,
+	)
+	return err
+}
+
+const crearSucursal = `-- name: CrearSucursal :exec
+
+INSERT INTO sucursales (id, negocio_id, numero, nombre, creado_por)
+SELECT $1::uuid, $2::uuid, coalesce(max(numero), 0) + 1, $3::text, $4::uuid
+FROM sucursales WHERE negocio_id = $2
+`
+
+type CrearSucursalParams struct {
+	ID        uuid.UUID
+	NegocioID uuid.UUID
+	Nombre    string
+	CreadoPor uuid.UUID
+}
+
+// === Sucursales ===
+// El número sigue al de la última, aunque esté archivada: ya está impreso en sus
+// comprobantes.
+func (q *Queries) CrearSucursal(ctx context.Context, arg CrearSucursalParams) error {
+	_, err := q.db.Exec(ctx, crearSucursal,
+		arg.ID,
+		arg.NegocioID,
+		arg.Nombre,
+		arg.CreadoPor,
+	)
+	return err
+}
+
+const darDeBaja = `-- name: DarDeBaja :exec
+UPDATE membresias SET baja_en = now()
+WHERE negocio_id = $1 AND id = ANY($2::uuid[]) AND baja_en IS NULL AND rol <> 'dueno'
+`
+
+type DarDeBajaParams struct {
+	NegocioID uuid.UUID
+	Ids       []uuid.UUID
+}
+
+func (q *Queries) DarDeBaja(ctx context.Context, arg DarDeBajaParams) error {
+	_, err := q.db.Exec(ctx, darDeBaja, arg.NegocioID, arg.Ids)
+	return err
+}
+
+const desarchivarSucursal = `-- name: DesarchivarSucursal :exec
+UPDATE sucursales SET archivado_en = NULL WHERE negocio_id = $1 AND id = $2
+`
+
+type DesarchivarSucursalParams struct {
+	NegocioID uuid.UUID
+	ID        uuid.UUID
+}
+
+func (q *Queries) DesarchivarSucursal(ctx context.Context, arg DesarchivarSucursalParams) error {
+	_, err := q.db.Exec(ctx, desarchivarSucursal, arg.NegocioID, arg.ID)
+	return err
+}
+
+const elegirPlan = `-- name: ElegirPlan :exec
+UPDATE negocios SET plan_elegido = $2, sucursales_elegidas = $3, plan_elegido_en = now() WHERE id = $1
+`
+
+type ElegirPlanParams struct {
+	ID                 uuid.UUID
+	PlanElegido        *string
+	SucursalesElegidas *int32
+}
+
+func (q *Queries) ElegirPlan(ctx context.Context, arg ElegirPlanParams) error {
+	_, err := q.db.Exec(ctx, elegirPlan, arg.ID, arg.PlanElegido, arg.SucursalesElegidas)
+	return err
+}
+
+const equipo = `-- name: Equipo :many
+SELECT m.id, m.usuario_id, u.email, u.nombre, m.rol, m.sucursal_id, m.creado_en
+FROM membresias m
+JOIN usuarios u ON u.id = m.usuario_id
+WHERE m.negocio_id = $1 AND m.baja_en IS NULL
+ORDER BY m.rol <> 'dueno', lower(u.nombre), m.id
+`
+
+type EquipoRow struct {
+	ID         uuid.UUID
+	UsuarioID  uuid.UUID
+	Email      string
+	Nombre     string
+	Rol        string
+	SucursalID *uuid.UUID
+	CreadoEn   time.Time
+}
+
+// Los activos, con el dueño primero.
+func (q *Queries) Equipo(ctx context.Context, negocioID uuid.UUID) ([]EquipoRow, error) {
+	rows, err := q.db.Query(ctx, equipo, negocioID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []EquipoRow
+	for rows.Next() {
+		var i EquipoRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.UsuarioID,
+			&i.Email,
+			&i.Nombre,
+			&i.Rol,
+			&i.SucursalID,
+			&i.CreadoEn,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const invitacionesPendientes = `-- name: InvitacionesPendientes :many
+SELECT id, rol, sucursal_id, vence_en, creado_en, (usada_en IS NOT NULL)::bool AS usada FROM invitaciones
+WHERE negocio_id = $1 AND usada_en IS NULL AND revocada_en IS NULL AND vence_en > now()
+ORDER BY creado_en DESC, id DESC
+`
+
+type InvitacionesPendientesRow struct {
+	ID         uuid.UUID
+	Rol        string
+	SucursalID uuid.UUID
+	VenceEn    time.Time
+	CreadoEn   time.Time
+	Usada      bool
+}
+
+func (q *Queries) InvitacionesPendientes(ctx context.Context, negocioID uuid.UUID) ([]InvitacionesPendientesRow, error) {
+	rows, err := q.db.Query(ctx, invitacionesPendientes, negocioID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []InvitacionesPendientesRow
+	for rows.Next() {
+		var i InvitacionesPendientesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Rol,
+			&i.SucursalID,
+			&i.VenceEn,
+			&i.CreadoEn,
+			&i.Usada,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listarSucursales = `-- name: ListarSucursales :many
+SELECT id, nombre, numero, (archivado_en IS NOT NULL)::bool AS archivada FROM sucursales
+WHERE negocio_id = $1
+  AND ($2::uuid IS NULL OR id = $2)
+  AND (archivado_en IS NULL OR $3::bool)
+ORDER BY numero
+`
+
+type ListarSucursalesParams struct {
+	NegocioID  uuid.UUID
+	SucursalID *uuid.UUID
+	Archivadas bool
+}
+
+type ListarSucursalesRow struct {
+	ID        uuid.UUID
+	Nombre    string
+	Numero    int32
+	Archivada bool
+}
+
+func (q *Queries) ListarSucursales(ctx context.Context, arg ListarSucursalesParams) ([]ListarSucursalesRow, error) {
+	rows, err := q.db.Query(ctx, listarSucursales, arg.NegocioID, arg.SucursalID, arg.Archivadas)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListarSucursalesRow
+	for rows.Next() {
+		var i ListarSucursalesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Nombre,
+			&i.Numero,
+			&i.Archivada,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const miembros = `-- name: Miembros :many
+SELECT m.id, m.usuario_id, u.email, u.nombre, m.rol, m.sucursal_id, m.creado_en
+FROM membresias m
+JOIN usuarios u ON u.id = m.usuario_id
+WHERE m.negocio_id = $1 AND m.id = ANY($2::uuid[])
+`
+
+type MiembrosParams struct {
+	NegocioID uuid.UUID
+	Ids       []uuid.UUID
+}
+
+type MiembrosRow struct {
+	ID         uuid.UUID
+	UsuarioID  uuid.UUID
+	Email      string
+	Nombre     string
+	Rol        string
+	SucursalID *uuid.UUID
+	CreadoEn   time.Time
+}
+
+// Esos, estén activos o no.
+func (q *Queries) Miembros(ctx context.Context, arg MiembrosParams) ([]MiembrosRow, error) {
+	rows, err := q.db.Query(ctx, miembros, arg.NegocioID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MiembrosRow
+	for rows.Next() {
+		var i MiembrosRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.UsuarioID,
+			&i.Email,
+			&i.Nombre,
+			&i.Rol,
+			&i.SucursalID,
+			&i.CreadoEn,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const pedirBaja = `-- name: PedirBaja :one
+UPDATE negocios SET baja_solicitada_en = coalesce(baja_solicitada_en, now()) WHERE id = $1 RETURNING baja_solicitada_en
+`
+
+// Repetirlo no corre la fecha del borrado.
+func (q *Queries) PedirBaja(ctx context.Context, id uuid.UUID) (*time.Time, error) {
+	row := q.db.QueryRow(ctx, pedirBaja, id)
+	var baja_solicitada_en *time.Time
+	err := row.Scan(&baja_solicitada_en)
+	return baja_solicitada_en, err
+}
+
+const planElegido = `-- name: PlanElegido :one
+
+SELECT plan_elegido, sucursales_elegidas, plan_elegido_en FROM negocios WHERE id = $1
+`
+
+type PlanElegidoRow struct {
+	PlanElegido        *string
+	SucursalesElegidas *int32
+	PlanElegidoEn      *time.Time
+}
+
+// === Plan ===
+func (q *Queries) PlanElegido(ctx context.Context, id uuid.UUID) (PlanElegidoRow, error) {
+	row := q.db.QueryRow(ctx, planElegido, id)
+	var i PlanElegidoRow
+	err := row.Scan(&i.PlanElegido, &i.SucursalesElegidas, &i.PlanElegidoEn)
+	return i, err
+}
+
+const renombrarSucursal = `-- name: RenombrarSucursal :exec
+UPDATE sucursales SET nombre = $3 WHERE negocio_id = $1 AND id = $2
+`
+
+type RenombrarSucursalParams struct {
+	NegocioID uuid.UUID
+	ID        uuid.UUID
+	Nombre    string
+}
+
+func (q *Queries) RenombrarSucursal(ctx context.Context, arg RenombrarSucursalParams) error {
+	_, err := q.db.Exec(ctx, renombrarSucursal, arg.NegocioID, arg.ID, arg.Nombre)
+	return err
+}
+
+const revocarInvitacion = `-- name: RevocarInvitacion :exec
+UPDATE invitaciones SET revocada_en = now()
+WHERE negocio_id = $1 AND id = $2 AND usada_en IS NULL AND revocada_en IS NULL
+`
+
+type RevocarInvitacionParams struct {
+	NegocioID uuid.UUID
+	ID        uuid.UUID
+}
+
+func (q *Queries) RevocarInvitacion(ctx context.Context, arg RevocarInvitacionParams) error {
+	_, err := q.db.Exec(ctx, revocarInvitacion, arg.NegocioID, arg.ID)
+	return err
+}
+
+const revocarInvitacionesDe = `-- name: RevocarInvitacionesDe :exec
+UPDATE invitaciones SET revocada_en = now()
+WHERE negocio_id = $1 AND sucursal_id = ANY($2::uuid[]) AND usada_en IS NULL AND revocada_en IS NULL
+`
+
+type RevocarInvitacionesDeParams struct {
+	NegocioID  uuid.UUID
+	Sucursales []uuid.UUID
+}
+
+func (q *Queries) RevocarInvitacionesDe(ctx context.Context, arg RevocarInvitacionesDeParams) error {
+	_, err := q.db.Exec(ctx, revocarInvitacionesDe, arg.NegocioID, arg.Sucursales)
+	return err
+}
+
+const usarInvitacion = `-- name: UsarInvitacion :exec
+UPDATE invitaciones SET usada_en = now(), usada_por = $3 WHERE negocio_id = $1 AND id = $2
+`
+
+type UsarInvitacionParams struct {
+	NegocioID uuid.UUID
+	ID        uuid.UUID
+	UsadaPor  *uuid.UUID
+}
+
+func (q *Queries) UsarInvitacion(ctx context.Context, arg UsarInvitacionParams) error {
+	_, err := q.db.Exec(ctx, usarInvitacion, arg.NegocioID, arg.ID, arg.UsadaPor)
+	return err
+}
+
+const uso = `-- name: Uso :one
+SELECT
+  (SELECT count(*) FROM sucursales s WHERE s.negocio_id = $1 AND s.archivado_en IS NULL) AS sucursales,
+  (SELECT count(*) FROM membresias m WHERE m.negocio_id = $1 AND m.baja_en IS NULL AND m.rol <> 'dueno') AS usuarios
+`
+
+type UsoRow struct {
+	Sucursales int64
+	Usuarios   int64
+}
+
+// Cuánto usa de lo que limita el plan. El dueño no cuenta (RN-26).
+func (q *Queries) Uso(ctx context.Context, negocioID uuid.UUID) (UsoRow, error) {
+	row := q.db.QueryRow(ctx, uso, negocioID)
+	var i UsoRow
+	err := row.Scan(&i.Sucursales, &i.Usuarios)
+	return i, err
+}
+
+const verInvitacion = `-- name: VerInvitacion :one
+SELECT id, rol, sucursal_id, vence_en, creado_en, (usada_en IS NOT NULL)::bool AS usada
+FROM invitaciones WHERE negocio_id = $1 AND id = $2
+`
+
+type VerInvitacionParams struct {
+	NegocioID uuid.UUID
+	ID        uuid.UUID
+}
+
+type VerInvitacionRow struct {
+	ID         uuid.UUID
+	Rol        string
+	SucursalID uuid.UUID
+	VenceEn    time.Time
+	CreadoEn   time.Time
+	Usada      bool
+}
+
+func (q *Queries) VerInvitacion(ctx context.Context, arg VerInvitacionParams) (VerInvitacionRow, error) {
+	row := q.db.QueryRow(ctx, verInvitacion, arg.NegocioID, arg.ID)
+	var i VerInvitacionRow
+	err := row.Scan(
+		&i.ID,
+		&i.Rol,
+		&i.SucursalID,
+		&i.VenceEn,
+		&i.CreadoEn,
+		&i.Usada,
+	)
+	return i, err
+}
+
+const verNegocio = `-- name: VerNegocio :one
+SELECT id, nombre, zona_horaria, condicion_iva, creado_en FROM negocios WHERE id = $1
+`
+
+type VerNegocioRow struct {
+	ID           uuid.UUID
+	Nombre       string
+	ZonaHoraria  string
+	CondicionIva string
+	CreadoEn     time.Time
+}
+
+func (q *Queries) VerNegocio(ctx context.Context, id uuid.UUID) (VerNegocioRow, error) {
+	row := q.db.QueryRow(ctx, verNegocio, id)
+	var i VerNegocioRow
+	err := row.Scan(
+		&i.ID,
+		&i.Nombre,
+		&i.ZonaHoraria,
+		&i.CondicionIva,
+		&i.CreadoEn,
+	)
+	return i, err
+}
+
+const verSucursal = `-- name: VerSucursal :one
+SELECT id, nombre, numero, (archivado_en IS NOT NULL)::bool AS archivada FROM sucursales WHERE negocio_id = $1 AND id = $2
+`
+
+type VerSucursalParams struct {
+	NegocioID uuid.UUID
+	ID        uuid.UUID
+}
+
+type VerSucursalRow struct {
+	ID        uuid.UUID
+	Nombre    string
+	Numero    int32
+	Archivada bool
+}
+
+func (q *Queries) VerSucursal(ctx context.Context, arg VerSucursalParams) (VerSucursalRow, error) {
+	row := q.db.QueryRow(ctx, verSucursal, arg.NegocioID, arg.ID)
+	var i VerSucursalRow
+	err := row.Scan(
+		&i.ID,
+		&i.Nombre,
+		&i.Numero,
+		&i.Archivada,
+	)
+	return i, err
+}
+
+const yaCreoOtro = `-- name: YaCreoOtro :one
+SELECT EXISTS (SELECT FROM membresias WHERE usuario_id = $1 AND rol = 'dueno')
+`
+
+// No filtra por negocio_id a propósito: pregunta por la persona. RLS le deja ver
+// todas sus membresías, también las dadas de baja.
+func (q *Queries) YaCreoOtro(ctx context.Context, usuarioID uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, yaCreoOtro, usuarioID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const yaEsMiembro = `-- name: YaEsMiembro :one
+SELECT EXISTS (SELECT FROM membresias WHERE negocio_id = $1 AND usuario_id = $2 AND baja_en IS NULL)
+`
+
+type YaEsMiembroParams struct {
+	NegocioID uuid.UUID
+	UsuarioID uuid.UUID
+}
+
+func (q *Queries) YaEsMiembro(ctx context.Context, arg YaEsMiembroParams) (bool, error) {
+	row := q.db.QueryRow(ctx, yaEsMiembro, arg.NegocioID, arg.UsuarioID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
