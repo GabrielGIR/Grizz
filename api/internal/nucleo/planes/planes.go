@@ -1,0 +1,162 @@
+// Package planes dice en qué estado está la suscripción de un negocio y qué le
+// permite su plan. Son cuentas con fechas: no toca la base (ADR-0023).
+package planes
+
+import "time"
+
+// Plan es uno de los planes que se venden.
+type Plan string
+
+const (
+	Basico   Plan = "basico"
+	Pro      Plan = "pro"
+	Avanzado Plan = "avanzado"
+)
+
+// Funcion es algo que solo incluyen algunos planes.
+type Funcion string
+
+const (
+	ExportarExcel       Funcion = "exportar_excel"
+	AlertasStock        Funcion = "alertas_stock"
+	AjusteInflacion     Funcion = "ajuste_inflacion"
+	ImportarCSV         Funcion = "importar_csv" // la importación del alta es gratis y no pasa por acá
+	ActualizarPrecios   Funcion = "actualizar_precios"
+	FlujoDeCaja         Funcion = "flujo_de_caja"
+	Integraciones       Funcion = "integraciones"
+	ComparacionPeriodos Funcion = "comparacion_periodos"
+)
+
+type limites struct {
+	funciones       []Funcion
+	sucursales      int
+	sucursalesExtra bool // se pueden pagar sucursales de más
+	usuarios        int  // sin contar al dueño; 0 = sin límite
+}
+
+// catalogo es el único lugar donde se define qué incluye cada plan. Los valores
+// salen de docs/negocio/estrategia-precios.md.
+var catalogo = map[Plan]limites{
+	Basico: {sucursales: 1, usuarios: 2},
+	Pro: {
+		funciones:  []Funcion{ExportarExcel, AlertasStock, AjusteInflacion, ImportarCSV, ActualizarPrecios},
+		sucursales: 1, sucursalesExtra: true, usuarios: 5,
+	},
+	Avanzado: {
+		funciones: []Funcion{ExportarExcel, AlertasStock, AjusteInflacion, ImportarCSV, ActualizarPrecios,
+			FlujoDeCaja, Integraciones, ComparacionPeriodos},
+		sucursales: 2, sucursalesExtra: true,
+	},
+}
+
+// Estado de una suscripción.
+type Estado string
+
+const (
+	EnPrueba   Estado = "en_prueba"
+	Activa     Estado = "activa"
+	Vencida    Estado = "vencida"
+	BajaPedida Estado = "baja_pedida"
+)
+
+// Suscripcion son los datos de la tabla negocios que definen el plan.
+type Suscripcion struct {
+	PruebaHasta           time.Time
+	Plan                  Plan       // "" si nunca pagó
+	PlanVenceEn           *time.Time // nil si nunca pagó
+	BajaSolicitadaEn      *time.Time
+	SucursalesContratadas int
+}
+
+// Estado se calcula cada vez, no se guarda: así no hay una tarea que lo tenga
+// que actualizar ni que se pueda olvidar de hacerlo.
+func (s Suscripcion) Estado(ahora time.Time) Estado {
+	switch {
+	case s.BajaSolicitadaEn != nil:
+		return BajaPedida
+	case s.planVigente(ahora):
+		return Activa
+	case ahora.Before(s.PruebaHasta):
+		return EnPrueba
+	}
+	return Vencida
+}
+
+// SoloLectura dice si hay que rechazar las escrituras con 402.
+func (s Suscripcion) SoloLectura(ahora time.Time) bool {
+	e := s.Estado(ahora)
+	return e == Vencida || e == BajaPedida
+}
+
+// Vence es el momento en que la cuenta deja de estar vigente: lo último que
+// termine entre la prueba y el plan.
+func (s Suscripcion) Vence() time.Time {
+	if s.PlanVenceEn != nil && s.PlanVenceEn.After(s.PruebaHasta) {
+		return *s.PlanVenceEn
+	}
+	return s.PruebaHasta
+}
+
+// DiasVencida cuenta los días de calendario desde el vencimiento, en la zona del
+// negocio. Es 0 si todavía no venció.
+func (s Suscripcion) DiasVencida(ahora time.Time, zona *time.Location) int {
+	if ahora.Before(s.Vence()) {
+		return 0
+	}
+	return int(dia(ahora, zona).Sub(dia(s.Vence(), zona)).Hours() / 24)
+}
+
+// PlanEfectivo es el plan que rige ahora. En la prueba es Pro; un plan pagado
+// le gana a la prueba. Con la cuenta vencida sigue siendo el último que tuvo:
+// lo que cambia es que queda en solo lectura.
+func (s Suscripcion) PlanEfectivo(ahora time.Time) Plan {
+	if !s.planVigente(ahora) && ahora.Before(s.PruebaHasta) {
+		return Pro
+	}
+	return s.Plan
+}
+
+// Puede dice si el plan incluye f. No mira el rol de la persona ni si la cuenta
+// está en solo lectura: son otras preguntas, con otros errores.
+func (s Suscripcion) Puede(f Funcion, ahora time.Time) bool {
+	for _, incluida := range catalogo[s.PlanEfectivo(ahora)].funciones {
+		if incluida == f {
+			return true
+		}
+	}
+	return false
+}
+
+// MaxSucursales es cuántas sucursales activas puede tener el negocio (RN-33).
+func (s Suscripcion) MaxSucursales(ahora time.Time) int {
+	plan := catalogo[s.PlanEfectivo(ahora)]
+	if !plan.sucursalesExtra {
+		return plan.sucursales
+	}
+	return max(plan.sucursales, s.SucursalesContratadas)
+}
+
+// MaxUsuarios es cuántas personas puede haber sin contar al dueño. Si limitado
+// es false, no hay tope.
+func (s Suscripcion) MaxUsuarios(ahora time.Time) (maximo int, limitado bool) {
+	plan, existe := catalogo[s.PlanEfectivo(ahora)]
+	return plan.usuarios, !existe || plan.usuarios > 0
+}
+
+// FinDePrueba es cuándo termina la prueba de un negocio creado ahora: al final
+// del día 30, en su zona horaria (RN-27).
+func FinDePrueba(creado time.Time, zona *time.Location) time.Time {
+	a, m, d := creado.In(zona).Date()
+	return time.Date(a, m, d+31, 0, 0, 0, 0, zona) // las 0:00 del día siguiente
+}
+
+func (s Suscripcion) planVigente(ahora time.Time) bool {
+	return s.Plan != "" && s.PlanVenceEn != nil && ahora.Before(*s.PlanVenceEn)
+}
+
+// dia devuelve la fecha de t en esa zona, como medianoche UTC. En UTC todos los
+// días duran 24 horas; en una zona con horario de verano, no.
+func dia(t time.Time, zona *time.Location) time.Time {
+	a, m, d := t.In(zona).Date()
+	return time.Date(a, m, d, 0, 0, 0, 0, time.UTC)
+}
