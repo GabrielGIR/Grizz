@@ -1,0 +1,19 @@
+# sqlc lee las migraciones como esquema y genera Go a partir de cada
+# consultas.sql. Para regenerar: go generate ./...
+version: "2"
+sql:
+  - schema: migraciones
+    queries: internal/plataforma/db/consultas.sql
+    engine: postgresql
+    gen:
+      go: &go
+        package: sqlcgen
+        out: internal/plataforma/db/sqlcgen
+        sql_package: pgx/v5
+        omit_unused_structs: true
+        overrides:
+          - { db_type: uuid, go_type: github.com/google/uuid.UUID }
+          - { db_type: uuid, nullable: true, go_type: { import: github.com/google/uuid, type: UUID, pointer: true } }
+          - { db_type: timestamptz, go_type: time.Time }
+          - { db_type: timestamptz, nullable: true, go_type: { import: time, type: Time, pointer: true } }
+          - { db_type: pg_catalog.numeric, go_type: github.com/shopspring/decimal.Decimal }

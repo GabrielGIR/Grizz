@@ -1,0 +1,29 @@
+# Postgres local para desarrollar. No se usa en producción (ahí es Neon).
+#
+#   docker compose up -d --wait   levanta la base
+#   docker compose down           la apaga y conserva los datos
+#   docker compose down -v        la apaga y BORRA los datos (para empezar de cero)
+services:
+  base:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_PASSWORD: local
+    ports:
+      # 5433 y no 5432, para no chocar con otro Postgres de la compu. Solo se
+      # escucha en esta máquina: las claves locales están a la vista.
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - datos:/var/lib/postgresql/data
+      # La imagen corre esta carpeta una sola vez: cuando la base está vacía.
+      - ./infra/local:/docker-entrypoint-initdb.d:ro
+      - ./infra/sql:/infra/sql:ro
+    healthcheck:
+      # Por red (-h) y no por el socket: durante la inicialización Postgres solo
+      # atiende el socket, y así no se da por listo antes de tiempo.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "app_migraciones", "-d", "grizz"]
+      interval: 1s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  datos:

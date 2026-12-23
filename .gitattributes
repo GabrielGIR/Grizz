@@ -1,0 +1,7 @@
+# Estos archivos corren en Linux o los controla gofmt: siempre con saltos de
+# línea LF, aunque se editen en Windows. Un .sh con CRLF no arranca en Docker.
+*.go   text eol=lf
+*.sh   text eol=lf
+*.sql  text eol=lf
+*.yml  text eol=lf
+*.yaml text eol=lf
