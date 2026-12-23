@@ -38,7 +38,8 @@ export function Equipo() {
         <div>
           <h1>Equipo</h1>
           <p className="nota">
-            {limites.usuarios > 0 ? `Usás ${uso.usuarios} de los ${limites.usuarios} lugares de tu plan, sin contarte a vos.` : 'Tu plan no tiene límite de personas.'}{' '}
+            {limites.usuarios > 0 && `Usás ${uso.usuarios} de los ${limites.usuarios} lugares de tu plan, sin contarte a vos. `}
+            {limites.usuarios === 0 && n.permisos.plan_efectivo && 'Tu plan no tiene límite de personas.'}
             {completo && <Link to="/negocio">Ver los planes</Link>}
           </p>
         </div>

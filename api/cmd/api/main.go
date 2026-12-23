@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	_ "time/tzdata" // las zonas horarias, adentro del binario: la imagen no las trae
 
 	"github.com/auth0/go-jwt-middleware/v3/validator"
 

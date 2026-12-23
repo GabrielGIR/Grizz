@@ -57,6 +57,23 @@ func (q *Queries) BloquearStock(ctx context.Context, arg BloquearStockParams) ([
 	return items, nil
 }
 
+const bloquearSucursales = `-- name: BloquearSucursales :exec
+SELECT FROM sucursales
+WHERE negocio_id = $1 AND id = ANY($2::uuid[])
+ORDER BY id
+FOR SHARE
+`
+
+type BloquearSucursalesParams struct {
+	NegocioID  uuid.UUID
+	Sucursales []uuid.UUID
+}
+
+func (q *Queries) BloquearSucursales(ctx context.Context, arg BloquearSucursalesParams) error {
+	_, err := q.db.Exec(ctx, bloquearSucursales, arg.NegocioID, arg.Sucursales)
+	return err
+}
+
 const crearLineaDeTransferencia = `-- name: CrearLineaDeTransferencia :exec
 INSERT INTO transferencia_lineas (id, negocio_id, transferencia_id, variante_id, cantidad, costo_unitario)
 VALUES ($1, $2, $3, $4, $5, $6)

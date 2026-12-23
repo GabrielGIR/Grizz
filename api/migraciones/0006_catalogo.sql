@@ -6,7 +6,7 @@ CREATE EXTENSION IF NOT EXISTS unaccent;
 CREATE TABLE categorias (
   id           uuid PRIMARY KEY,
   negocio_id   uuid NOT NULL REFERENCES negocios (id) ON DELETE CASCADE,
-  nombre       text NOT NULL CHECK (btrim(nombre) <> ''),
+  nombre       text COLLATE "es-x-icu" NOT NULL CHECK (btrim(nombre) <> ''),
   archivado_en timestamptz,
   creado_por   uuid NOT NULL REFERENCES usuarios (id),
   creado_en    timestamptz NOT NULL DEFAULT now(),
@@ -19,7 +19,7 @@ CREATE TABLE productos (
   id           uuid PRIMARY KEY,
   negocio_id   uuid NOT NULL REFERENCES negocios (id) ON DELETE CASCADE,
   categoria_id uuid NOT NULL,
-  nombre       text NOT NULL CHECK (btrim(nombre) <> ''),
+  nombre       text COLLATE "es-x-icu" NOT NULL CHECK (btrim(nombre) <> ''),
   unidad       text NOT NULL CHECK (unidad IN ('unidad', 'kg', 'litro', 'metro')),
   descripcion  text NOT NULL DEFAULT '',
   -- Los nombres de sus atributos, en orden: {Talle, Color}. Son a lo sumo tres
@@ -72,7 +72,7 @@ CREATE TABLE precios (
 CREATE TABLE proveedores (
   id           uuid PRIMARY KEY,
   negocio_id   uuid NOT NULL REFERENCES negocios (id) ON DELETE CASCADE,
-  nombre       text NOT NULL CHECK (btrim(nombre) <> ''),
+  nombre       text COLLATE "es-x-icu" NOT NULL CHECK (btrim(nombre) <> ''),
   archivado_en timestamptz,
   creado_por   uuid NOT NULL REFERENCES usuarios (id),
   creado_en    timestamptz NOT NULL DEFAULT now(),

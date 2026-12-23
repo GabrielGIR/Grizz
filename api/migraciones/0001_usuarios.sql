@@ -6,7 +6,7 @@ CREATE TABLE usuarios (
   id        uuid PRIMARY KEY,
   auth0_sub text NOT NULL UNIQUE,
   email     text NOT NULL UNIQUE CHECK (email = lower(email) AND email <> ''),
-  nombre    text NOT NULL,
+  nombre    text COLLATE "es-x-icu" NOT NULL,
   creado_en timestamptz NOT NULL DEFAULT now()
 );
 

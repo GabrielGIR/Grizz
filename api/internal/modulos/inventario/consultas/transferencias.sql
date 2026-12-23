@@ -43,3 +43,9 @@ JOIN variantes v ON v.negocio_id = l.negocio_id AND v.id = l.variante_id
 JOIN productos p ON p.negocio_id = v.negocio_id AND p.id = v.producto_id
 WHERE l.negocio_id = sqlc.arg(negocio_id) AND l.transferencia_id = ANY(sqlc.arg(transferencias)::uuid[])
 ORDER BY l.id;
+
+-- name: BloquearSucursales :exec
+SELECT FROM sucursales
+WHERE negocio_id = sqlc.arg(negocio_id) AND id = ANY(sqlc.arg(sucursales)::uuid[])
+ORDER BY id
+FOR SHARE;

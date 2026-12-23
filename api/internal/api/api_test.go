@@ -6,6 +6,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/GabrielGIR/Grizz/api/internal/plataforma/auth"
+	"github.com/GabrielGIR/Grizz/api/internal/plataforma/dbtest"
 )
 
 // Prueba el servidor completo, desde el request HTTP hasta la base.
@@ -61,6 +62,16 @@ func TestMisNegocios(t *testing.T) {
 	if ms := membresias(afuera); len(ms) != 0 {
 		t.Errorf("alguien sin negocio ve %v", ms)
 	}
+}
+
+// Dos cosas que el contrato deja pasar y la base no: tienen que ser un error del
+// pedido, no una falla de Grizz.
+func TestLoQueLaBaseNoAcepta(t *testing.T) {
+	l := abrirLocal(t)
+	l.dueno.espera(t, 400, "pedido_invalido", "PATCH", "/v1/negocio", objeto{"nombre": "Repuestos \u0000"})
+	l.base.Ejecutar(t, `UPDATE stock SET cantidad = 999999999 WHERE sucursal_id = $1 AND variante_id = $2`, l.centro, l.s())
+	l.dueno.espera(t, 422, "numero_muy_grande", "POST", "/v1/ajustes", objeto{
+		"id": dbtest.NuevoID(t), "sucursal_id": l.centro, "variante_id": l.s(), "cantidad": "999999999", "motivo": "conteo"})
 }
 
 // La base caída no puede tirar la API ni contarle al cliente cómo se conecta.

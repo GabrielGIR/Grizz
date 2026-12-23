@@ -4,7 +4,7 @@ FROM negocios WHERE id = $1;
 
 -- name: SucursalParaOperar :one
 -- FOR SHARE: mientras dure la operación, nadie la puede archivar.
-SELECT archivado_en IS NOT NULL AS archivada FROM sucursales WHERE negocio_id = $1 AND id = $2 FOR SHARE;
+SELECT (archivado_en IS NOT NULL)::bool AS archivada FROM sucursales WHERE negocio_id = $1 AND id = $2 FOR SHARE;
 
 -- name: SumarContador :one
 -- La fila queda bloqueada hasta el final de la transacción: si se deshace, el

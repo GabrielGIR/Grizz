@@ -6,7 +6,7 @@ CREATE TABLE promociones (
   id                uuid PRIMARY KEY,
   negocio_id        uuid NOT NULL REFERENCES negocios (id) ON DELETE CASCADE,
   sucursal_id       uuid, -- vacía: rige en todas
-  nombre            text NOT NULL CHECK (btrim(nombre) <> ''),
+  nombre            text COLLATE "es-x-icu" NOT NULL CHECK (btrim(nombre) <> ''),
   tipo              text NOT NULL CHECK (tipo IN ('porcentaje', 'cantidad', 'medio_pago')),
   porcentaje        numeric(5, 2) CHECK (porcentaje > 0 AND porcentaje <= 100),
   lleva             int,

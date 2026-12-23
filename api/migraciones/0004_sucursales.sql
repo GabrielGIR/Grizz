@@ -3,7 +3,7 @@
 CREATE TABLE sucursales (
   id           uuid PRIMARY KEY,
   negocio_id   uuid NOT NULL REFERENCES negocios (id) ON DELETE CASCADE,
-  nombre       text NOT NULL CHECK (btrim(nombre) <> ''),
+  nombre       text COLLATE "es-x-icu" NOT NULL CHECK (btrim(nombre) <> ''),
   archivado_en timestamptz,
   creado_por   uuid NOT NULL REFERENCES usuarios (id),
   creado_en    timestamptz NOT NULL DEFAULT now(),

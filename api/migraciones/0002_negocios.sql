@@ -2,7 +2,7 @@
 
 CREATE TABLE negocios (
   id            uuid PRIMARY KEY,
-  nombre        text NOT NULL CHECK (btrim(nombre) <> ''),
+  nombre        text COLLATE "es-x-icu" NOT NULL CHECK (btrim(nombre) <> ''),
   zona_horaria  text NOT NULL DEFAULT 'America/Argentina/Buenos_Aires',
   condicion_iva text NOT NULL CHECK (condicion_iva IN ('monotributo', 'responsable_inscripto')),
 

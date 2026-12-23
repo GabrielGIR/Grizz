@@ -45,7 +45,7 @@ func (q *Queries) DatosDelNegocio(ctx context.Context, id uuid.UUID) (DatosDelNe
 }
 
 const sucursalParaOperar = `-- name: SucursalParaOperar :one
-SELECT archivado_en IS NOT NULL AS archivada FROM sucursales WHERE negocio_id = $1 AND id = $2 FOR SHARE
+SELECT (archivado_en IS NOT NULL)::bool AS archivada FROM sucursales WHERE negocio_id = $1 AND id = $2 FOR SHARE
 `
 
 type SucursalParaOperarParams struct {
@@ -54,9 +54,9 @@ type SucursalParaOperarParams struct {
 }
 
 // FOR SHARE: mientras dure la operación, nadie la puede archivar.
-func (q *Queries) SucursalParaOperar(ctx context.Context, arg SucursalParaOperarParams) (any, error) {
+func (q *Queries) SucursalParaOperar(ctx context.Context, arg SucursalParaOperarParams) (bool, error) {
 	row := q.db.QueryRow(ctx, sucursalParaOperar, arg.NegocioID, arg.ID)
-	var archivada any
+	var archivada bool
 	err := row.Scan(&archivada)
 	return archivada, err
 }

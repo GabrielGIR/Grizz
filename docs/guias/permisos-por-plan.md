@@ -184,10 +184,12 @@ Conviene conocerlos: si la autorización crece (permisos por sucursal, roles per
 Contar y después insertar tiene una carrera: dos requests simultáneos ven "1 sucursal de 1" y crean dos. Se resuelve bloqueando la fila del negocio dentro de la transacción:
 
 ```sql
-SELECT 1 FROM negocios WHERE id = $1 FOR UPDATE;       -- serializa altas del mismo negocio
+SELECT 1 FROM negocios WHERE id = $1 FOR NO KEY UPDATE;  -- serializa altas del mismo negocio
 SELECT count(*) FROM sucursales WHERE archivado_en IS NULL;
 -- si count < límite → INSERT
 ```
+
+Es `FOR NO KEY UPDATE` y no `FOR UPDATE` porque cada venta o compra apunta al negocio con una clave foránea, y Postgres toma ahí un `FOR KEY SHARE`. Con `FOR UPDATE`, archivar una sucursal mientras se carga una compra termina en deadlock; con `FOR NO KEY UPDATE` conviven, y dos altas simultáneas igual pasan de a una.
 
 **Usuarios**: el límite **no cuenta al dueño** y se verifica **al aceptar la invitación**, no al crearla ([requisitos](../requisitos/mvp.md), RN-26). Se cuentan las membresías con `negocio_id = $1 AND baja_en IS NULL AND rol <> 'dueno'`, con el mismo bloqueo de la fila del negocio. El filtro por negocio va **siempre** en el SQL: la política de `membresias` también deja ver las membresías del usuario actual en otros negocios, y al aceptar una invitación ese usuario es el invitado ([ADR-0023](../adr/0023-estado-suscripcion-y-solo-lectura.md)). Un Básico es dueño + 2 usuarios.
 

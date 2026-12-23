@@ -8,6 +8,7 @@ import (
 	"net/http"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/GabrielGIR/Grizz/api/internal/plataforma/peticion"
 	"github.com/GabrielGIR/Grizz/api/internal/plataforma/problema"
@@ -19,9 +20,18 @@ func EscribirError(w http.ResponseWriter, r *http.Request, err error) {
 	var p *problema.Problema
 	if !errors.As(err, &p) {
 		var muyGrande *http.MaxBytesError
-		if errors.As(err, &muyGrande) {
+		var pg *pgconn.PgError
+		switch {
+		case errors.As(err, &muyGrande):
 			p = problema.Nuevo(http.StatusRequestEntityTooLarge, "cuerpo_muy_grande", "el pedido es demasiado grande")
-		} else {
+		// Dos cosas que el contrato deja pasar y Postgres no: un texto con el
+		// carácter nulo, y una cuenta que no entra en la columna. Se traducen acá
+		// para no repetirlo en cada operación.
+		case errors.As(err, &pg) && pg.Code == "22021":
+			p = problema.Nuevo(http.StatusBadRequest, "pedido_invalido", "un texto tiene un carácter que no se puede guardar")
+		case errors.As(err, &pg) && pg.Code == "22003":
+			p = problema.Nuevo(http.StatusUnprocessableEntity, "numero_muy_grande", "el resultado es un número demasiado grande para guardarlo")
+		default:
 			slog.ErrorContext(r.Context(), "error interno", "request_id", peticion.ID(r.Context()), "error", err)
 			p = problema.Nuevo(http.StatusInternalServerError, "error_interno", "algo falló de nuestro lado; probá de nuevo")
 		}

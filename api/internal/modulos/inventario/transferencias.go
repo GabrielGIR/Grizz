@@ -62,12 +62,18 @@ func (m *Manejador) crearTransferencia(ctx context.Context, tx pgx.Tx, a acceso.
 	if err := a.ExigirRol(acceso.Encargado, acceso.Dueno); err != nil {
 		return err
 	}
+	q := sqlcgen.New(tx)
+	// Las dos sucursales, en orden: quien archiva varias a la vez al cambiar de
+	// plan las bloquea en ese mismo orden, y así ninguno espera al otro.
+	err := q.BloquearSucursales(ctx, sqlcgen.BloquearSucursalesParams{NegocioID: a.NegocioID, Sucursales: []uuid.UUID{pedido.OrigenId, pedido.DestinoId}})
+	if err != nil {
+		return fmt.Errorf("bloquear las sucursales: %w", err)
+	}
 	if err := a.Operar(ctx, tx, pedido.OrigenId); err != nil {
 		return err
 	}
 	// El destino no pasa por Operar: un encargado manda mercadería desde la suya
 	// hacia cualquier otra (CU-10).
-	q := sqlcgen.New(tx)
 	archivada, err := q.DestinoDeTransferencia(ctx, sqlcgen.DestinoDeTransferenciaParams{NegocioID: a.NegocioID, ID: pedido.DestinoId})
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):

@@ -232,7 +232,8 @@ const salioDespuesDeLaCompra = `-- name: SalioDespuesDeLaCompra :one
 SELECT EXISTS (
   SELECT FROM movimientos_stock m
   WHERE m.negocio_id = $1 AND m.sucursal_id = $2 AND m.variante_id = $3
-    AND m.cantidad < 0
+    -- La anulación de otra compra no cuenta: se lleva justo lo que esa compra trajo.
+    AND m.cantidad < 0 AND m.tipo <> 'anulacion_compra'
     AND m.orden > (
       SELECT c.orden FROM movimientos_stock c
       WHERE c.negocio_id = m.negocio_id AND c.sucursal_id = m.sucursal_id AND c.variante_id = m.variante_id

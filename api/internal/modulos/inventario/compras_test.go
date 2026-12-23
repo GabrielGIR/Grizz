@@ -319,6 +319,25 @@ func TestAnularCompraNoDejaUnCostoNegativo(t *testing.T) {
 	d.RevisarStock(t)
 }
 
+// Anular una compra se lleva justo lo que ella trajo, así que no impide anular
+// las anteriores: el promedio sigue siendo reversible.
+func TestAnularDosCompras(t *testing.T) {
+	d := nuevoDeposito(t)
+	primera := d.compraHecha(t, d.centro, comprado(d.s, "10", "100"))
+	segunda := d.compraHecha(t, d.centro, comprado(d.s, "10", "200"))
+	tercera := d.compraHecha(t, d.centro, comprado(d.s, "5", "400"))
+	for _, c := range []contrato.Compra{segunda, primera} {
+		if _, err := d.anular(t.Context(), d.Dueno, c.Id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	d.stockEs(t, d.centro, d.s, "5.000 a 400.0000")
+	if _, err := d.anular(t.Context(), d.Dueno, tercera.Id); err != nil {
+		t.Fatal(err)
+	}
+	d.RevisarStock(t)
+}
+
 func TestAnularCompraRechazos(t *testing.T) {
 	d := nuevoDeposito(t)
 	ajeno := nuevoDeposito(t)

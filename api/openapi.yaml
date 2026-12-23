@@ -1297,7 +1297,7 @@ components:
       name: despues
       in: query
       description: El valor de siguiente de la página anterior.
-      schema: { type: string, maxLength: 300 }
+      schema: { type: string, maxLength: 1000 }
 
   responses:
     Problema:
