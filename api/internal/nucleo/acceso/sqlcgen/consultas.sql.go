@@ -43,3 +43,41 @@ func (q *Queries) DatosDelNegocio(ctx context.Context, id uuid.UUID) (DatosDelNe
 	)
 	return i, err
 }
+
+const sucursalParaOperar = `-- name: SucursalParaOperar :one
+SELECT archivado_en IS NOT NULL AS archivada FROM sucursales WHERE negocio_id = $1 AND id = $2 FOR SHARE
+`
+
+type SucursalParaOperarParams struct {
+	NegocioID uuid.UUID
+	ID        uuid.UUID
+}
+
+// FOR SHARE: mientras dure la operación, nadie la puede archivar.
+func (q *Queries) SucursalParaOperar(ctx context.Context, arg SucursalParaOperarParams) (any, error) {
+	row := q.db.QueryRow(ctx, sucursalParaOperar, arg.NegocioID, arg.ID)
+	var archivada any
+	err := row.Scan(&archivada)
+	return archivada, err
+}
+
+const sumarContador = `-- name: SumarContador :one
+UPDATE contadores SET ultimo = ultimo + 1
+WHERE negocio_id = $1 AND sucursal_id = $2 AND tipo = $3
+RETURNING ultimo
+`
+
+type SumarContadorParams struct {
+	NegocioID  uuid.UUID
+	SucursalID uuid.UUID
+	Tipo       string
+}
+
+// La fila queda bloqueada hasta el final de la transacción: si se deshace, el
+// número no se pierde.
+func (q *Queries) SumarContador(ctx context.Context, arg SumarContadorParams) (int64, error) {
+	row := q.db.QueryRow(ctx, sumarContador, arg.NegocioID, arg.SucursalID, arg.Tipo)
+	var ultimo int64
+	err := row.Scan(&ultimo)
+	return ultimo, err
+}

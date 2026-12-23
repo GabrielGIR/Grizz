@@ -2,7 +2,10 @@
 // permite su plan. Son cuentas con fechas: no toca la base (ADR-0023).
 package planes
 
-import "time"
+import (
+	"slices"
+	"time"
+)
 
 // Plan es uno de los planes que se venden.
 type Plan string
@@ -106,6 +109,25 @@ func (s Suscripcion) DiasVencida(ahora time.Time, zona *time.Location) int {
 	return int(dia(ahora, zona).Sub(dia(s.Vence(), zona)).Hours() / 24)
 }
 
+// Cuánto se conservan los datos de una cuenta que no sigue.
+const (
+	DiasHastaAvisar = 150 // desde que venció (RN-28)
+	DiasHastaBorrar = 180 // desde que venció
+	DiasDeBaja      = 30  // desde que se pidió la baja (RN-30)
+)
+
+// SeBorraEn es desde cuándo se borran los datos. hay es false si la cuenta está
+// al día.
+func (s Suscripcion) SeBorraEn(ahora time.Time) (cuando time.Time, hay bool) {
+	switch s.Estado(ahora) {
+	case BajaPedida:
+		return s.BajaSolicitadaEn.AddDate(0, 0, DiasDeBaja), true
+	case Vencida:
+		return s.Vence().AddDate(0, 0, DiasHastaBorrar), true
+	}
+	return time.Time{}, false
+}
+
 // PlanEfectivo es el plan que rige ahora. En la prueba es Pro; un plan pagado
 // le gana a la prueba. Con la cuenta vencida sigue siendo el último que tuvo:
 // lo que cambia es que queda en solo lectura.
@@ -119,12 +141,12 @@ func (s Suscripcion) PlanEfectivo(ahora time.Time) Plan {
 // Puede dice si el plan incluye f. No mira el rol de la persona ni si la cuenta
 // está en solo lectura: son otras preguntas, con otros errores.
 func (s Suscripcion) Puede(f Funcion, ahora time.Time) bool {
-	for _, incluida := range catalogo[s.PlanEfectivo(ahora)].funciones {
-		if incluida == f {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(s.Funciones(ahora), f)
+}
+
+// Funciones son todas las que incluye el plan que rige ahora.
+func (s Suscripcion) Funciones(ahora time.Time) []Funcion {
+	return catalogo[s.PlanEfectivo(ahora)].funciones
 }
 
 // MaxSucursales es cuántas sucursales activas puede tener el negocio (RN-33).

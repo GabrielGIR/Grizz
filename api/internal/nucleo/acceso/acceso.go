@@ -10,6 +10,7 @@ package acceso
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"slices"
@@ -38,6 +39,7 @@ var (
 	ErrFuncion      = problema.Nuevo(http.StatusPaymentRequired, "funcion_no_incluida", "tu plan no incluye esta función")
 	ErrRol          = problema.Nuevo(http.StatusForbidden, "rol_no_permitido", "tu rol no permite hacer esto")
 	ErrOtraSucursal = problema.Nuevo(http.StatusForbidden, "otra_sucursal", "solo podés trabajar en tu sucursal")
+	errArchivada    = problema.Nuevo(http.StatusConflict, "sucursal_archivada", "esa sucursal está archivada")
 	// ErrNoExiste también es la respuesta para lo que es de otro negocio: no se
 	// distinguen a propósito.
 	ErrNoExiste = problema.Nuevo(http.StatusNotFound, "no_existe", "no existe, o no es de este negocio")
@@ -122,6 +124,25 @@ func (a Actor) ExigirRol(roles ...string) error {
 func (a Actor) ExigirSucursal(id uuid.UUID) error {
 	if !a.EsDueno() && *a.SucursalID != id {
 		return ErrOtraSucursal
+	}
+	return nil
+}
+
+// Operar controla que se pueda cargar algo en una sucursal: que sea la de la
+// persona, que exista y que no esté archivada. Va antes de toda escritura que
+// recibe una sucursal.
+func (a Actor) Operar(ctx context.Context, tx pgx.Tx, sucursalID uuid.UUID) error {
+	if err := a.ExigirSucursal(sucursalID); err != nil {
+		return err
+	}
+	archivada, err := sqlcgen.New(tx).SucursalParaOperar(ctx, sqlcgen.SucursalParaOperarParams{NegocioID: a.NegocioID, ID: sucursalID})
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return ErrNoExiste
+	case err != nil:
+		return fmt.Errorf("buscar la sucursal: %w", err)
+	case archivada:
+		return errArchivada
 	}
 	return nil
 }

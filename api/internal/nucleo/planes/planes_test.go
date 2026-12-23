@@ -125,6 +125,23 @@ func TestDiasVencida(t *testing.T) {
 	}
 }
 
+func TestSeBorraEn(t *testing.T) {
+	alDia := Suscripcion{PruebaHasta: el("2026-07-02 00:00")}
+	conBaja := alDia
+	conBaja.BajaSolicitadaEn = puntero(el("2026-06-10 15:00"))
+	ahora := el("2026-06-15 12:00")
+
+	if _, hay := alDia.SeBorraEn(ahora); hay {
+		t.Error("una cuenta al día no se borra")
+	}
+	if cuando, hay := alDia.SeBorraEn(el("2026-07-05 00:00")); !hay || !cuando.Equal(el("2026-12-29 00:00")) {
+		t.Errorf("vencida: %s, %v", cuando, hay)
+	}
+	if cuando, hay := conBaja.SeBorraEn(ahora); !hay || !cuando.Equal(el("2026-07-10 15:00")) {
+		t.Errorf("con la baja pedida: %s, %v", cuando, hay)
+	}
+}
+
 // La base rechaza una prueba de más de 31 días (0002_negocios.sql).
 func TestFinDePruebaEntraEnElLimiteDeLaBase(t *testing.T) {
 	for _, creado := range []string{"2026-06-01 00:00", "2026-06-01 23:59", "2026-12-15 12:00"} {

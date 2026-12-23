@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/GabrielGIR/Grizz/api/internal/nucleo/acceso/sqlcgen"
 	"github.com/GabrielGIR/Grizz/api/internal/plataforma/ids"
 	"github.com/GabrielGIR/Grizz/api/internal/plataforma/problema"
 )
@@ -88,6 +89,21 @@ func CrearDocumento[T any](ctx context.Context, g *Guardia, negocioID, id uuid.U
 		return doc, false, ErrRepetido // el ID es de otro negocio
 	}
 	return doc, false, err
+}
+
+// SiguienteNumero le da su número a un documento. tipo es "venta", "devolucion" o
+// "compra": cada uno se numera aparte, en cada sucursal.
+func (a Actor) SiguienteNumero(ctx context.Context, tx pgx.Tx, sucursalID uuid.UUID, tipo string) (int64, error) {
+	n, err := sqlcgen.New(tx).SumarContador(ctx, sqlcgen.SumarContadorParams{NegocioID: a.NegocioID, SucursalID: sucursalID, Tipo: tipo})
+	if err != nil {
+		return 0, fmt.Errorf("numerar el documento: %w", err)
+	}
+	return n, nil
+}
+
+// Comprobante escribe un número como se imprime: 0001-00000318.
+func Comprobante(sucursal int32, numero int64) string {
+	return fmt.Sprintf("%04d-%08d", sucursal, numero)
 }
 
 // hashDe resume un pedido ya interpretado, no su texto: así no importan los
