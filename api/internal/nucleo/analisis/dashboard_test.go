@@ -283,7 +283,7 @@ func TestDashboardEnDolares(t *testing.T) {
 	}
 	d = n.dashboard(t, m, "2025-04", "blue")
 	// 904,50 / 900 = 1,005 justo, que se redondea para arriba. 500 / 900 = 0,56.
-	comparar(t, "abril", cuenta(d.Resumen), "1.01 - 1 - -0.56 - 0 = 0.57 (5700%)")
+	comparar(t, "abril", cuenta(d.Resumen), "1.01 - 1 - -0.56 - 0 = 0.57 (11211.1%)")
 	if !d.SinCotizacion {
 		t.Error("abril: falta avisar que hay un mes de la serie con una venta sin cotización")
 	}
@@ -293,6 +293,11 @@ func TestDashboardEnDolares(t *testing.T) {
 	if d.SinCotizacion {
 		t.Error("al oficial están todas")
 	}
+
+	// 0,07 - 0,04 dólares: el margen es el mismo 40% que en pesos.
+	n.vender(t, "2025-05-10 10:00", pagos{"efectivo": "35"}, linea{p, "1", "35", "0", "21"})
+	d = n.dashboard(t, m, "2025-05", "oficial")
+	comparar(t, "un producto barato", tabla(d.PorProducto), "Casco: 0.07 - 0.04 = 0.03 (40%)")
 
 	// Sin convertir no hay nada que avisar.
 	if d = n.dashboard(t, m, "2025-03", "pesos"); d.SinCotizacion {

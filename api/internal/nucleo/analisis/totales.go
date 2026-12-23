@@ -27,7 +27,9 @@ func (t totales) mas(o totales) totales {
 }
 
 // resumen hace la cuenta de RN-19 con los montos ya redondeados: así, quien la
-// repite con lo que ve en pantalla llega a la misma ganancia.
+// repite con lo que ve en pantalla llega a la misma ganancia. El margen sale de
+// los montos exactos: en dólares, un producto barato vale pocos centavos y
+// redondearlos antes lo cambiaría mucho.
 func (t totales) resumen() contrato.Resumen {
 	r := contrato.Resumen{
 		Ventas:       aCentavos(t.ventas),
@@ -35,9 +37,8 @@ func (t totales) resumen() contrato.Resumen {
 		Costo:        aCentavos(t.costo),
 		Gastos:       aCentavos(t.gastos),
 	}
-	netas := r.Ventas.Sub(r.Devoluciones)
-	r.Ganancia = netas.Sub(r.Costo).Sub(r.Gastos)
-	r.Margen = margen(r.Ganancia, netas)
+	r.Ganancia = r.Ventas.Sub(r.Devoluciones).Sub(r.Costo).Sub(r.Gastos)
+	r.Margen = t.margen()
 	return r
 }
 
@@ -50,16 +51,17 @@ func (t totales) fila(id contrato.Id, nombre string) contrato.FilaMargen {
 		Costo:  aCentavos(t.costo),
 	}
 	f.Ganancia = f.Ventas.Sub(f.Costo)
-	f.Margen = margen(f.Ganancia, f.Ventas)
+	f.Margen = t.margen()
 	return f
 }
 
-// margen es qué parte de las ventas quedó, en por ciento. Sin ventas no hay margen.
-func margen(ganancia, ventas decimal.Decimal) *decimal.Decimal {
-	if !ventas.IsPositive() {
+// margen es qué parte de las ventas netas quedó, en por ciento. Sin ventas no hay.
+func (t totales) margen() *decimal.Decimal {
+	netas := t.ventas.Sub(t.devoluciones)
+	if !aCentavos(netas).IsPositive() {
 		return nil
 	}
-	m := ganancia.Mul(cien).DivRound(ventas, 1)
+	m := netas.Sub(t.costo).Sub(t.gastos).Mul(cien).DivRound(netas, 1)
 	return &m
 }
 
