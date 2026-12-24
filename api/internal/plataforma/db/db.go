@@ -171,6 +171,9 @@ func buscarOCrear(ctx context.Context, q *sqlcgen.Queries, i auth.Identidad) (Us
 	if err != nil {
 		return Usuario{}, fmt.Errorf("buscar al usuario: %w", err)
 	}
+	if i.Nombre == i.Email { // el token vino sin nombre: no pisa el que ya se conocía
+		i.Nombre = u.Nombre
+	}
 	if u.Email == i.Email && u.Nombre == i.Nombre {
 		return Usuario(u), nil // el caso de casi todos los requests: no escribe
 	}

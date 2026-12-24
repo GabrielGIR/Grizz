@@ -38,10 +38,12 @@ function Adentro({ children }: { children: ReactNode }) {
 }
 
 /** A screen that not every role opens. The menu hides it; an address typed by hand gets an answer. The API checks it again. */
-function Solo({ seccion, gestion, children }: { seccion: string; gestion?: boolean; children: ReactNode }) {
-  const { rol } = useNegocio()
+function Solo({ seccion, gestion, carga, children }: { seccion: string; gestion?: boolean; carga?: boolean; children: ReactNode }) {
+  const { rol, soloLectura } = useNegocio()
   const { pathname } = useLocation()
   const suyo = SECCIONES.find((s) => s.a === seccion)?.roles.includes(rol) && (!gestion || rol !== 'empleado')
+  if (suyo && carga && soloLectura)
+    return <Estado key={pathname} tipo="vacio" titulo="La cuenta está en solo lectura: no se puede cargar nada nuevo." texto={rol === 'dueno' ? 'Elegí un plan para volver a cargar.' : 'Cuando el dueño elija un plan, vas a poder cargar de nuevo.'} />
   if (suyo) return children
   return <Estado key={pathname} tipo="vacio" titulo="Esta sección no es para tu rol." texto="Si la necesitás, pedile al dueño del negocio que te cambie el rol." />
 }
@@ -57,10 +59,11 @@ function Fallo() {
   )
 }
 
-const de = (seccion: string, path: string, pantalla: ReactNode, gestion = false) => ({
+/** `gestion`: not for employees. `carga`: it only loads new things, so it is closed while the account is read-only. */
+const de = (seccion: string, path: string, pantalla: ReactNode, { gestion = false, carga = false } = {}) => ({
   path,
   element: (
-    <Solo seccion={seccion} gestion={gestion}>
+    <Solo seccion={seccion} gestion={gestion} carga={carga}>
       {pantalla}
     </Solo>
   ),
@@ -92,16 +95,16 @@ export const rutas = createBrowserRouter([
       de('/ventas', 'ventas/:id', <VentaDetalle />),
       de('/ventas', 'ventas/:id/comprobante', <Comprobante />),
       de('/productos', 'productos', <Productos />),
-      de('/productos', 'productos/nuevo', <ProductoNuevo />, true),
-      de('/productos', 'productos/importar', <Importar />, true),
-      de('/productos', 'productos/precios', <Precios />, true),
+      de('/productos', 'productos/nuevo', <ProductoNuevo />, { gestion: true, carga: true }),
+      de('/productos', 'productos/importar', <Importar />, { gestion: true, carga: true }),
+      de('/productos', 'productos/precios', <Precios />, { gestion: true, carga: true }),
       de('/productos', 'productos/:id', <ProductoDetalle />),
       de('/stock', 'stock', <Stock />),
-      de('/stock', 'stock/movimientos/:variante', <Movimientos />, true),
-      de('/stock', 'stock/ajustes', <Ajustes />, true),
-      de('/stock', 'stock/transferencias', <Transferencias />, true),
+      de('/stock', 'stock/movimientos/:variante', <Movimientos />, { gestion: true }),
+      de('/stock', 'stock/ajustes', <Ajustes />, { gestion: true }),
+      de('/stock', 'stock/transferencias', <Transferencias />, { gestion: true }),
       de('/compras', 'compras', <Compras />),
-      de('/compras', 'compras/nueva', <CompraNueva />),
+      de('/compras', 'compras/nueva', <CompraNueva />, { carga: true }),
       de('/compras', 'compras/:id', <CompraDetalle />),
       de('/promociones', 'promociones', <Promociones />),
       de('/gastos', 'gastos', <Gastos />),

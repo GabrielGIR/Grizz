@@ -140,7 +140,7 @@ function AvisoPlan({ n }: { n: Negocio }) {
     return (
       <p className="aviso aviso-fuerte" role="status">
         {p.estado === 'baja_pedida' ? 'Pediste la baja: la cuenta está en solo lectura' : 'Tu plan venció: podés ver tus números y exportar tus datos, pero no cargar nada nuevo'}
-        {p.se_borra_en && `, y se borra el ${dia(p.se_borra_en)}`}.{p.estado === 'baja_pedida' ? n.rol === 'dueno' && <Link to="/negocio">Cancelar la baja</Link> : plan}
+        {p.se_borra_en && `. Se borra el ${dia(p.se_borra_en)}`}.{p.estado === 'baja_pedida' ? n.rol === 'dueno' && <Link to="/negocio">Cancelar la baja</Link> : plan}
       </p>
     )
   return null

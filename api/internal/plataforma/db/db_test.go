@@ -75,6 +75,26 @@ func TestEnUsuarioActualizaLosDatosDeAuth0(t *testing.T) {
 	}
 }
 
+// Un token puede venir sin nombre, y entonces auth pone el email en su lugar.
+func TestUnTokenSinNombreNoPisaElQueSeConocia(t *testing.T) {
+	base := dbtest.Nueva(t)
+	bd := abrir(t, base)
+	id, quien := base.CrearUsuario(t)
+	antes := quien.Nombre
+
+	quien.Email = "nuevo-" + quien.Email
+	quien.Nombre = quien.Email
+	err := bd.EnUsuario(t.Context(), quien, func(_ pgx.Tx, u db.Usuario) error {
+		if u != (db.Usuario{ID: id, Email: quien.Email, Nombre: antes}) {
+			t.Errorf("usuario = %+v, se esperaba el nombre %q con el email nuevo", u, antes)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestEnUsuarioRechazaUnEmailDeOtraCuenta(t *testing.T) {
 	base := dbtest.Nueva(t)
 	bd := abrir(t, base)
