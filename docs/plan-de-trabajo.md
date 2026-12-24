@@ -51,6 +51,7 @@ Lo resolví por defecto para no frenar. Cada una se cambia en poco tiempo; decim
 | Un dominio | Los emails, y que Auth0 pida el nombre al registrarse | [Paso 4](guias/publicar.md#4-el-dominio-cuando-lo-tengas) |
 | A dónde te escriben para pagar | La variable `CONTACTO` | [Paso 3.4](guias/publicar.md#34-github) |
 | Términos y condiciones, y completar la política de privacidad con un abogado | Lanzar | [Pendientes de la política](negocio/politica-privacidad.md) |
+| Pasar al vault un resumen: los ADR 0032 a 0034 y las guías nuevas | Desde la nube no puedo abrirlo. Hasta entonces, la memoria del proyecto está en `docs/` | [Decisiones](adr/README.md) |
 | Abrir las pantallas en Safari y en un celular de verdad, e imprimir un comprobante | Yo solo pude probar en Chromium | [Guía de la app](guias/app-web.md) |
 
 ---
