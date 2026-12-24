@@ -9,15 +9,24 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/GabrielGIR/Grizz/api/internal/nucleo/acceso"
+	"github.com/GabrielGIR/Grizz/api/internal/plataforma/db"
 )
 
 // bom le dice a Excel que el archivo es UTF-8. Sin él, los acentos salen mal.
 const bom = "\ufeff"
+
+// Escribir exporta un negocio sin el tope de la descarga, para grizz-admin: es lo
+// que recibe quien tiene demasiados datos para bajarlos desde la app. No mira
+// quién lo pide.
+func Escribir(ctx context.Context, tx pgx.Tx, destino io.Writer, negocioID uuid.UUID, zona *time.Location, ahora time.Time) error {
+	return escribirZip(ctx, tx, destino, acceso.Actor{Membresia: db.Membresia{NegocioID: negocioID}, Zona: zona, Ahora: ahora})
+}
 
 // escribirZip exporta el negocio del actor. Cada fila va de la base al zip sin
 // pasar por una lista: en memoria queda solo lo ya comprimido.

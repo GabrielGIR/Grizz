@@ -70,7 +70,7 @@ function EnMostrador({ clave }: { clave: string }) {
   const [hecha, setHecha] = useState<S['Venta'] | null>(null)
   const [escaneado, setEscaneado] = useState('')
   /** The ticket as it was last sent. */
-  const [enviado, setEnviado] = useState<S['BorradorVenta'] | null>(null)
+  const [enviado, setEnviado] = useState('')
   const registrar = useAlta(n.id, (body: S['VentaNueva']) => datos(api.POST('/v1/ventas', { params: h(n.id), body })), MOVIDO, {
     clave,
     siFalla: ['vista-previa', 'promociones', 'permisos'],
@@ -161,6 +161,10 @@ function EnMostrador({ clave }: { clave: string }) {
     setSigue(null)
   }
 
+  // What the person put together, without the payment that follows the total: when a price changed, that one moves on its
+  // own as soon as the new total arrives, and the reason would be gone before anyone reads it.
+  const armado = JSON.stringify([borrador.lineas, promoMedio, pagos.map((p) => (p.clave === sigue ? p.medio : p))])
+
   // Everything given away: there is nothing to pay, but the sale is registered and the stock goes out.
   const gratis = !!vista && esCero(vista.total)
 
@@ -185,7 +189,7 @@ function EnMostrador({ clave }: { clave: string }) {
   function cobrar() {
     if (motivo || !vista) return
     const conQue = gratis ? [{ medio: pagos[0]?.medio ?? 'efectivo', monto: '0' }] : borrador.pagos
-    setEnviado(borrador)
+    setEnviado(armado)
     registrar.mutate(
       { ...borrador, pagos: conQue, total: vista.total },
       {
@@ -208,9 +212,10 @@ function EnMostrador({ clave }: { clave: string }) {
       />
     )
 
-  // Why it was refused stops being true once the ticket changes; what got no answer, or was already charged, does not.
+  // Why it was refused stops being true once the person changes the ticket; what got no answer, or was already charged,
+  // does not.
   const anterior = yaRegistrado(registrar.error)
-  const error = anterior || (esNegativa(registrar.error) && enviado !== borrador) ? null : registrar.error
+  const error = anterior || (esNegativa(registrar.error) && enviado !== armado) ? null : registrar.error
   const conProblema = error instanceof ErrorApi ? error.variante : undefined
 
   return (

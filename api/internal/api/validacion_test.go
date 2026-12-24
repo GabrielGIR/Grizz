@@ -12,8 +12,7 @@ import (
 	"github.com/GabrielGIR/Grizz/api/internal/plataforma/web"
 )
 
-// El contrato real todavía no tiene ninguna ruta con cuerpo: se prueba con uno
-// de mentira.
+// Un contrato de mentira, para que este test no dependa de ningún endpoint.
 const contratoDePrueba = `
 openapi: 3.0.3
 info: { title: prueba, version: "1" }

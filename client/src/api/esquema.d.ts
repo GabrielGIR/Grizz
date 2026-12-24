@@ -1192,7 +1192,7 @@ export interface components {
         };
         Limites: {
             sucursales: number;
-            /** @description Sin contar al dueño. 0 es sin límite. */
+            /** @description Sin contar al dueño. 0 es sin límite, salvo que plan_efectivo sea null: sin un plan vigente no se suma a nadie. */
             usuarios: number;
         };
         PlanElegido: {

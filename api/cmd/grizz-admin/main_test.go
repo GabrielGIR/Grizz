@@ -1,9 +1,17 @@
 package main
 
 import (
+	"errors"
 	"io"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/GabrielGIR/Grizz/api/internal/administracion"
 )
 
 // Todos se rechazan antes de conectarse: si alguno llegara a la base, el error
@@ -23,6 +31,8 @@ func TestArgumentosMalEscritos(t *testing.T) {
 		{"activar-plan " + id + " pro 2027-01-31 -sucursales dos", "de 1 en adelante"},
 		{"activar-plan " + id + " pro 2027-01-31 2", "sobra"},
 		{"activar-plan " + id + " pro 2027-01-31 -extras 2", "extras"},
+		{"exportar " + id, "el archivo a crear"},
+		{"exportar 123 datos.zip", "no es un ID"},
 		{"avisar ya", "no lleva argumentos"},
 		{"purgar confirmar", "solo lleva -confirmar"},
 		{"purgar -confirmar " + id, "solo lleva -confirmar"},
@@ -32,6 +42,32 @@ func TestArgumentosMalEscritos(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), c.dice) {
 			t.Errorf("%q: error = %v, se esperaba que dijera %q", c.comando, err, c.dice)
 		}
+	}
+}
+
+// Un archivo que ya está no se pisa, y uno a medias no queda.
+func TestExportarElArchivo(t *testing.T) {
+	bd, err := pgxpool.New(t.Context(), "postgres://nadie@127.0.0.1:1/nada")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer bd.Close()
+	a := &administracion.Admin{BD: bd, Salida: io.Discard}
+	archivo := filepath.Join(t.TempDir(), "datos.zip")
+	if err := exportar(t.Context(), a, uuid.New(), archivo); err == nil {
+		t.Error("exportó sin base")
+	}
+	if _, err := os.Stat(archivo); !os.IsNotExist(err) {
+		t.Errorf("quedó el archivo a medias: %v", err)
+	}
+	if err := os.WriteFile(archivo, []byte("otro"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := exportar(t.Context(), a, uuid.New(), archivo); !os.IsExist(errors.Unwrap(err)) {
+		t.Errorf("error = %v", err)
+	}
+	if quedo, _ := os.ReadFile(archivo); string(quedo) != "otro" {
+		t.Errorf("pisó el archivo: %q", quedo)
 	}
 }
 

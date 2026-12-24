@@ -32,6 +32,8 @@ const uso = `Uso: grizz-admin <tarea>
   activar-plan <negocio_id> <basico|pro|avanzado> <vence AAAA-MM-DD> [-sucursales N]
       registra un pago. Vence es el último día pago, y N son las sucursales
       contratadas en total: por defecto, las que eligió el dueño
+  exportar <negocio_id> <archivo.zip>
+      guarda todos los datos de un negocio, sin el límite de tamaño de la app
   avisar
       manda un email a los dueños de las cuentas que están por borrarse
   purgar [-confirmar] [-cuentas archivo]
@@ -90,6 +92,15 @@ func correr(ctx context.Context, args []string, variable func(string) string, sa
 			return err
 		}
 		hacer = func(a *administracion.Admin) error { return a.ActivarPlan(ctx, pago) }
+	case "exportar":
+		if len(args) != 2 {
+			return errUso("exportar lleva el ID del negocio y el archivo a crear")
+		}
+		id, err := uuid.Parse(args[0])
+		if err != nil {
+			return fmt.Errorf("%q no es un ID", args[0])
+		}
+		hacer = func(a *administracion.Admin) error { return exportar(ctx, a, id, args[1]) }
 	case "avisar":
 		if len(args) != 0 {
 			return errUso("avisar no lleva argumentos")
@@ -127,6 +138,18 @@ func correr(ctx context.Context, args []string, variable func(string) string, sa
 	}
 	defer bd.Close()
 	return hacer(&administracion.Admin{BD: bd, Salida: salida, Ahora: time.Now()})
+}
+
+// exportar no pisa un archivo que ya esté, y si algo falla no deja uno a medias.
+func exportar(ctx context.Context, a *administracion.Admin, id uuid.UUID, archivo string) error {
+	f, err := os.OpenFile(archivo, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		return fmt.Errorf("crear el archivo: %w", err)
+	}
+	if err := errors.Join(a.Exportar(ctx, id, f), f.Close()); err != nil {
+		return errors.Join(err, os.Remove(archivo))
+	}
+	return nil
 }
 
 func migrar(ctx context.Context, variable func(string) string, salida io.Writer) error {

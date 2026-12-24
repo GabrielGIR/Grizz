@@ -1417,7 +1417,7 @@ components:
       required: [sucursales, usuarios]
       properties:
         sucursales: { type: integer }
-        usuarios: { type: integer, description: "Sin contar al dueño. 0 es sin límite." }
+        usuarios: { type: integer, description: "Sin contar al dueño. 0 es sin límite, salvo que plan_efectivo sea null: sin un plan vigente no se suma a nadie." }
     PlanElegido:
       type: object
       required: [plan, sucursales, elegido_en]

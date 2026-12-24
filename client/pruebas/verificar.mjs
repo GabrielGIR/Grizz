@@ -114,7 +114,15 @@ async function comoOtra(persona, sucursal = 'Centro') {
   negocio = (await pedir('GET', '/v1/me')).membresias[0].negocio.id
   const donde = (await pedir('GET', '/v1/sucursales')).find((s) => s.nombre === sucursal).id
   const buscar = async (codigo) => (await pedir('GET', `/v1/variantes?sucursal_id=${donde}&buscar=${codigo}`))[0]
-  return { pedir, donde, buscar, stock: async (codigo) => Number((await buscar(codigo)).stock) }
+  /** A product of its own, with stock in that branch: the cases run at once, and another one could be moving a shared one. */
+  const producto = async (nombre) => {
+    const sku = `${nombre.slice(0, 3).toUpperCase()}-${Date.now()}`
+    const categoria = (await pedir('GET', '/v1/categorias')).find((c) => c.nombre !== 'Accesorios') // "precios" raises those
+    const { variantes } = await pedir('POST', '/v1/productos', { nombre, categoria_id: categoria.id, unidad: 'unidad', atributos: [], variantes: [{ valores: [], sku, precio: '1500' }] })
+    await pedir('POST', '/v1/compras', { id: uuidv7(), sucursal_id: donde, lineas: [{ variante_id: variantes[0].id, cantidad: '20', costo_unitario: '900' }] })
+    return sku
+  }
+  return { pedir, donde, buscar, producto, stock: async (codigo) => Number((await buscar(codigo)).stock) }
 }
 
 /** The browser stops hearing the API's answers to this, though the API does receive and do it. */
@@ -509,7 +517,7 @@ const pruebas = {
   async mostrador(browser) {
     const v = await abrir(browser, 'mostrador', 'luz')
     const otra = await comoOtra('marta')
-    const codigo = 'ACE-4T'
+    const codigo = await otra.producto('Grasa de litio')
     // The screen was opened eleven minutes ago: an id made then would be refused.
     await v.page.clock.install({ time: Date.now() - 11 * 60_000 })
     await v.ir('/vender')
@@ -551,10 +559,10 @@ const pruebas = {
     const p = await otra.buscar(codigo)
     await otra.pedir('PUT', '/v1/precios', { precios: [{ variante_id: p.id, sucursal_id: otra.donde, precio: String(Number(p.precio) + 100) }] })
     await v.page.locator('.btn-cobrar').click()
-    await v.page.locator('.ticket [role=alert]').waitFor()
     await v.page.locator('.totales .total dd', { hasNotText: antes.toLocaleString('es-AR') }).waitFor()
     await listoParaCobrar(v)
-    v.ok('si cambió un precio lo dice y muestra el total nuevo', (await total()) === antes + 200, `${antes} → ${await total()}`)
+    v.ok('si cambió un precio muestra el total nuevo, y el pago lo acompaña', (await total()) === antes + 200, `${antes} → ${await total()}`)
+    v.ok('y sigue diciendo por qué no se cobró', (await v.page.locator('.ticket [role=alert]').count()) === 1)
     await v.page.locator('.btn-cobrar').click()
     await v.titulo(/Cobraste/)
     v.ok('y se cobra sin volver a cargar nada', true)
@@ -565,7 +573,7 @@ const pruebas = {
     const v = await abrir(browser, 'conexion', 'nahuel')
     const otra = await comoOtra('marta', 'Norte')
     await v.page.clock.install({ time: Date.now() - 60_000 })
-    const codigo = 'LAM-H4'
+    const codigo = await otra.producto('Fusible 10 A')
     await v.ir('/vender')
     await escanear(v, codigo)
     await v.boton('Efectivo').click()

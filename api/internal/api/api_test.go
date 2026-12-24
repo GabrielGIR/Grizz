@@ -1,6 +1,8 @@
 package api_test
 
 import (
+	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -118,6 +120,23 @@ func TestLosErroresDelPedidoEnEspanol(t *testing.T) {
 	r := l.dueno.espera(t, 400, "pedido_invalido", "POST", "/v1/ventas", con(venta(t, l.centro, "1"), "lineas", []objeto{}))
 	if r["detail"] != "lineas: no puede quedar vacío" {
 		t.Errorf("sin líneas: %q", r["detail"])
+	}
+}
+
+// El JSON de Go no distingue mayúsculas en los nombres: si el pedido se leyera de
+// nuevo después de validarlo, "ROL" pisaría a "rol" y se podría invitar a otro dueño
+// (ADR-0024).
+func TestUnCampoRepetidoNoEsquivaElContrato(t *testing.T) {
+	l := abrirLocal(t)
+	for _, campos := range []string{`"rol":"empleado","ROL":"dueno"`, `"ROL":"dueno","rol":"empleado"`, `"ROL":"dueno"`, `"rol":"dueno"`} {
+		cuerpo := json.RawMessage(fmt.Sprintf(`{"sucursal_id":%q,%s}`, l.centro, campos))
+		estado, resp := l.dueno.mandar(t, "POST", "/v1/invitaciones", cuerpo)
+		if i, _ := resp["invitacion"].(objeto); estado != 400 && (estado != 201 || i["rol"] != "empleado") {
+			t.Errorf("%s: %d %v", campos, estado, resp)
+		}
+	}
+	if n := l.base.Valor(t, `SELECT count(*) FROM invitaciones WHERE rol NOT IN ('empleado', 'encargado')`); n != "0" {
+		t.Errorf("quedaron %s invitaciones con otro rol", n)
 	}
 }
 
