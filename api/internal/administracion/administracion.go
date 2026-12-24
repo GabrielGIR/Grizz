@@ -30,7 +30,9 @@ var errNoExiste = errors.New("no hay ningún negocio con ese ID")
 type Admin struct {
 	BD     *pgxpool.Pool
 	Salida io.Writer // donde cuenta lo que va haciendo
-	Ahora  time.Time
+	// Cuentas recibe las que hay que borrar a mano en Auth0. En nil van a Salida.
+	Cuentas io.Writer
+	Ahora   time.Time
 }
 
 func (a *Admin) decir(formato string, args ...any) {

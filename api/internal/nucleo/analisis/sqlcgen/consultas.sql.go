@@ -524,10 +524,18 @@ WITH tasas AS (
     AND v.creado_en >= $5::timestamptz AND v.creado_en < $6::timestamptz
   UNION ALL
   SELECT (d.creado_en AT TIME ZONE $3::text)::date, l.producto_id, l.categoria_id,
-    0, round(dl.monto / (1 + l.alicuota_iva / 100), 2), -dl.cantidad * l.costo_unitario
+    -- El neto acumulado hasta esta devolución menos el de las anteriores: así, si se
+    -- devuelve todo en partes, los redondeos suman justo lo vendido.
+    0, round((antes.monto + dl.monto) / (1 + l.alicuota_iva / 100), 2) - round(antes.monto / (1 + l.alicuota_iva / 100), 2),
+    -dl.cantidad * l.costo_unitario
   FROM devoluciones d
   JOIN devolucion_lineas dl ON dl.negocio_id = d.negocio_id AND dl.devolucion_id = d.id
   JOIN venta_lineas l ON l.negocio_id = dl.negocio_id AND l.id = dl.venta_linea_id
+  CROSS JOIN LATERAL (
+    SELECT coalesce(sum(o.monto), 0) AS monto
+    FROM devolucion_lineas o JOIN devoluciones od ON od.negocio_id = o.negocio_id AND od.id = o.devolucion_id
+    WHERE o.negocio_id = dl.negocio_id AND o.venta_linea_id = dl.venta_linea_id AND od.numero < d.numero
+  ) AS antes
   WHERE d.negocio_id = $4
     AND d.creado_en >= $5::timestamptz AND d.creado_en < $6::timestamptz
 )

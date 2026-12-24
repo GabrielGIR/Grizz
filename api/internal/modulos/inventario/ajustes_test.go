@@ -1,6 +1,7 @@
 package inventario_test
 
 import (
+	"strings"
 	"sync"
 	"testing"
 
@@ -107,6 +108,31 @@ func TestRegistrarAjusteRechazos(t *testing.T) {
 	exigirProblema(t, "con la cuenta vencida", err, "solo_lectura")
 	d.stockEs(t, d.centro, d.s, "2.000 a 1000.0000")
 	d.RevisarStock(t)
+}
+
+// Contaron 25 cuando la app mostraba 28, pero mientras contaban se vendieron 3: no
+// falta nada, y restar 3 dejaría 22.
+func TestContarMientrasSeVende(t *testing.T) {
+	d := nuevoDeposito(t)
+	d.CargarStock(t, d.centro, d.s, "28", "1000")
+	visto := decimalDe("28")
+	conteo := d.nuevoAjuste(t, d.centro, d.s, "-3", "")
+	conteo.StockVisto = &visto
+	if err := d.vender(t.Context(), d.centro, "3", d.s); err != nil {
+		t.Fatal(err)
+	}
+	_, _, err := d.ajustar(t.Context(), d.encargado, conteo)
+	exigirProblema(t, "con el stock de antes", err, "stock_cambio")
+	if !strings.Contains(err.Error(), "de 28 a 25") {
+		t.Errorf("no dice qué cambió: %v", err)
+	}
+	d.stockEs(t, d.centro, d.s, "25.000 a 1000.0000")
+
+	visto = decimalDe("25")
+	if _, _, err := d.ajustar(t.Context(), d.encargado, conteo); err != nil {
+		t.Errorf("con el stock de ahora: %v", err)
+	}
+	d.stockEs(t, d.centro, d.s, "22.000 a 1000.0000")
 }
 
 // El primer pedido deja un costo y el reintento lo encuentra: igual tiene que

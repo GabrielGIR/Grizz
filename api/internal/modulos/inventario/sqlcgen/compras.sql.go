@@ -228,12 +228,12 @@ func (q *Queries) SacarCompraDelStock(ctx context.Context, arg SacarCompraDelSto
 	return err
 }
 
-const salioDespuesDeLaCompra = `-- name: SalioDespuesDeLaCompra :one
+const usadoDespuesDeLaCompra = `-- name: UsadoDespuesDeLaCompra :one
 SELECT EXISTS (
   SELECT FROM movimientos_stock m
   WHERE m.negocio_id = $1 AND m.sucursal_id = $2 AND m.variante_id = $3
     -- La anulación de otra compra no cuenta: se lleva justo lo que esa compra trajo.
-    AND m.cantidad < 0 AND m.tipo <> 'anulacion_compra'
+    AND (m.cantidad < 0 AND m.tipo <> 'anulacion_compra' OR m.tipo = 'ajuste')
     AND m.orden > (
       SELECT c.orden FROM movimientos_stock c
       WHERE c.negocio_id = m.negocio_id AND c.sucursal_id = m.sucursal_id AND c.variante_id = m.variante_id
@@ -242,17 +242,18 @@ SELECT EXISTS (
 )
 `
 
-type SalioDespuesDeLaCompraParams struct {
+type UsadoDespuesDeLaCompraParams struct {
 	NegocioID  uuid.UUID
 	SucursalID uuid.UUID
 	VarianteID uuid.UUID
 	CompraID   uuid.UUID
 }
 
-// Si de esta variante salió algo después de que entró la compra (RN-09). Va por
-// orden y no por fecha: es el orden real de los cambios (ADR-0013).
-func (q *Queries) SalioDespuesDeLaCompra(ctx context.Context, arg SalioDespuesDeLaCompraParams) (bool, error) {
-	row := q.db.QueryRow(ctx, salioDespuesDeLaCompra,
+// Si después de que entró la compra salió algo de esta variante, o entró al
+// promedio que dejó la compra: es lo que hace un ajuste (RN-09). Va por orden y no
+// por fecha: es el orden real de los cambios (ADR-0013).
+func (q *Queries) UsadoDespuesDeLaCompra(ctx context.Context, arg UsadoDespuesDeLaCompraParams) (bool, error) {
+	row := q.db.QueryRow(ctx, usadoDespuesDeLaCompra,
 		arg.NegocioID,
 		arg.SucursalID,
 		arg.VarianteID,

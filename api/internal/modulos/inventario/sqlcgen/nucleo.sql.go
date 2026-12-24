@@ -94,6 +94,26 @@ func (q *Queries) BloquearProductosDeVariantes(ctx context.Context, arg Bloquear
 	return err
 }
 
+const bloquearProductosParaReingresar = `-- name: BloquearProductosParaReingresar :exec
+SELECT FROM productos p
+WHERE p.negocio_id = $1
+  AND p.id IN (SELECT v.producto_id FROM variantes v WHERE v.negocio_id = $1 AND v.id = ANY($2::uuid[]))
+ORDER BY p.id
+FOR NO KEY UPDATE
+`
+
+type BloquearProductosParaReingresarParams struct {
+	NegocioID uuid.UUID
+	Variantes []uuid.UUID
+}
+
+// Como la anterior, pero deja desarchivarlos. Con FOR SHARE, dos devoluciones del
+// mismo producto a la vez se quedarían esperando entre sí.
+func (q *Queries) BloquearProductosParaReingresar(ctx context.Context, arg BloquearProductosParaReingresarParams) error {
+	_, err := q.db.Exec(ctx, bloquearProductosParaReingresar, arg.NegocioID, arg.Variantes)
+	return err
+}
+
 const copiarPrecios = `-- name: CopiarPrecios :exec
 INSERT INTO precios (negocio_id, sucursal_id, variante_id, precio)
 SELECT p.negocio_id, $1::uuid, p.variante_id, p.precio
@@ -109,6 +129,31 @@ type CopiarPreciosParams struct {
 
 func (q *Queries) CopiarPrecios(ctx context.Context, arg CopiarPreciosParams) error {
 	_, err := q.db.Exec(ctx, copiarPrecios, arg.Hacia, arg.NegocioID, arg.Desde)
+	return err
+}
+
+const desarchivar = `-- name: Desarchivar :exec
+WITH variantes_en_uso AS (
+  UPDATE variantes SET archivado_en = NULL
+  WHERE negocio_id = $1 AND id = ANY($2::uuid[]) AND archivado_en IS NOT NULL
+), productos_en_uso AS (
+  UPDATE productos SET archivado_en = NULL
+  WHERE negocio_id = $1 AND archivado_en IS NOT NULL
+    AND id IN (SELECT v.producto_id FROM variantes v WHERE v.negocio_id = $1 AND v.id = ANY($2::uuid[]))
+  RETURNING categoria_id
+)
+UPDATE categorias c SET archivado_en = NULL
+WHERE c.negocio_id = $1 AND c.id IN (SELECT pu.categoria_id FROM productos_en_uso pu)
+`
+
+type DesarchivarParams struct {
+	NegocioID uuid.UUID
+	Variantes []uuid.UUID
+}
+
+// La variante, su producto y su categoría, si alguno está archivado.
+func (q *Queries) Desarchivar(ctx context.Context, arg DesarchivarParams) error {
+	_, err := q.db.Exec(ctx, desarchivar, arg.NegocioID, arg.Variantes)
 	return err
 }
 
@@ -191,6 +236,35 @@ func (q *Queries) NombresDeProductos(ctx context.Context, arg NombresDeProductos
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const variantesConStock = `-- name: VariantesConStock :many
+SELECT variante_id FROM stock WHERE negocio_id = $1 AND sucursal_id = $2 AND cantidad > 0
+`
+
+type VariantesConStockParams struct {
+	NegocioID  uuid.UUID
+	SucursalID uuid.UUID
+}
+
+func (q *Queries) VariantesConStock(ctx context.Context, arg VariantesConStockParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, variantesConStock, arg.NegocioID, arg.SucursalID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var variante_id uuid.UUID
+		if err := rows.Scan(&variante_id); err != nil {
+			return nil, err
+		}
+		items = append(items, variante_id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

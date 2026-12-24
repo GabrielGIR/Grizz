@@ -5,6 +5,7 @@ package peticion
 import (
 	"context"
 	"log/slog"
+	"slices"
 )
 
 // Las claves del contexto son tipos propios y no strings, para que no choquen
@@ -37,10 +38,20 @@ func ConDatos(ctx context.Context) (context.Context, *Datos) {
 	return context.WithValue(ctx, claveDatos{}, d), d
 }
 
-// Anotar agrega un dato a la línea de log del request. Sin ConDatos no hace nada.
+// Anotar agrega un dato a la línea de log del request, una sola vez: un request
+// puede abrir más de una transacción. Sin ConDatos no hace nada.
 func Anotar(ctx context.Context, clave, valor string) {
-	if d, ok := ctx.Value(claveDatos{}).(*Datos); ok {
-		d.campos = append(d.campos, slog.String(clave, valor))
+	d, ok := ctx.Value(claveDatos{}).(*Datos)
+	if !ok {
+		return
+	}
+	dato := slog.String(clave, valor)
+	repetido := slices.ContainsFunc(d.campos, func(c any) bool {
+		a, esAtributo := c.(slog.Attr)
+		return esAtributo && a.Equal(dato)
+	})
+	if !repetido {
+		d.campos = append(d.campos, dato)
 	}
 }
 

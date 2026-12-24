@@ -3,6 +3,7 @@ package ids
 
 import (
 	"encoding/binary"
+	"fmt"
 	"net/http"
 	"time"
 
@@ -18,6 +19,19 @@ var (
 	errVersion = problema.Nuevo(http.StatusUnprocessableEntity, "id_invalido", "el ID tiene que ser un UUID versión 7")
 	errReloj   = problema.Nuevo(http.StatusUnprocessableEntity, "reloj_corrido", "la hora de tu dispositivo está corrida: corregila y probá de nuevo")
 )
+
+// Nuevo es el ID de algo que se está creando: el que propuso el cliente, si vale,
+// o uno generado acá.
+func Nuevo(pedido *uuid.UUID, ahora time.Time) (uuid.UUID, error) {
+	if pedido != nil {
+		return *pedido, Validar(*pedido, ahora)
+	}
+	id, err := uuid.NewV7()
+	if err != nil {
+		return id, fmt.Errorf("generar el ID: %w", err)
+	}
+	return id, nil
+}
 
 // Validar rechaza los IDs que no son UUID v7 o que traen una hora a más de 10
 // minutos de ahora. Un UUID v7 empieza con la hora de quien lo generó, y un

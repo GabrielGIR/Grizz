@@ -58,8 +58,9 @@ func textoLeeme(lista []archivo, a acceso.Actor) string {
 	var t strings.Builder
 	fmt.Fprintf(&t, `Datos de tu negocio en Grizz, exportados el %s.
 
-Cada archivo .csv es una tabla y se abre con cualquier planilla. En Excel, usá
-Datos > Desde texto/CSV, con la coma como separador y el punto como decimal.
+Cada archivo .csv es una tabla. Están escritos como los espera un Excel en español:
+las columnas separadas con punto y coma, y los decimales con coma. Si al abrir uno
+ves todo en una sola columna, usá Datos > Desde texto/CSV y elegí esos separadores.
 
 `, a.Ahora.In(a.Zona).Format("02/01/2006 15:04"))
 	for _, f := range lista {
@@ -97,6 +98,9 @@ func escribirCSV(ctx context.Context, tx pgx.Tx, destino io.Writer, f archivo) e
 		return err
 	}
 	w := csv.NewWriter(destino)
+	// El separador de un Excel en español. Con coma, un texto con punto y coma se
+	// partiría en dos celdas, y la segunda podría ser una fórmula (CU-23).
+	w.Comma = ';'
 	columnas := filas.FieldDescriptions()
 	fila := make([]string, len(columnas)) // se reusa: csv la copia al escribir
 	for i, c := range columnas {
@@ -129,8 +133,9 @@ func celda(tipos *pgtype.Map, c pgconn.FieldDescription, crudo []byte) (string, 
 		return "", nil // NULL
 	}
 	switch c.DataTypeOID {
-	case pgtype.Int4OID, pgtype.Int8OID, pgtype.NumericOID:
-		return string(crudo), nil // un -5 es un número, no una fórmula
+	case pgtype.Int4OID, pgtype.Int8OID, pgtype.NumericOID: // un -5 es un número, no una fórmula
+		// Con coma: en un Excel en español, "1.500" (un kilo y medio) son mil quinientos.
+		return strings.Replace(string(crudo), ".", ",", 1), nil
 	case pgtype.BoolOID:
 		if string(crudo) == "t" {
 			return "sí", nil

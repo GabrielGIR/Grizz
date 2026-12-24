@@ -194,8 +194,8 @@ func (m *Manejador) AnularCompra(ctx context.Context, r contrato.AnularCompraReq
 }
 
 // sacarCompraDelStock deja el stock y el costo promedio como si la compra no
-// hubiera existido. Solo se puede si después no salió nada: lo que salió se llevó
-// el promedio de ese momento, y la cuenta daría cualquier cosa (ADR-0013).
+// hubiera existido. Solo se puede si después nada usó el promedio que dejó: ni una
+// salida ni un ajuste. Si no, la cuenta daría cualquier cosa (ADR-0013).
 //
 // Es lo único que cambia el stock sin pasar por aplicar: ahí lo que sale, sale al
 // promedio, y acá sale a lo que se pagó.
@@ -215,15 +215,15 @@ func sacarCompraDelStock(ctx context.Context, tx pgx.Tx, a acceso.Actor, sucursa
 		if err != nil {
 			return fmt.Errorf("bloquear el stock: %w", err)
 		}
-		salio, err := q.SalioDespuesDeLaCompra(ctx, sqlcgen.SalioDespuesDeLaCompraParams{
+		usado, err := q.UsadoDespuesDeLaCompra(ctx, sqlcgen.UsadoDespuesDeLaCompraParams{
 			NegocioID: a.NegocioID, SucursalID: sucursalID, VarianteID: l.VarianteID, CompraID: compraID,
 		})
 		if err != nil {
-			return fmt.Errorf("buscar salidas después de la compra: %w", err)
+			return fmt.Errorf("buscar qué pasó después de la compra: %w", err)
 		}
-		if salio {
+		if usado {
 			return errCompraConSalidas.ConVariante(l.VarianteID).ConDetalle(fmt.Sprintf(
-				"después de esta compra ya salió mercadería de %s: registrá un ajuste en vez de anularla", describir(l.Nombre, l.Valores)))
+				"después de esta compra se vendió, se movió o se ajustó %s: registrá un ajuste en vez de anularla", describir(l.Nombre, l.Valores)))
 		}
 		err = q.SacarCompraDelStock(ctx, sqlcgen.SacarCompraDelStockParams{
 			NegocioID: a.NegocioID, SucursalID: sucursalID, VarianteID: l.VarianteID, Sale: l.Cantidad, Costo: l.CostoUnitario,

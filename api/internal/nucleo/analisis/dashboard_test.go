@@ -177,6 +177,22 @@ func TestLosProductosSumanElResumen(t *testing.T) {
 	}
 }
 
+// Tres unidades por $99,99 con IVA son $82,64 sin IVA. Devueltas de a una, $33,33
+// cada vez, el neto de cada devolución da $27,55: sumarían $82,65 y quedaría un
+// centavo perdido en una venta que ya no existe.
+func TestDevolverEnPartesNoDejaCentavos(t *testing.T) {
+	base, m := montar(t)
+	n := abrir(t, base, "2025-01-10")
+	v := n.vender(t, "2025-02-10 10:00", pagos{"efectivo": "99.99"}, linea{n.CrearProducto(t, "Casco"), "3", "99.99", "21", "10"})
+	n.devolver(t, "2025-02-11 10:00", "efectivo", v, 0, "1", "33.33")
+	n.devolver(t, "2025-02-12 10:00", "efectivo", v, 0, "1", "33.33")
+	// La última, en otro mes: cada mes tiene lo suyo y entre los dos cierran.
+	n.devolver(t, "2025-03-01 10:00", "efectivo", v, 0, "1", "33.33")
+
+	comparar(t, "febrero", cuenta(n.dashboard(t, m, "2025-02", "pesos").Resumen), "82.64 - 55.09 - 10 - 0 = 17.55 (63.7%)")
+	comparar(t, "marzo", cuenta(n.dashboard(t, m, "2025-03", "pesos").Resumen), "0 - 27.55 - -10 - 0 = -17.55 (sin margen)")
+}
+
 func TestMesesDelDashboard(t *testing.T) {
 	base, m := montar(t)
 	n := abrir(t, base, "2025-03-10")

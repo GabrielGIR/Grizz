@@ -140,9 +140,18 @@ func (m *Manejador) Descontar(ctx context.Context, tx pgx.Tx, a acceso.Actor, su
 	return costos, nil
 }
 
-// Reingresar devuelve mercadería al stock, al costo con el que salió.
+// Reingresar devuelve mercadería al stock, al costo con el que salió. Si el
+// producto se había archivado, vuelve a estar en uso: archivado, su stock no se
+// vería en ningún lado.
 func (m *Manejador) Reingresar(ctx context.Context, tx pgx.Tx, a acceso.Actor, sucursalID, documentoID uuid.UUID, tipo string, entradas []ventas.Entrada) error {
 	entradas = slices.SortedFunc(slices.Values(entradas), func(x, y ventas.Entrada) int { return enOrden(x.VarianteID, y.VarianteID) })
+	variantes := make([]uuid.UUID, len(entradas))
+	for i, e := range entradas {
+		variantes[i] = e.VarianteID
+	}
+	if err := desarchivar(ctx, tx, a.NegocioID, variantes); err != nil {
+		return err
+	}
 	for _, e := range entradas {
 		_, err := aplicar(ctx, tx, a, movimiento{
 			Tipo: tipo, DocumentoID: documentoID, SucursalID: sucursalID, VarianteID: e.VarianteID,
@@ -151,6 +160,19 @@ func (m *Manejador) Reingresar(ctx context.Context, tx pgx.Tx, a acceso.Actor, s
 		if err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+// desarchivar vuelve a poner en uso lo que tiene stock otra vez. Primero bloquea los
+// productos: así, si alguien los está archivando, espera y ve cómo quedaron.
+func desarchivar(ctx context.Context, tx pgx.Tx, negocioID uuid.UUID, variantes []uuid.UUID) error {
+	q := sqlcgen.New(tx)
+	if err := q.BloquearProductosParaReingresar(ctx, sqlcgen.BloquearProductosParaReingresarParams{NegocioID: negocioID, Variantes: variantes}); err != nil {
+		return fmt.Errorf("bloquear los productos: %w", err)
+	}
+	if err := q.Desarchivar(ctx, sqlcgen.DesarchivarParams{NegocioID: negocioID, Variantes: variantes}); err != nil {
+		return fmt.Errorf("desarchivar los productos: %w", err)
 	}
 	return nil
 }

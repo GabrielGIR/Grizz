@@ -23,8 +23,9 @@ var (
 	// (id) DO NOTHING no insertó: otro request igual llegó primero.
 	ErrRepetido = problema.Nuevo(http.StatusConflict, "id_en_uso", "ese ID ya está en uso")
 
-	errOtroContenido = problema.Nuevo(http.StatusUnprocessableEntity, "id_con_otro_contenido",
-		"ya existe un documento con este ID y otro contenido")
+	// ErrOtroContenido: ese ID ya se usó, para un pedido distinto o de otra persona.
+	ErrOtroContenido = problema.Nuevo(http.StatusUnprocessableEntity, "id_con_otro_contenido",
+		"esto ya se había registrado, con otros datos: fijate en la lista antes de cargarlo de nuevo")
 )
 
 // Documento dice cómo se busca, se crea y se lee un documento (una venta, una
@@ -44,25 +45,25 @@ type Documento[T any] struct {
 //
 // nuevo dice si lo creó este pedido (201) o ya estaba (200).
 func CrearDocumento[T any](ctx context.Context, g *Guardia, negocioID, id uuid.UUID, pedido any, d Documento[T]) (doc T, nuevo bool, err error) {
-	hash, err := hashDe(pedido)
-	if err != nil {
-		return doc, false, err
-	}
-
 	// Primero se busca. Un reintento tiene que devolver lo registrado aunque
 	// desde entonces haya cambiado un precio o se haya acabado el stock.
-	leerExistente := func(tx pgx.Tx, a Actor) error {
+	var hash []byte
+	leerExistente := func(tx pgx.Tx, a Actor) (err error) {
+		if hash, err = hashDe(a, pedido); err != nil {
+			return err
+		}
 		anterior, err := d.Hash(ctx, tx)
 		if err != nil {
 			return err
 		}
 		if !bytes.Equal(anterior, hash) {
-			return errOtroContenido
+			return ErrOtroContenido
 		}
 		doc, err = d.Leer(ctx, tx, a)
 		return err
 	}
 
+	creando := false
 	err = g.Escribir(ctx, negocioID, func(tx pgx.Tx, a Actor) error {
 		err := leerExistente(tx, a)
 		if !errors.Is(err, pgx.ErrNoRows) {
@@ -71,6 +72,7 @@ func CrearDocumento[T any](ctx context.Context, g *Guardia, negocioID, id uuid.U
 		if err := ids.Validar(id, time.Now()); err != nil {
 			return err
 		}
+		creando = true
 		if err := d.Crear(ctx, tx, a, hash); err != nil {
 			return err
 		}
@@ -78,15 +80,17 @@ func CrearDocumento[T any](ctx context.Context, g *Guardia, negocioID, id uuid.U
 		doc, err = d.Leer(ctx, tx, a)
 		return err
 	})
-	if !errors.Is(err, ErrRepetido) {
-		return doc, nuevo && err == nil, err
+	if err == nil || !creando {
+		return doc, nuevo, err
 	}
 
-	// Dos pedidos iguales a la vez: este perdió. Lo que hizo ya se deshizo, así
-	// que no gastó un número ni descontó stock. El otro ya terminó.
-	err = g.Leer(ctx, negocioID, leerExistente)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return doc, false, ErrRepetido // el ID es de otro negocio
+	// Puede ser el mismo pedido mandado dos veces a la vez, y que este haya
+	// perdido: la venta falla por falta de stock porque la otra se llevó lo último.
+	// Decir que falló sería mentira, así que se devuelve lo que registró el otro.
+	// Lo que hizo este ya se deshizo: no gastó un número ni movió stock.
+	existente := g.Leer(ctx, negocioID, leerExistente)
+	if existente == nil || errors.Is(err, ErrRepetido) && !errors.Is(existente, pgx.ErrNoRows) {
+		return doc, false, existente
 	}
 	return doc, false, err
 }
@@ -108,8 +112,14 @@ func Comprobante(sucursal int32, numero int64) string {
 
 // hashDe resume un pedido ya interpretado, no su texto: así no importan los
 // espacios ni el orden de los campos.
-func hashDe(pedido any) ([]byte, error) {
-	texto, err := json.Marshal(pedido)
+//
+// Incluye quién lo manda. Si no, un encargado podría repetir la compra del dueño
+// probando costos, hasta que uno le conteste que coincide.
+func hashDe(a Actor, pedido any) ([]byte, error) {
+	texto, err := json.Marshal(struct {
+		Usuario uuid.UUID
+		Pedido  any
+	}{a.UsuarioID, pedido})
 	if err != nil {
 		return nil, fmt.Errorf("resumir el pedido: %w", err)
 	}

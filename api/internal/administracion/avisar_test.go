@@ -25,7 +25,7 @@ func (b *buzon) enviar(_ context.Context, e administracion.Email) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if e.Para == b.rechaza {
-		return errors.New("casilla llena")
+		return errors.New("554 casilla llena: " + e.Para) // un servidor de verdad nombra al destinatario
 	}
 	b.recibido = append(b.recibido, e)
 	return nil
@@ -104,6 +104,9 @@ func TestUnEnvioFallidoNoFrenaALosDemas(t *testing.T) {
 	err := a.Avisar(t.Context(), b.enviar, todos...)
 	if err == nil || !strings.Contains(err.Error(), falla.ID.String()) || !strings.Contains(err.Error(), "casilla llena") {
 		t.Errorf("error = %v: no dice cuál falló", err)
+	}
+	if err != nil && strings.Contains(err.Error(), falla.Dueno.Email) {
+		t.Errorf("el error termina en un log y tiene el email del dueño: %v", err)
 	}
 	if len(b.recibido) != 2 {
 		t.Errorf("mandó %d emails, se esperaban los otros 2", len(b.recibido))

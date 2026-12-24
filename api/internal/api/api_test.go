@@ -1,6 +1,7 @@
 package api_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -72,6 +73,52 @@ func TestLoQueLaBaseNoAcepta(t *testing.T) {
 	l.base.Ejecutar(t, `UPDATE stock SET cantidad = 999999999 WHERE sucursal_id = $1 AND variante_id = $2`, l.centro, l.s())
 	l.dueno.espera(t, 422, "numero_muy_grande", "POST", "/v1/ajustes", objeto{
 		"id": dbtest.NuevoID(t), "sucursal_id": l.centro, "variante_id": l.s(), "cantidad": "999999999", "motivo": "conteo"})
+}
+
+// Lo que se pega desde Word o una web trae a veces un espacio que no se corta: se
+// ve vacío, pero no es un espacio común.
+func TestUnTextoQueSeVeVacio(t *testing.T) {
+	l := abrirLocal(t)
+	const vacio = "\u00a0 \u2003"
+	for _, c := range []struct {
+		metodo, ruta string
+		cuerpo       objeto
+	}{
+		{"POST", "/v1/categorias", objeto{"nombre": vacio}},
+		{"POST", "/v1/proveedores", objeto{"nombre": vacio}},
+		{"POST", "/v1/gasto-categorias", objeto{"nombre": vacio}},
+		{"POST", "/v1/sucursales", objeto{"nombre": vacio}},
+		{"PATCH", "/v1/productos/" + l.casco.ID.String(), objeto{"nombre": vacio}},
+		{"PATCH", "/v1/productos/" + l.casco.ID.String(), objeto{"atributos": []string{vacio}}},
+		{"POST", "/v1/promociones", objeto{"nombre": vacio, "tipo": "porcentaje", "porcentaje": "10"}},
+		{"POST", "/v1/ventas/" + uuid.NewString() + "/anular", objeto{"motivo": vacio}},
+	} {
+		l.dueno.espera(t, 400, "pedido_invalido", c.metodo, c.ruta, c.cuerpo)
+	}
+	l.dueno.espera(t, 201, "", "POST", "/v1/categorias", objeto{"nombre": "¿?"})
+}
+
+// Lo que sale en detail lo lee una persona.
+func TestLosErroresDelPedidoEnEspanol(t *testing.T) {
+	l := abrirLocal(t)
+	for _, c := range []struct {
+		cuerpo  objeto
+		detalle string
+	}{
+		{objeto{}, "nombre: falta completarlo"},
+		{objeto{"nombre": ""}, "nombre: no puede quedar vacío"},
+		{objeto{"nombre": "   "}, "nombre: no es un valor válido"},
+		{objeto{"nombre": strings.Repeat("a", 121)}, "nombre: puede tener hasta 120 caracteres"},
+		{objeto{"nombre": 5}, "nombre: no es un valor válido"},
+	} {
+		if r := l.dueno.espera(t, 400, "pedido_invalido", "POST", "/v1/categorias", c.cuerpo); r["detail"] != c.detalle {
+			t.Errorf("%v: %q, se esperaba %q", c.cuerpo, r["detail"], c.detalle)
+		}
+	}
+	r := l.dueno.espera(t, 400, "pedido_invalido", "POST", "/v1/ventas", con(venta(t, l.centro, "1"), "lineas", []objeto{}))
+	if r["detail"] != "lineas: no puede quedar vacío" {
+		t.Errorf("sin líneas: %q", r["detail"])
+	}
 }
 
 // La base caída no puede tirar la API ni contarle al cliente cómo se conecta.

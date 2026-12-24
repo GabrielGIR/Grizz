@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -25,6 +26,7 @@ var (
 		"este producto todavía no tiene un costo en esta sucursal: registrá una compra")
 	errAjusteFaltaElCosto = problema.Nuevo(http.StatusUnprocessableEntity, "falta_costo",
 		"este producto todavía no tiene un costo en esta sucursal: indicá cuánto te costó cada uno")
+	errAjusteStockCambio  = problema.Nuevo(http.StatusConflict, "stock_cambio", "el stock cambió mientras contabas")
 	errAjusteSobraElCosto = problema.Nuevo(http.StatusUnprocessableEntity, "costo_de_mas",
 		"el costo va solo si entra mercadería de un producto que nunca tuvo uno: para sumar a un costo nuevo, registrá una compra")
 )
@@ -80,6 +82,10 @@ func (m *Manejador) crearAjuste(ctx context.Context, tx pgx.Tx, a acceso.Actor, 
 		return fmt.Errorf("bloquear el stock: %w", err)
 	}
 	stock := filas[0]
+	if pedido.StockVisto != nil && !pedido.StockVisto.Equal(stock.Cantidad) {
+		return errAjusteStockCambio.ConVariante(pedido.VarianteId).ConDetalle(fmt.Sprintf(
+			"mientras contabas, el stock pasó de %s a %s: fijate si lo que contaste ya lo tiene en cuenta", enTexto(*pedido.StockVisto), enTexto(stock.Cantidad)))
+	}
 	costo := stock.CostoPromedio
 	if pedido.CostoUnitario != nil {
 		costo = *pedido.CostoUnitario
@@ -146,6 +152,9 @@ func leerAjuste(ctx context.Context, tx pgx.Tx, a acceso.Actor, id uuid.UUID) (c
 	}
 	return mostrarAjuste(f), nil
 }
+
+// enTexto escribe una cantidad para una persona: 1,5 y no 1.500.
+func enTexto(cantidad decimal.Decimal) string { return strings.Replace(cantidad.String(), ".", ",", 1) }
 
 // mostrarAjuste no incluye el costo: el contrato no lo tiene, para nadie.
 func mostrarAjuste(f sqlcgen.VerAjusteRow) contrato.Ajuste {

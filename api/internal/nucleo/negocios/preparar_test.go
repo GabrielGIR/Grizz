@@ -29,6 +29,12 @@ func (mercaderia) HayStock(ctx context.Context, tx pgx.Tx, negocioID, sucursalID
 	return hay, err
 }
 
+func (mercaderia) VolverAUsar(ctx context.Context, tx pgx.Tx, negocioID, sucursalID uuid.UUID) error {
+	_, err := tx.Exec(ctx, `UPDATE productos SET archivado_en = NULL WHERE negocio_id = $1 AND id IN (SELECT v.producto_id
+		FROM variantes v JOIN stock s ON s.variante_id = v.id WHERE s.sucursal_id = $2 AND s.cantidad > 0)`, negocioID, sucursalID)
+	return err
+}
+
 func (mercaderia) CopiarPrecios(ctx context.Context, tx pgx.Tx, negocioID, desde, hacia uuid.UUID) error {
 	_, err := tx.Exec(ctx, `INSERT INTO precios (negocio_id, sucursal_id, variante_id, precio)
 		SELECT negocio_id, $3, variante_id, precio FROM precios WHERE negocio_id = $1 AND sucursal_id = $2`, negocioID, desde, hacia)

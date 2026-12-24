@@ -94,7 +94,9 @@ func (a *Admin) avisarA(ctx context.Context, enviar Enviar, id uuid.UUID) (avisa
 			return err
 		}
 		if err := enviar(ctx, e); err != nil {
-			return fmt.Errorf("mandar el email: %w", err)
+			// El servidor puede nombrar al destinatario, y esto termina en un log. No se
+			// envuelve con %w: el original también lo tiene.
+			return fmt.Errorf("mandar el email: %s", strings.ReplaceAll(err.Error(), para, "(el dueño)"))
 		}
 		if err := q.MarcarAviso(ctx, sqlcgen.MarcarAvisoParams{ID: id, Ahora: a.Ahora}); err != nil {
 			return fmt.Errorf("anotar el aviso: %w", err)

@@ -70,7 +70,9 @@ func leer(t *testing.T, texto string) (columnas []string, filas []map[string]str
 	if !ok {
 		t.Fatal("le falta el BOM: Excel mostraría mal los acentos")
 	}
-	todo, err := csv.NewReader(strings.NewReader(texto)).ReadAll()
+	lector := csv.NewReader(strings.NewReader(texto))
+	lector.Comma = ';'
+	todo, err := lector.ReadAll()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -134,9 +136,10 @@ func TestExportarDatos(t *testing.T) {
 			"fecha":       "2026-10-31", // en UTC ya es noviembre
 			"hora":        "23:30",
 			"sucursal":    "Centro", "vendedor": "Persona de prueba", "producto": "Casco integral · M",
-			"cantidad": "2.000", "precio_lista": "1500.00", "precio_cobrado": "1350.00", "promocion": "Liquidación",
-			"importe": "2700.00", "descuento_medio_pago": "0.00", "total": "2700.00",
-			"costo_unitario": "900.5000", "costo_total": "1801.00", "anulada": "no",
+			// Con coma, como los entiende un Excel en español.
+			"cantidad": "2,000", "precio_lista": "1500,00", "precio_cobrado": "1350,00", "promocion": "Liquidación",
+			"importe": "2700,00", "descuento_medio_pago": "0,00", "total": "2700,00",
+			"costo_unitario": "900,5000", "costo_total": "1801,00", "anulada": "no",
 		} {
 			if filas[0][columna] != valor {
 				t.Errorf("%s = %q, se esperaba %q", columna, filas[0][columna], valor)
@@ -285,6 +288,7 @@ func TestLasFormulasSeDesactivan(t *testing.T) {
 	negociotest.Llenar(t, base, n) // tiene un ajuste de -2
 	formula := `=HYPERLINK("http://malo.example","Ver")`
 	n.CrearProducto(t, formula, "-XL")
+	n.CrearProducto(t, "Casco;=1+1") // el separador no puede partir el texto en dos celdas
 
 	zip, err := exportar(t, base, n.Dueno, n.ID)
 	if err != nil {
@@ -293,10 +297,13 @@ func TestLasFormulasSeDesactivan(t *testing.T) {
 	if _, filas := leer(t, zip["productos.csv"]); filas[1]["nombre"] != "'"+formula {
 		t.Errorf("el nombre salió %q", filas[1]["nombre"])
 	}
+	if !strings.Contains(zip["productos.csv"], `;"Casco;=1+1";`) {
+		t.Error("un punto y coma adentro de un nombre sale sin comillas")
+	}
 	if _, filas := leer(t, zip["variantes.csv"]); filas[1]["valores"] != "'-XL" {
 		t.Errorf("el talle salió %q", filas[1]["valores"])
 	}
-	if _, filas := leer(t, zip["ajustes.csv"]); filas[0]["cantidad"] != "-2.000" {
+	if _, filas := leer(t, zip["ajustes.csv"]); filas[0]["cantidad"] != "-2,000" {
 		t.Errorf("la cantidad salió %q: un número no se toca", filas[0]["cantidad"])
 	}
 }

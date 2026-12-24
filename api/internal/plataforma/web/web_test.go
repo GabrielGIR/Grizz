@@ -72,6 +72,7 @@ func TestEncadenarRespetaElOrden(t *testing.T) {
 func TestRegistrar(t *testing.T) {
 	h := Registrar(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		peticion.Anotar(r.Context(), "negocio_id", "n-1")
+		peticion.Anotar(r.Context(), "negocio_id", "n-1") // otra transacción del mismo request
 		w.WriteHeader(http.StatusCreated)
 	}))
 	_, log := atender(t, h, "cuerpo privado")

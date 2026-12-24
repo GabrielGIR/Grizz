@@ -135,10 +135,11 @@ func TestReintentarUnaCompra(t *testing.T) {
 	otroContenido.Lineas = []contrato.CompraLineaNueva{comprado(d.s, "11", "1000")}
 	_, _, err := d.comprar(t.Context(), d.encargado, otroContenido)
 	exigirProblema(t, "el mismo ID con otra cantidad", err, "id_con_otro_contenido")
-	_, _, err = d.comprar(t.Context(), d.empleado, pedido)
-	exigirProblema(t, "un empleado con el ID de una que existe", err, "rol_no_permitido")
-	_, _, err = d.comprar(t.Context(), d.encargadoNorte, pedido)
-	exigirProblema(t, "el encargado de otra sucursal con ese ID", err, "otra_sucursal")
+	// Otra persona recibe siempre lo mismo, coincida o no: no se entera de nada.
+	for _, otra := range []auth.Identidad{d.empleado, d.encargadoNorte, d.Dueno} {
+		_, _, err = d.comprar(t.Context(), otra, pedido)
+		exigirProblema(t, "otra persona con ese ID", err, "id_con_otro_contenido")
+	}
 	ajeno := nuevoDeposito(t)
 	pedido.SucursalId, pedido.Lineas = ajeno.centro, []contrato.CompraLineaNueva{comprado(ajeno.s, "10", "1000")}
 	_, _, err = ajeno.comprar(t.Context(), ajeno.Dueno, pedido)
@@ -284,10 +285,15 @@ func TestAnularCompraConSalidas(t *testing.T) {
 	}
 	d.stockEs(t, d.centro, d.s, "1.000 a 1000.0002") // el redondeo del promedio
 
-	// Un ajuste y una transferencia también son salidas.
+	// Un ajuste y una transferencia también son salidas. Y un ajuste que suma entra
+	// al promedio que dejó la compra: con ese adentro, sacarla daría un costo falso.
 	for nombre, sacar := range map[string]func() error{
 		"un ajuste": func() error {
 			_, _, err := d.ajustar(t.Context(), d.Dueno, d.nuevoAjuste(t, d.centro, d.m2, "-1", ""))
+			return err
+		},
+		"un ajuste que suma": func() error {
+			_, _, err := d.ajustar(t.Context(), d.Dueno, d.nuevoAjuste(t, d.centro, d.m2, "1", ""))
 			return err
 		},
 		"una transferencia": func() error {

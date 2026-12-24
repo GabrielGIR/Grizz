@@ -35,17 +35,20 @@ jobs:
           SMTP_CLAVE: ${{ secrets.SMTP_CLAVE }}
           EMAIL_REMITENTE: ${{ vars.EMAIL_REMITENTE }}
       - name: Purgar
-        run: /tmp/grizz-admin purgar -confirmar | tee /tmp/purga.txt
-        shell: bash # con pipefail: un error de la purga no lo tapa tee
-      - uses: aws-actions/configure-aws-credentials@v6
+        run: /tmp/grizz-admin purgar -confirmar -cuentas /tmp/cuentas.txt
+      # Aunque la purga haya fallado por la mitad: esas cuentas ya no están en la
+      # base y no hay otro lugar de donde sacarlas (ADR-0027).
+      - if: ${{ !cancelled() }}
+        uses: aws-actions/configure-aws-credentials@v6
         with:
           role-to-assume: arn:aws:iam::${{ vars.AWS_CUENTA }}:role/grizz-github-tareas
           aws-region: sa-east-1
-      # El resumen dice qué cuentas quedan para borrar a mano en Auth0 (ADR-0027).
-      - name: Mandar el resumen y avisar que corrió
+      - name: Mandar por email las cuentas para borrar en Auth0
+        if: ${{ !cancelled() }}
         run: |
-          if grep -q Auth0 /tmp/purga.txt; then
+          if [ -s /tmp/cuentas.txt ]; then
             aws sns publish --topic-arn "arn:aws:sns:sa-east-1:${{ vars.AWS_CUENTA }}:grizz-avisos" \
-              --subject "Grizz: cuentas para borrar en Auth0" --message file:///tmp/purga.txt
+              --subject "Grizz: cuentas para borrar en Auth0" --message file:///tmp/cuentas.txt
           fi
-          aws cloudwatch put-metric-data --namespace Grizz --metric-name PurgaOk --value 1
+      - name: Avisar que corrió
+        run: aws cloudwatch put-metric-data --namespace Grizz --metric-name PurgaOk --value 1

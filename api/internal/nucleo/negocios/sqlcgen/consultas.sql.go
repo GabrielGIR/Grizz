@@ -742,6 +742,22 @@ func (q *Queries) VerSucursal(ctx context.Context, arg VerSucursalParams) (VerSu
 	return i, err
 }
 
+const yaCreoEste = `-- name: YaCreoEste :one
+SELECT EXISTS (SELECT FROM membresias WHERE usuario_id = $1 AND negocio_id = $2 AND rol = 'dueno')
+`
+
+type YaCreoEsteParams struct {
+	UsuarioID uuid.UUID
+	NegocioID uuid.UUID
+}
+
+func (q *Queries) YaCreoEste(ctx context.Context, arg YaCreoEsteParams) (bool, error) {
+	row := q.db.QueryRow(ctx, yaCreoEste, arg.UsuarioID, arg.NegocioID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const yaCreoOtro = `-- name: YaCreoOtro :one
 SELECT EXISTS (SELECT FROM membresias WHERE usuario_id = $1 AND rol = 'dueno')
 `

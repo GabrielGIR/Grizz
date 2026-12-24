@@ -10,6 +10,9 @@ SELECT now()::timestamptz AS ahora FROM usuarios WHERE id = $1 FOR NO KEY UPDATE
 -- todas sus membresías, también las dadas de baja.
 SELECT EXISTS (SELECT FROM membresias WHERE usuario_id = $1 AND rol = 'dueno');
 
+-- name: YaCreoEste :one
+SELECT EXISTS (SELECT FROM membresias WHERE usuario_id = $1 AND negocio_id = $2 AND rol = 'dueno');
+
 -- name: CrearNegocio :exec
 INSERT INTO negocios (id, nombre, zona_horaria, condicion_iva, prueba_hasta, creado_por)
 VALUES ($1, $2, $3, $4, $5, $6);

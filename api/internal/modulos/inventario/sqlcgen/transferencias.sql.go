@@ -103,7 +103,7 @@ func (q *Queries) CrearLineaDeTransferencia(ctx context.Context, arg CrearLineaD
 const crearTransferencia = `-- name: CrearTransferencia :execrows
 INSERT INTO transferencias (id, negocio_id, origen_id, destino_id, hash_pedido, creado_por)
 VALUES ($1, $2, $3, $4, $5, $6)
-ON CONFLICT (id) DO NOTHING
+ON CONFLICT DO NOTHING
 `
 
 type CrearTransferenciaParams struct {
@@ -115,6 +115,8 @@ type CrearTransferenciaParams struct {
 	CreadoPor  uuid.UUID
 }
 
+// Sin nombrar una columna cubre también UNIQUE (negocio_id, id): con (id), dos
+// pedidos iguales a la vez chocan con la otra clave y uno termina en error.
 func (q *Queries) CrearTransferencia(ctx context.Context, arg CrearTransferenciaParams) (int64, error) {
 	result, err := q.db.Exec(ctx, crearTransferencia,
 		arg.ID,

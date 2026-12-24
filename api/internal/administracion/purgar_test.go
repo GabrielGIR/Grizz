@@ -132,6 +132,50 @@ func TestPurgarBorraTodoYSoloEso(t *testing.T) {
 	}
 }
 
+// Eligió un plan después del aviso, como le pedía el email, y todavía nadie registró
+// el pago. Se cumple el plazo igual, pero la demora no es de él.
+func TestPurgarEsperaALosQueEligieronPlan(t *testing.T) {
+	base := dbtest.Nueva(t)
+	n := vencido(t, base)
+	base.Ejecutar(t, `UPDATE negocios SET aviso_borrado_en = $2 WHERE id = $1`, n.ID, vencio)
+	a, salida := nuevo(base, aLosDias(200))
+	if err := a.Purgar(t.Context(), false, n.ID); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(lineaDe(salida, n.ID), "se borraría") {
+		t.Fatalf("sin un plan elegido tenía que borrarse:\n%s", salida)
+	}
+
+	base.Ejecutar(t, elegir, n.ID, "pro", 1)
+	salida.Reset()
+	if err := a.Purgar(t.Context(), true, n.ID); err != nil {
+		t.Fatal(err)
+	}
+	if !existe(t, base, n.ID) || !strings.Contains(lineaDe(salida, n.ID), "falta activarlo") {
+		t.Errorf("quedó = %v, y dijo:\n%s", existe(t, base, n.ID), salida)
+	}
+}
+
+// Corrida desde un workflow, las cuentas van a un archivo: en el log queda solo
+// cuántas son.
+func TestLasCuentasDeAuth0VanAparte(t *testing.T) {
+	base := dbtest.Nueva(t)
+	n := vencido(t, base)
+	base.Ejecutar(t, pedirBaja, n.ID, vencio)
+	a, salida := nuevo(base, aLosDias(60))
+	var cuentas strings.Builder
+	a.Cuentas = &cuentas
+	if err := a.Purgar(t.Context(), true, n.ID); err != nil {
+		t.Fatal(err)
+	}
+	if sub := n.Dueno.Sub; cuentas.String() != sub+"\n" || strings.Contains(salida.String(), sub) {
+		t.Errorf("las cuentas: %q; el log:\n%s", cuentas.String(), salida)
+	}
+	if !strings.Contains(salida.String(), "para borrar en Auth0: 1") {
+		t.Errorf("el log no dice cuántas:\n%s", salida)
+	}
+}
+
 func TestUnErrorNoFrenaLaPurga(t *testing.T) {
 	base := dbtest.Nueva(t)
 	falla, sigue := vencido(t, base), vencido(t, base)

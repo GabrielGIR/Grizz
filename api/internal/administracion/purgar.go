@@ -55,8 +55,8 @@ func (a *Admin) Purgar(ctx context.Context, confirmar bool, solo ...uuid.UUID) e
 		a.decir("%s: borrado, %s", n.ID, motivo)
 		// Se dice enseguida y no al final: ya no están en la base, y si el comando
 		// se corta no habría de dónde sacarlos.
-		for _, sub := range subs {
-			a.decir("  cuenta para borrar en Auth0: %s", sub)
+		if err := a.anotarCuentas(subs); err != nil {
+			errores = append(errores, err)
 		}
 	}
 	if !confirmar {
@@ -65,6 +65,22 @@ func (a *Admin) Purgar(ctx context.Context, confirmar bool, solo ...uuid.UUID) e
 		a.decir("negocios borrados: %d", borrados)
 	}
 	return errors.Join(errores...)
+}
+
+// anotarCuentas dice qué cuentas hay que borrar a mano en Auth0. El código de una
+// cuenta es un dato de la persona: con Cuentas, no pasa por la salida.
+func (a *Admin) anotarCuentas(subs []string) error {
+	if len(subs) > 0 && a.Cuentas != nil {
+		a.decir("  cuentas para borrar en Auth0: %d", len(subs))
+	}
+	for _, sub := range subs {
+		if a.Cuentas == nil {
+			a.decir("  cuenta para borrar en Auth0: %s", sub)
+		} else if _, err := fmt.Fprintln(a.Cuentas, sub); err != nil {
+			return fmt.Errorf("anotar una cuenta de Auth0: %w", err)
+		}
+	}
+	return nil
 }
 
 // hayQueBorrar dice si el negocio ya cumplió su plazo, y por qué. Sin motivo, no
@@ -79,6 +95,11 @@ func hayQueBorrar(n sqlcgen.Negocio, ahora time.Time) (borrar bool, motivo strin
 		return true, "pidió la baja el " + n.BajaSolicitadaEn.Format(time.DateOnly)
 	}
 	vencido := "venció el " + s.Vence().Format(time.DateOnly)
+	// El aviso le pidió que eligiera un plan para no perder los datos, y lo hizo.
+	// Lo que falta es nuestro: registrar el pago.
+	if n.PlanElegido != nil {
+		return false, vencido + " pero eligió un plan el " + n.PlanElegidoEn.Format(time.DateOnly) + " y falta activarlo: mirá pendientes"
+	}
 	cuando, avisado := seBorraEn(n, ahora)
 	switch {
 	case !avisado:

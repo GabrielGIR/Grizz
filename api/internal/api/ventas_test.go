@@ -254,6 +254,19 @@ func TestVentaEnCero(t *testing.T) {
 	}
 }
 
+// Por peso, el importe redondeado dividido la cantidad no da el precio de lista.
+// Sin descuento tiene que decir ese, o el comprobante mostraría una rebaja (o un
+// recargo) que no existe.
+func TestElPrecioPorPesoEsElDeLista(t *testing.T) {
+	l := abrirLocal(t)
+	l.base.Ejecutar(t, `UPDATE productos SET unidad = 'kg' WHERE id = $1`, l.casco.ID)
+	l.n.PonerPrecio(t, l.centro, l.s(), "100.55")
+	v := l.empleado.espera(t, 201, "", "POST", "/v1/ventas", venta(t, l.centro, "12.57", linea(l.s(), "0.125")))
+	if got := v["lineas"].([]any)[0].(objeto); got["precio_cobrado"] != "100.55" || got["importe"] != "12.57" {
+		t.Errorf("la línea = %v", got)
+	}
+}
+
 func TestVistaPrevia(t *testing.T) {
 	l := abrirLocal(t)
 	dosPorUno := l.dueno.promocion(t, objeto{"tipo": "cantidad", "lleva": 2, "paga": 1, "combina_variantes": true, "gratis": "menor_precio",

@@ -3,6 +3,9 @@
 -- name: HayStock :one
 SELECT EXISTS (SELECT FROM stock WHERE negocio_id = $1 AND sucursal_id = $2 AND cantidad > 0);
 
+-- name: VariantesConStock :many
+SELECT variante_id FROM stock WHERE negocio_id = $1 AND sucursal_id = $2 AND cantidad > 0;
+
 -- name: CopiarPrecios :exec
 INSERT INTO precios (negocio_id, sucursal_id, variante_id, precio)
 SELECT p.negocio_id, sqlc.arg(hacia)::uuid, p.variante_id, p.precio
@@ -34,3 +37,26 @@ WHERE p.negocio_id = sqlc.arg(negocio_id)
   AND p.id IN (SELECT v.producto_id FROM variantes v WHERE v.negocio_id = sqlc.arg(negocio_id) AND v.id = ANY(sqlc.arg(variantes)::uuid[]))
 ORDER BY p.id
 FOR SHARE;
+
+-- name: BloquearProductosParaReingresar :exec
+-- Como la anterior, pero deja desarchivarlos. Con FOR SHARE, dos devoluciones del
+-- mismo producto a la vez se quedarían esperando entre sí.
+SELECT FROM productos p
+WHERE p.negocio_id = sqlc.arg(negocio_id)
+  AND p.id IN (SELECT v.producto_id FROM variantes v WHERE v.negocio_id = sqlc.arg(negocio_id) AND v.id = ANY(sqlc.arg(variantes)::uuid[]))
+ORDER BY p.id
+FOR NO KEY UPDATE;
+
+-- name: Desarchivar :exec
+-- La variante, su producto y su categoría, si alguno está archivado.
+WITH variantes_en_uso AS (
+  UPDATE variantes SET archivado_en = NULL
+  WHERE negocio_id = sqlc.arg(negocio_id) AND id = ANY(sqlc.arg(variantes)::uuid[]) AND archivado_en IS NOT NULL
+), productos_en_uso AS (
+  UPDATE productos SET archivado_en = NULL
+  WHERE negocio_id = sqlc.arg(negocio_id) AND archivado_en IS NOT NULL
+    AND id IN (SELECT v.producto_id FROM variantes v WHERE v.negocio_id = sqlc.arg(negocio_id) AND v.id = ANY(sqlc.arg(variantes)::uuid[]))
+  RETURNING categoria_id
+)
+UPDATE categorias c SET archivado_en = NULL
+WHERE c.negocio_id = sqlc.arg(negocio_id) AND c.id IN (SELECT pu.categoria_id FROM productos_en_uso pu);

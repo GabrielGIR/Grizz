@@ -36,14 +36,15 @@ ORDER BY l.id;
 -- FOR UPDATE: si la anulan dos a la vez, la segunda espera y la encuentra anulada.
 SELECT sucursal_id, (anulado_en IS NOT NULL)::bool AS anulada FROM compras WHERE negocio_id = $1 AND id = $2 FOR UPDATE;
 
--- name: SalioDespuesDeLaCompra :one
--- Si de esta variante salió algo después de que entró la compra (RN-09). Va por
--- orden y no por fecha: es el orden real de los cambios (ADR-0013).
+-- name: UsadoDespuesDeLaCompra :one
+-- Si después de que entró la compra salió algo de esta variante, o entró al
+-- promedio que dejó la compra: es lo que hace un ajuste (RN-09). Va por orden y no
+-- por fecha: es el orden real de los cambios (ADR-0013).
 SELECT EXISTS (
   SELECT FROM movimientos_stock m
   WHERE m.negocio_id = sqlc.arg(negocio_id) AND m.sucursal_id = sqlc.arg(sucursal_id) AND m.variante_id = sqlc.arg(variante_id)
     -- La anulación de otra compra no cuenta: se lleva justo lo que esa compra trajo.
-    AND m.cantidad < 0 AND m.tipo <> 'anulacion_compra'
+    AND (m.cantidad < 0 AND m.tipo <> 'anulacion_compra' OR m.tipo = 'ajuste')
     AND m.orden > (
       SELECT c.orden FROM movimientos_stock c
       WHERE c.negocio_id = m.negocio_id AND c.sucursal_id = m.sucursal_id AND c.variante_id = m.variante_id

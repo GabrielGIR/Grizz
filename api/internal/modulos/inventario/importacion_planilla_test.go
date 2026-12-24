@@ -27,7 +27,13 @@ func TestLeerNumero(t *testing.T) {
 		{"007", 3, "7"},
 		{"5.10000", 4, "5.1"},
 		{"15.000", 2, "15000"}, // un precio no tiene tres decimales
-		{"15.000", 4, "dos formas: escribilo 15000 o 15,000"},
+		{"15.000", 4, "dos formas: escribilo 15000 o 15"},
+		// Un Excel en inglés guarda así quince mil. Leerlo como 15 dividiría el precio
+		// por mil sin que nadie se entere.
+		{"15,000", 2, "dos formas: escribilo 15000 o 15"},
+		{"9,500", 4, "dos formas: escribilo 9500 o 9,5"},
+		{"9,125", 4, "dos formas: escribilo 9125 o 9,1250"},
+		{"9,1250", 4, "9.125"},
 		{"1.250", 3, "dos formas"},
 		{"1,250", 3, "1.25"}, // la coma sola siempre es de los decimales
 		{"0.250", 3, "0.25"},

@@ -200,6 +200,8 @@ func conflictoDeCatalogo(err error, haciendo string) error {
 		return errSKURepetido
 	case "variantes_codigo_barras":
 		return errCodigoRepetido
+	case "productos_pkey":
+		return acceso.ErrRepetido
 	}
 	return fmt.Errorf("%s: %w", haciendo, err)
 }

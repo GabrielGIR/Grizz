@@ -74,13 +74,15 @@ func exigirImportar(ctx context.Context, tx pgx.Tx, a acceso.Actor, b contrato.I
 	if err := a.ExigirRol(acceso.Dueno); err != nil {
 		return err
 	}
-	if err := a.Operar(ctx, tx, b.SucursalId); err != nil {
-		return err
-	}
-	// Desde acá, las importaciones del negocio van de a una.
+	// Desde acá, las importaciones del negocio van de a una. El negocio antes que la
+	// sucursal, como al archivarla o al elegir un plan: al revés se quedarían
+	// esperando entre sí.
 	q := sqlcgen.New(tx)
 	if _, err := q.BloquearNegocioParaImportar(ctx, a.NegocioID); err != nil {
 		return fmt.Errorf("bloquear el negocio: %w", err)
+	}
+	if err := a.Operar(ctx, tx, b.SucursalId); err != nil {
+		return err
 	}
 	if b.Confirmar {
 		// Mientras esperaba pudo haber terminado este mismo pedido, mandado dos

@@ -1241,6 +1241,8 @@ export interface components {
             creado_en: string;
         };
         NegocioNuevo: {
+            /** @description UUID v7 que genera el cliente, para reintentar sin crear dos. Sin él lo genera la API. */
+            id?: components["schemas"]["Id"];
             nombre: components["schemas"]["Nombre"];
             condicion_iva: components["schemas"]["CondicionIva"];
             /**
@@ -1263,6 +1265,8 @@ export interface components {
             archivada: boolean;
         };
         SucursalNueva: {
+            /** @description UUID v7 que genera el cliente, para reintentar sin crear dos. Sin él lo genera la API. */
+            id?: components["schemas"]["Id"];
             nombre: components["schemas"]["Nombre"];
             /** @description Otra sucursal. Sin ella, arranca sin precios. */
             copiar_precios_de?: components["schemas"]["Id"] | null;
@@ -1381,6 +1385,8 @@ export interface components {
             precio: components["schemas"]["MontoPositivo"];
         };
         ProductoNuevo: {
+            /** @description UUID v7 que genera el cliente, para reintentar sin crear dos. Sin él lo genera la API. */
+            id?: components["schemas"]["Id"];
             nombre: components["schemas"]["Nombre"];
             categoria_id: components["schemas"]["Id"];
             unidad: components["schemas"]["Unidad"];
@@ -1639,6 +1645,8 @@ export interface components {
             detalle?: string;
             /** @description Solo el dueño, y solo si la variante nunca tuvo costo en esa sucursal. */
             costo_unitario?: components["schemas"]["Costo"];
+            /** @description Para un conteo: el stock contra el que se calculó la diferencia. Si mientras contaban se vendió algo, ya no es ese: 409 `stock_cambio`, y no se ajusta nada. */
+            stock_visto?: components["schemas"]["CantidadConSigno"];
         };
         Ajuste: {
             id: components["schemas"]["Id"];

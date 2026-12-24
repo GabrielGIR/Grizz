@@ -14,6 +14,8 @@ import (
 	"github.com/GabrielGIR/Grizz/api/internal/nucleo/acceso"
 	"github.com/GabrielGIR/Grizz/api/internal/nucleo/negocios/sqlcgen"
 	"github.com/GabrielGIR/Grizz/api/internal/nucleo/planes"
+	"github.com/GabrielGIR/Grizz/api/internal/plataforma/db"
+	"github.com/GabrielGIR/Grizz/api/internal/plataforma/ids"
 	"github.com/GabrielGIR/Grizz/api/internal/plataforma/problema"
 )
 
@@ -67,6 +69,19 @@ func (m *Manejador) CrearSucursal(ctx context.Context, p contrato.CrearSucursalR
 		if err != nil {
 			return contrato.Sucursal{}, err
 		}
+		if p.Body.Id != nil {
+			ya, err := verSucursal(ctx, q, a.NegocioID, *p.Body.Id)
+			if err == nil && ya.Nombre != nombre {
+				return ya, acceso.ErrOtroContenido
+			}
+			if !errors.Is(err, acceso.ErrNoExiste) {
+				return ya, err // es el mismo pedido, repetido, o falló
+			}
+		}
+		id, err := ids.Nuevo(p.Body.Id, a.Ahora)
+		if err != nil {
+			return contrato.Sucursal{}, err
+		}
 		if err := exigirLugar(ctx, q, a.NegocioID, s, a.Ahora); err != nil {
 			return contrato.Sucursal{}, err
 		}
@@ -77,8 +92,7 @@ func (m *Manejador) CrearSucursal(ctx context.Context, p contrato.CrearSucursalR
 				return contrato.Sucursal{}, err
 			}
 		}
-		id, err := abrirSucursal(ctx, q, a.NegocioID, a.UsuarioID, nombre)
-		if err != nil {
+		if err := abrirSucursal(ctx, q, a.NegocioID, id, a.UsuarioID, nombre); err != nil {
 			return contrato.Sucursal{}, err
 		}
 		if p.Body.CopiarPreciosDe != nil {
@@ -158,6 +172,9 @@ func (m *Manejador) DesarchivarSucursal(ctx context.Context, p contrato.Desarchi
 		if err := q.DesarchivarSucursal(ctx, sqlcgen.DesarchivarSucursalParams{NegocioID: a.NegocioID, ID: p.Id}); err != nil {
 			return contrato.Sucursal{}, fmt.Errorf("desarchivar la sucursal: %w", err)
 		}
+		if err := m.Inventario.VolverAUsar(ctx, tx, a.NegocioID, p.Id); err != nil {
+			return contrato.Sucursal{}, err
+		}
 		return verSucursal(ctx, q, a.NegocioID, p.Id)
 	})
 	if err != nil {
@@ -233,19 +250,18 @@ func (m *Manejador) exigirVacia(ctx context.Context, tx pgx.Tx, negocioID, id uu
 }
 
 // abrirSucursal la crea con el número que sigue y sus comprobantes en cero.
-func abrirSucursal(ctx context.Context, q *sqlcgen.Queries, negocioID, usuarioID uuid.UUID, nombre string) (uuid.UUID, error) {
-	id, err := nuevoID()
-	if err != nil {
-		return id, err
+func abrirSucursal(ctx context.Context, q *sqlcgen.Queries, negocioID, id, usuarioID uuid.UUID, nombre string) error {
+	err := q.CrearSucursal(ctx, sqlcgen.CrearSucursalParams{ID: id, NegocioID: negocioID, Nombre: nombre, CreadoPor: usuarioID})
+	if _, repetido := db.Repetido(err); repetido {
+		return acceso.ErrRepetido
 	}
-	err = q.CrearSucursal(ctx, sqlcgen.CrearSucursalParams{ID: id, NegocioID: negocioID, Nombre: nombre, CreadoPor: usuarioID})
 	if err != nil {
-		return id, fmt.Errorf("crear la sucursal: %w", err)
+		return fmt.Errorf("crear la sucursal: %w", err)
 	}
 	if err := q.CrearContadores(ctx, sqlcgen.CrearContadoresParams{NegocioID: negocioID, SucursalID: id}); err != nil {
-		return id, fmt.Errorf("crear los contadores: %w", err)
+		return fmt.Errorf("crear los contadores: %w", err)
 	}
-	return id, nil
+	return nil
 }
 
 // bloquearSucursales espera a que termine lo que se está cargando en ellas.

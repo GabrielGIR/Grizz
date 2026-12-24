@@ -18,6 +18,7 @@ import (
 	"github.com/GabrielGIR/Grizz/api/internal/nucleo/planes"
 	"github.com/GabrielGIR/Grizz/api/internal/plataforma/auth"
 	"github.com/GabrielGIR/Grizz/api/internal/plataforma/db"
+	"github.com/GabrielGIR/Grizz/api/internal/plataforma/ids"
 	"github.com/GabrielGIR/Grizz/api/internal/plataforma/problema"
 )
 
@@ -26,6 +27,8 @@ import (
 type Inventario interface {
 	// HayStock dice si queda mercadería en una sucursal.
 	HayStock(ctx context.Context, tx pgx.Tx, negocioID, sucursalID uuid.UUID) (bool, error)
+	// VolverAUsar desarchiva lo que tiene stock en una sucursal que se reabre.
+	VolverAUsar(ctx context.Context, tx pgx.Tx, negocioID, sucursalID uuid.UUID) error
 	// CopiarPrecios le pone a una sucursal nueva los precios de otra.
 	CopiarPrecios(ctx context.Context, tx pgx.Tx, negocioID, desde, hacia uuid.UUID) error
 }
@@ -77,11 +80,20 @@ func (m *Manejador) CrearNegocio(ctx context.Context, p contrato.CrearNegocioReq
 	var negocio contrato.Negocio
 	err = m.Acceso.BD.EnUsuario(ctx, quien, func(tx pgx.Tx, u db.Usuario) error {
 		q := sqlcgen.New(tx)
-		pruebaHasta, err := finDePrueba(ctx, q, u.ID, zona)
+		ahora, pruebaHasta, err := finDePrueba(ctx, q, u.ID, zona)
 		if err != nil {
 			return err
 		}
-		id, err := nuevoID()
+		if p.Body.Id != nil {
+			ya, err := q.YaCreoEste(ctx, sqlcgen.YaCreoEsteParams{UsuarioID: u.ID, NegocioID: *p.Body.Id})
+			if err != nil {
+				return fmt.Errorf("buscar el negocio: %w", err)
+			}
+			if ya {
+				return yaCreado(ctx, tx, *p.Body.Id, nombre, &negocio)
+			}
+		}
+		id, err := ids.Nuevo(p.Body.Id, ahora)
 		if err != nil {
 			return err
 		}
@@ -92,6 +104,9 @@ func (m *Manejador) CrearNegocio(ctx context.Context, p contrato.CrearNegocioReq
 			ID: id, Nombre: nombre, ZonaHoraria: zona.String(), CondicionIva: string(p.Body.CondicionIva),
 			PruebaHasta: pruebaHasta, CreadoPor: u.ID,
 		})
+		if _, repetido := db.Repetido(err); repetido {
+			return acceso.ErrRepetido
+		}
 		if err != nil {
 			return fmt.Errorf("crear el negocio: %w", err)
 		}
@@ -100,7 +115,11 @@ func (m *Manejador) CrearNegocio(ctx context.Context, p contrato.CrearNegocioReq
 		}); err != nil {
 			return err
 		}
-		if _, err := abrirSucursal(ctx, q, id, u.ID, sucursal); err != nil {
+		suID, err := nuevoID()
+		if err != nil {
+			return err
+		}
+		if err := abrirSucursal(ctx, q, id, suID, u.ID, sucursal); err != nil {
 			return err
 		}
 		if err := crearGastosIniciales(ctx, q, id, u.ID); err != nil {
@@ -115,21 +134,37 @@ func (m *Manejador) CrearNegocio(ctx context.Context, p contrato.CrearNegocioReq
 	return contrato.CrearNegocio201JSONResponse(negocio), nil
 }
 
+// yaCreado devuelve el negocio que esta persona creó con el mismo ID: es el pedido
+// de antes, repetido porque no le llegó la respuesta.
+func yaCreado(ctx context.Context, tx pgx.Tx, id uuid.UUID, nombre string, negocio *contrato.Negocio) (err error) {
+	if err := db.ElegirNegocio(ctx, tx, id); err != nil {
+		return err
+	}
+	if *negocio, err = verNegocio(ctx, sqlcgen.New(tx), id); err != nil {
+		return err
+	}
+	if negocio.Nombre != nombre {
+		return acceso.ErrOtroContenido
+	}
+	return nil
+}
+
 // finDePrueba calcula hasta cuándo dura la prueba de un negocio que se está
 // creando. Es una por persona: a partir del segundo, ya nace terminada (RN-27).
-func finDePrueba(ctx context.Context, q *sqlcgen.Queries, usuarioID uuid.UUID, zona *time.Location) (time.Time, error) {
-	ahora, err := q.BloquearUsuario(ctx, usuarioID)
-	if err != nil {
-		return time.Time{}, fmt.Errorf("bloquear al usuario: %w", err)
+//
+// Bloquea al usuario: sus altas van de a una.
+func finDePrueba(ctx context.Context, q *sqlcgen.Queries, usuarioID uuid.UUID, zona *time.Location) (ahora, fin time.Time, err error) {
+	if ahora, err = q.BloquearUsuario(ctx, usuarioID); err != nil {
+		return ahora, fin, fmt.Errorf("bloquear al usuario: %w", err)
 	}
 	otro, err := q.YaCreoOtro(ctx, usuarioID)
 	if err != nil {
-		return time.Time{}, fmt.Errorf("buscar otros negocios: %w", err)
+		return ahora, fin, fmt.Errorf("buscar otros negocios: %w", err)
 	}
 	if otro {
-		return ahora, nil
+		return ahora, ahora, nil
 	}
-	return planes.FinDePrueba(ahora, zona), nil
+	return ahora, planes.FinDePrueba(ahora, zona), nil
 }
 
 func crearGastosIniciales(ctx context.Context, q *sqlcgen.Queries, negocioID, usuarioID uuid.UUID) error {

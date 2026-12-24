@@ -109,7 +109,8 @@ func TestPermisos(t *testing.T) {
 	})
 }
 
-// Quien no es el dueño no puede leer un gasto aunque sepa su ID.
+// Repetir el gasto de otro, sabiendo su ID, no sirve para leerlo ni para averiguar
+// si es igual.
 func TestReintentarElGastoDeOtro(t *testing.T) {
 	base, m := montar(t)
 	n := abrir(t, base, "2025-01-10")
@@ -118,7 +119,7 @@ func TestReintentarElGastoDeOtro(t *testing.T) {
 	if _, _, err := registrar(n.ctx, m, n.ID, pedido); err != nil {
 		t.Fatal(err)
 	}
-	if g, _, err := registrar(auth.ConIdentidad(t.Context(), encargado), m, n.ID, pedido); codigo(err) != "rol_no_permitido" || g.Id != uuid.Nil {
+	if g, _, err := registrar(auth.ConIdentidad(t.Context(), encargado), m, n.ID, pedido); codigo(err) != "id_con_otro_contenido" || g.Id != uuid.Nil {
 		t.Errorf("el encargado recibió %+v, %v", g, err)
 	}
 }

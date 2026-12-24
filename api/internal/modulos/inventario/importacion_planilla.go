@@ -164,6 +164,8 @@ var (
 	numeroConComas = regexp.MustCompile(`^[1-9]\d{0,2}(,\d{3})+\.\d+$|^[1-9]\d{0,2}(,\d{3}){2,}$`)
 	// 1.234 puede ser mil doscientos treinta y cuatro, o uno con 234 milésimos.
 	numeroDudoso = regexp.MustCompile(`^[1-9]\d{0,2}\.\d{3}$`)
+	// 15,000 es quince mil en un Excel en inglés, y quince en uno en español.
+	numeroDudosoConComa = regexp.MustCompile(`^[1-9]\d{0,2},\d{3}$`)
 	// 7,79E+12 es lo que guarda Excel de un código de barras largo.
 	codigoRoto = regexp.MustCompile(`^\d([.,]\d+)?[eE]\+\d+$`)
 )
@@ -172,13 +174,13 @@ var (
 // devuelve qué está mal.
 func leerNumero(texto string, enteros, decimales int32) (n decimal.Decimal, mal string) {
 	texto = strings.NewReplacer("$", "", " ", "", "\u00a0", "").Replace(texto)
+	original := texto
 	switch {
 	// Con dos decimales a lo sumo, como un precio, la única lectura posible es la
 	// de los miles. Con tres o más hay dos, y elegir la equivocada multiplicaría
 	// un costo por mil.
 	case decimales >= 3 && numeroDudoso.MatchString(texto):
-		return n, fmt.Sprintf("%s se puede leer de dos formas: escribilo %s o %s",
-			texto, strings.ReplaceAll(texto, ".", ""), strings.ReplaceAll(texto, ".", ","))
+		return n, dosFormas(texto, strings.ReplaceAll(texto, ".", ""), otrosDecimales(strings.ReplaceAll(texto, ".", ",")))
 	case numeroConPuntos.MatchString(texto):
 		texto = strings.ReplaceAll(strings.ReplaceAll(texto, ".", ""), ",", ".")
 	case numeroConComas.MatchString(texto):
@@ -199,7 +201,26 @@ func leerNumero(texto string, enteros, decimales int32) (n decimal.Decimal, mal 
 	if !n.Equal(n.Round(decimales)) {
 		return n, fmt.Sprintf("puede tener hasta %d decimales", decimales)
 	}
+	// Una cantidad sí se escribe con tres decimales: 1,250 kg. Un precio o un costo,
+	// casi nunca: ahí es más probable que la coma separe los miles.
+	if decimales != 3 && numeroDudosoConComa.MatchString(original) {
+		return n, dosFormas(original, strings.ReplaceAll(original, ",", ""), otrosDecimales(original))
+	}
 	return n, ""
+}
+
+func dosFormas(texto, una, otra string) string {
+	return fmt.Sprintf("%s se puede leer de dos formas: escribilo %s o %s", texto, una, otra)
+}
+
+// otrosDecimales escribe el mismo número de modo que la coma no se pueda tomar
+// por la de los miles: 9,500 como 9,5 y 9,125 como 9,1250.
+func otrosDecimales(texto string) string {
+	corto := strings.TrimSuffix(strings.TrimRight(texto, "0"), ",")
+	if corto != texto {
+		return corto
+	}
+	return texto + "0"
 }
 
 // maxErrores es cuántos se devuelven. El total se informa igual.

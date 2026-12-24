@@ -182,6 +182,7 @@ SELECT EXISTS (
 -- cómo lo dejó. En el mismo orden que los documentos (ADR-0013).
 SELECT s.cantidad FROM stock s
 JOIN variantes v ON v.negocio_id = s.negocio_id AND v.id = s.variante_id
+JOIN sucursales su ON su.negocio_id = s.negocio_id AND su.id = s.sucursal_id AND su.archivado_en IS NULL
 WHERE s.negocio_id = sqlc.arg(negocio_id) AND v.producto_id = sqlc.arg(producto_id)
   AND (sqlc.narg(variante_id)::uuid IS NULL OR v.id = sqlc.narg(variante_id))
 ORDER BY s.sucursal_id, s.variante_id

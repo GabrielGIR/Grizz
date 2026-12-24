@@ -20,7 +20,9 @@ SELECT (archivado_en IS NOT NULL)::bool AS archivada FROM sucursales WHERE negoc
 -- name: CrearTransferencia :execrows
 INSERT INTO transferencias (id, negocio_id, origen_id, destino_id, hash_pedido, creado_por)
 VALUES ($1, $2, $3, $4, $5, $6)
-ON CONFLICT (id) DO NOTHING;
+-- Sin nombrar una columna cubre también UNIQUE (negocio_id, id): con (id), dos
+-- pedidos iguales a la vez chocan con la otra clave y uno termina en error.
+ON CONFLICT DO NOTHING;
 
 -- name: CrearLineaDeTransferencia :exec
 INSERT INTO transferencia_lineas (id, negocio_id, transferencia_id, variante_id, cantidad, costo_unitario)

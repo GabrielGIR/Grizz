@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 
 	"github.com/auth0/go-jwt-middleware/v3/validator"
@@ -109,7 +110,14 @@ func validarContrato(spec *openapi3.T) web.Middleware {
 			AuthenticationFunc: openapi3filter.NoopAuthenticationFunc,
 		},
 		ErrorHandlerWithOpts: func(_ context.Context, err error, w http.ResponseWriter, r *http.Request, _ nethttpmiddleware.ErrorHandlerOpts) {
-			web.EscribirError(w, r, pedidoInvalido(err))
+			traducido := pedidoInvalido(err)
+			// A la persona le llega qué campo revisar; quien programa necesita el motivo.
+			// Reason y no Error(), que además copia el valor recibido.
+			var esquema *openapi3.SchemaError
+			if errors.As(err, &esquema) {
+				slog.InfoContext(r.Context(), "pedido inválido", "campo", donde(esquema), "motivo", esquema.Reason, "request_id", peticion.ID(r.Context()))
+			}
+			web.EscribirError(w, r, traducido)
 		},
 	})
 }
@@ -130,8 +138,7 @@ func pedidoInvalido(err error) error {
 	case errors.As(err, &muyGrande):
 		return err // lo traduce web.EscribirError
 	case errors.As(err, &esquema):
-		// Reason y no Error(), que además copia el esquema y el valor recibido.
-		return problema.Nuevo(http.StatusBadRequest, "pedido_invalido", donde(esquema)+esquema.Reason)
+		return problema.Nuevo(http.StatusBadRequest, "pedido_invalido", loQueEstaMal(esquema))
 	case errors.As(err, &pedido):
 		return noSeEntiende
 	}
@@ -154,8 +161,27 @@ func donde(e *openapi3.SchemaError) string {
 		}
 		ruta += parte
 	}
-	if ruta == "" {
-		return ""
+	return ruta
+}
+
+// loQueEstaMal dice qué campo revisar y por qué, sin el inglés ni las expresiones
+// regulares del validador.
+func loQueEstaMal(e *openapi3.SchemaError) string {
+	motivo := "no es un valor válido"
+	switch e.SchemaField {
+	case "required":
+		motivo = "falta completarlo"
+	case "minLength":
+		motivo = "no puede quedar vacío"
+	case "maxLength":
+		motivo = fmt.Sprintf("puede tener hasta %d caracteres", *e.Schema.MaxLength)
+	case "minItems":
+		motivo = "no puede quedar vacío"
+	case "maxItems":
+		motivo = fmt.Sprintf("puede haber hasta %d", *e.Schema.MaxItems)
 	}
-	return ruta + ": "
+	if campo := donde(e); campo != "" {
+		return campo + ": " + motivo
+	}
+	return "un dato del pedido " + motivo
 }

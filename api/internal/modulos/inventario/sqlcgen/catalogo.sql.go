@@ -16,6 +16,7 @@ import (
 const bloquearStockDeProducto = `-- name: BloquearStockDeProducto :many
 SELECT s.cantidad FROM stock s
 JOIN variantes v ON v.negocio_id = s.negocio_id AND v.id = s.variante_id
+JOIN sucursales su ON su.negocio_id = s.negocio_id AND su.id = s.sucursal_id AND su.archivado_en IS NULL
 WHERE s.negocio_id = $1 AND v.producto_id = $2
   AND ($3::uuid IS NULL OR v.id = $3)
 ORDER BY s.sucursal_id, s.variante_id

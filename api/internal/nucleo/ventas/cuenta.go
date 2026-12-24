@@ -165,5 +165,10 @@ func (l lineaCuenta) precioCobrado() decimal.Decimal {
 	if l.pedida.PrecioManual != nil {
 		return *l.pedida.PrecioManual
 	}
+	// Sin descuento es el de lista. Hacer la cuenta al revés, desde el importe ya
+	// redondeado, daría otro: 0,125 kg a $100,55 son $12,57, o sea $100,56 por kilo.
+	if l.promocion == nil || l.cobro.FaltanUnidades {
+		return *l.articulo.Precio
+	}
 	return l.cobro.Importe.Div(l.pedida.Cantidad).Round(2)
 }

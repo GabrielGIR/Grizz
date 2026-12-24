@@ -15,6 +15,7 @@ import (
 	"github.com/GabrielGIR/Grizz/api/internal/contrato"
 	"github.com/GabrielGIR/Grizz/api/internal/modulos/inventario/sqlcgen"
 	"github.com/GabrielGIR/Grizz/api/internal/nucleo/acceso"
+	"github.com/GabrielGIR/Grizz/api/internal/plataforma/ids"
 	"github.com/GabrielGIR/Grizz/api/internal/plataforma/pagina"
 	"github.com/GabrielGIR/Grizz/api/internal/plataforma/problema"
 )
@@ -117,6 +118,18 @@ func (m *Manejador) CrearProducto(ctx context.Context, req contrato.CrearProduct
 		if err != nil {
 			return err
 		}
+		// Un producto puede llamarse igual que otro, así que si el pedido se repite
+		// nada más lo frena.
+		producto, err = leerProducto(ctx, tx, a, nuevo.ID)
+		if err == nil && !esElMismo(producto, nuevo, variantes) {
+			return acceso.ErrOtroContenido
+		}
+		if !errors.Is(err, acceso.ErrNoExiste) {
+			return err
+		}
+		if err := ids.Validar(nuevo.ID, a.Ahora); err != nil {
+			return err
+		}
 		if err := exigirCategoria(ctx, tx, a, nuevo.CategoriaID); err != nil {
 			return err
 		}
@@ -191,6 +204,9 @@ func leerProductoNuevo(b contrato.ProductoNuevo) (productoNuevo, []varianteNueva
 	if err != nil {
 		return productoNuevo{}, nil, fmt.Errorf("generar el ID: %w", err)
 	}
+	if b.Id != nil {
+		id = *b.Id
+	}
 	p := productoNuevo{
 		ID: id, CategoriaID: b.CategoriaId, Nombre: strings.TrimSpace(b.Nombre), Unidad: string(b.Unidad),
 		AlicuotaIVA: alicuotaGeneral, Atributos: limpiarTextos(b.Atributos),
@@ -225,6 +241,12 @@ func leerProductoNuevo(b contrato.ProductoNuevo) (productoNuevo, []varianteNueva
 		variantes = append(variantes, nueva)
 	}
 	return p, variantes, nil
+}
+
+// esElMismo dice si el producto que ya está es el que se quiere crear.
+func esElMismo(ya contrato.Producto, nuevo productoNuevo, variantes []varianteNueva) bool {
+	return ya.Nombre == nuevo.Nombre && ya.Categoria.Id == nuevo.CategoriaID && string(ya.Unidad) == nuevo.Unidad &&
+		slices.Equal(ya.Atributos, nuevo.Atributos) && len(ya.Variantes) == len(variantes)
 }
 
 // conCambios aplica lo que se pidió cambiar. Lo que no vino queda igual.
@@ -386,8 +408,11 @@ func exigirQueNoSeVendaEnOtra(ctx context.Context, tx pgx.Tx, a acceso.Actor, pr
 	return nil
 }
 
-// exigirSinStock controla que no quede mercadería en ninguna sucursal. Sin
+// exigirSinStock controla que no quede mercadería en ninguna sucursal abierta. Sin
 // variante, mira todas las del producto.
+//
+// La de una archivada no cuenta: puede haber quedado al bajar de plan (RN-29), y no
+// habría cómo sacarla. Si la sucursal se vuelve a abrir, el producto se desarchiva.
 func exigirSinStock(ctx context.Context, tx pgx.Tx, a acceso.Actor, productoID uuid.UUID, varianteID *uuid.UUID) error {
 	cantidades, err := sqlcgen.New(tx).BloquearStockDeProducto(ctx, sqlcgen.BloquearStockDeProductoParams{
 		NegocioID: a.NegocioID, ProductoID: productoID, VarianteID: varianteID,

@@ -34,9 +34,10 @@ const uso = `Uso: grizz-admin <tarea>
       contratadas en total: por defecto, las que eligió el dueño
   avisar
       manda un email a los dueños de las cuentas que están por borrarse
-  purgar [-confirmar]
+  purgar [-confirmar] [-cuentas archivo]
       muestra qué negocios cumplieron su plazo. Con -confirmar, los borra para
-      siempre
+      siempre. Las cuentas que hay que borrar a mano en Auth0 van a la pantalla, o
+      a ese archivo
 
 BASE_DATOS_ADMIN_URL es la conexión de app_migraciones. Sin definir, usa la
 base local de docker-compose.yml.
@@ -101,10 +102,21 @@ func correr(ctx context.Context, args []string, variable func(string) string, sa
 	case "purgar":
 		opciones := opcionesDe(tarea)
 		confirmar := opciones.Bool("confirmar", false, "")
+		cuentas := opciones.String("cuentas", "", "")
 		if err := opciones.Parse(args); err != nil || opciones.NArg() != 0 {
-			return errUso("purgar solo lleva -confirmar")
+			return errUso("purgar solo lleva -confirmar y -cuentas")
 		}
-		hacer = func(a *administracion.Admin) error { return a.Purgar(ctx, *confirmar) }
+		hacer = func(a *administracion.Admin) error {
+			if *cuentas == "" {
+				return a.Purgar(ctx, *confirmar)
+			}
+			f, err := os.OpenFile(*cuentas, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+			if err != nil {
+				return fmt.Errorf("abrir el archivo de cuentas: %w", err)
+			}
+			a.Cuentas = f
+			return errors.Join(a.Purgar(ctx, *confirmar), f.Close())
+		}
 	default:
 		return errUso(fmt.Sprintf("no existe la tarea %q", tarea))
 	}

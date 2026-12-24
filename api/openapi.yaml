@@ -1356,7 +1356,7 @@ components:
     CondicionIva: { type: string, enum: [monotributo, responsable_inscripto] }
     Plan: { type: string, enum: [basico, pro, avanzado] }
     AlicuotaIva: { type: string, enum: ["0", "10.5", "21", "27"], description: "En por ciento. 0 es exento." }
-    Nombre: { type: string, minLength: 1, maxLength: 120, pattern: '\S' }
+    Nombre: { type: string, minLength: 1, maxLength: 120, pattern: '[\p{L}\p{N}\p{P}\p{S}]' }
 
     Problema:
       type: object
@@ -1374,7 +1374,7 @@ components:
       type: object
       required: [motivo]
       properties:
-        motivo: { type: string, minLength: 1, maxLength: 300, pattern: '\S' }
+        motivo: { type: string, minLength: 1, maxLength: 300, pattern: '[\p{L}\p{N}\p{P}\p{S}]' }
 
 
     # --- Cuenta ---
@@ -1459,6 +1459,7 @@ components:
       type: object
       required: [nombre, condicion_iva]
       properties:
+        id: { allOf: [{ $ref: "#/components/schemas/Id" }], description: "UUID v7 que genera el cliente, para reintentar sin crear dos. Sin él lo genera la API." }
         nombre: { $ref: "#/components/schemas/Nombre" }
         condicion_iva: { $ref: "#/components/schemas/CondicionIva" }
         zona_horaria: { type: string, maxLength: 60, default: America/Argentina/Buenos_Aires, description: "No se cambia después." }
@@ -1480,6 +1481,7 @@ components:
       type: object
       required: [nombre]
       properties:
+        id: { allOf: [{ $ref: "#/components/schemas/Id" }], description: "UUID v7 que genera el cliente, para reintentar sin crear dos. Sin él lo genera la API." }
         nombre: { $ref: "#/components/schemas/Nombre" }
         copiar_precios_de: { nullable: true, allOf: [{ $ref: "#/components/schemas/Id" }], description: "Otra sucursal. Sin ella, arranca sin precios." }
     SucursalCambios:
@@ -1603,8 +1605,8 @@ components:
         archivado: { type: boolean }
         variantes: { type: array, items: { $ref: "#/components/schemas/Variante" } }
     Codigo: { type: string, maxLength: 60, description: "Vacío es sin código." }
-    Atributos: { type: array, maxItems: 3, items: { type: string, minLength: 1, maxLength: 40, pattern: '\S' } }
-    Valores: { type: array, maxItems: 3, items: { type: string, minLength: 1, maxLength: 60, pattern: '\S' } }
+    Atributos: { type: array, maxItems: 3, items: { type: string, minLength: 1, maxLength: 40, pattern: '[\p{L}\p{N}\p{P}\p{S}]' } }
+    Valores: { type: array, maxItems: 3, items: { type: string, minLength: 1, maxLength: 60, pattern: '[\p{L}\p{N}\p{P}\p{S}]' } }
     VarianteNueva:
       type: object
       required: [valores, precio]
@@ -1617,6 +1619,7 @@ components:
       type: object
       required: [nombre, categoria_id, unidad, atributos, variantes]
       properties:
+        id: { allOf: [{ $ref: "#/components/schemas/Id" }], description: "UUID v7 que genera el cliente, para reintentar sin crear dos. Sin él lo genera la API." }
         nombre: { $ref: "#/components/schemas/Nombre" }
         categoria_id: { $ref: "#/components/schemas/Id" }
         unidad: { $ref: "#/components/schemas/Unidad" }
@@ -1875,6 +1878,7 @@ components:
         motivo: { $ref: "#/components/schemas/MotivoAjuste" }
         detalle: { type: string, maxLength: 300 }
         costo_unitario: { allOf: [{ $ref: "#/components/schemas/Costo" }], description: "Solo el dueño, y solo si la variante nunca tuvo costo en esa sucursal." }
+        stock_visto: { allOf: [{ $ref: "#/components/schemas/CantidadConSigno" }], description: "Para un conteo: el stock contra el que se calculó la diferencia. Si mientras contaban se vendió algo, ya no es ese: 409 `stock_cambio`, y no se ajusta nada." }
     Ajuste:
       type: object
       required: [id, sucursal, variante_id, descripcion, cantidad, motivo, detalle, usuario, creado_en]
