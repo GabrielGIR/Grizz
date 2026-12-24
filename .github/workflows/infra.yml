@@ -1,0 +1,43 @@
+# Controles de la infraestructura en cada push: que Terraform esté bien escrito y
+# que la imagen de la API se construya y arranque. No toca AWS.
+name: Infra
+
+on:
+  push:
+    paths: [infra/**, api/**, .github/workflows/infra.yml]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: infra-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  terraform:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: hashicorp/setup-terraform@v4
+        with: { terraform_version: 1.17.3 }
+      - run: terraform fmt -check -recursive infra
+      - run: terraform -chdir=infra/bootstrap init -backend=false -input=false
+      - run: terraform -chdir=infra/bootstrap validate
+      - run: terraform -chdir=infra/prod init -backend=false -input=false
+      # Arma el plan con un AWS simulado (infra/prod/plan.tftest.hcl).
+      - run: terraform -chdir=infra/prod test
+
+  imagen:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build -t grizz api
+      - name: Arranca y responde
+        run: |
+          docker run -d --name api -p 8080:8080 -e BASE_DATOS_URL=postgres://nadie@localhost/nada \
+            -e AUTH0_DOMINIO=prueba.us.auth0.com -e AUTH0_AUDIENCIA=prueba grizz
+          curl --retry 10 --retry-delay 1 --retry-all-errors -fsS http://localhost:8080/healthz
+      - name: Con Auth0 no existe la entrada sin contraseña
+        run: test "$(curl -s -o /dev/null -w '%{http_code}' -X POST -d '{}' http://localhost:8080/local/token)" = 404
+      - if: failure()
+        run: docker logs api

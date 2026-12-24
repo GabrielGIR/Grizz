@@ -53,6 +53,9 @@ func (t *Tarea) Eventos() http.Handler {
 			http.Error(w, "la tarea terminó con error", http.StatusInternalServerError)
 			return
 		}
+		// La alarma CotizacionOk busca este texto en el log: si se cambia acá, se
+		// cambia en infra/prod/alarmas.tf (ADR-0017).
+		slog.InfoContext(r.Context(), "datos externos: al día")
 		_, _ = io.WriteString(w, "ok")
 	})
 	return mux

@@ -1,0 +1,9 @@
+# Copiar como terraform.tfvars (git lo ignora) y completar.
+imagen          = "123456789012.dkr.ecr.sa-east-1.amazonaws.com/grizz-api:el-commit"
+email_avisos    = "vos@ejemplo.com"
+auth0_dominio   = "grizz.us.auth0.com"
+auth0_audiencia = "https://api.grizz"
+
+# Cuando haya dominio:
+# dominio            = "ejemplo.com.ar"
+# dominio_verificado = false # true cuando los registros ya estén cargados

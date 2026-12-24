@@ -4,13 +4,14 @@ name: API
 on:
   push:
     paths: [api/**, infra/**, .github/workflows/api.yml]
+  workflow_call: # antes de publicar
 
 permissions:
   contents: read
 
 # Un push nuevo cancela los controles del anterior en la misma rama.
 concurrency:
-  group: api-${{ github.ref }}
+  group: api-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 defaults:

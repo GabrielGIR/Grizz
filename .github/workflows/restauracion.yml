@@ -1,0 +1,36 @@
+# Una vez por mes restaura el último backup y controla que los números cierren:
+# un backup que nunca se restauró no está probado (docs/guias/backups.md).
+name: Restauración
+
+on:
+  schedule:
+    - cron: "43 7 1 * *"
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  restaurar:
+    if: ${{ vars.AWS_CUENTA != '' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: arn:aws:iam::${{ vars.AWS_CUENTA }}:role/grizz-github-restaurar
+          aws-region: us-east-1
+      - name: Bajar el último
+        run: |
+          bucket="grizz-backups-${{ vars.AWS_CUENTA }}"
+          ultimo=$(aws s3 ls "s3://$bucket/diario/" | awk '{print $4}' | sort | tail -1)
+          echo "Se restaura $ultimo" >> "$GITHUB_STEP_SUMMARY"
+          aws s3 cp "s3://$bucket/diario/$ultimo" backup.dump
+      - name: Restaurar y controlar
+        run: |
+          docker run -d --name base -e POSTGRES_PASSWORD=x -v "$PWD:/repo:ro" postgres:17-alpine
+          until docker exec base pg_isready -h 127.0.0.1 -U postgres; do sleep 1; done
+          docker exec base createdb -U postgres grizz
+          time docker exec base pg_restore -U postgres -d grizz --no-owner --no-privileges --exit-on-error /repo/backup.dump
+          docker exec base psql -U postgres -d grizz -v ON_ERROR_STOP=1 -f /repo/infra/sql/controles.sql

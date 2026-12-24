@@ -1,0 +1,51 @@
+# Avisa a quien está por perder su cuenta y borra las que cumplieron el plazo
+# (RN-28, RN-30, ADR-0029). Dos veces por semana, y no una: la alarma que avisa si
+# deja de correr mira hasta 7 días para atrás (ADR-0032).
+name: Tareas
+
+on:
+  schedule:
+    - cron: "29 13 * * 1,4" # lunes y jueves a las 10:29 en Argentina
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency: { group: produccion, cancel-in-progress: false }
+
+jobs:
+  avisar-y-purgar:
+    if: ${{ vars.AWS_CUENTA != '' }}
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: api } }
+    env:
+      BASE_DATOS_ADMIN_URL: ${{ secrets.BASE_DATOS_ADMIN_URL }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with: { go-version-file: api/go.mod, cache-dependency-path: api/go.sum }
+      - run: go build -o /tmp/grizz-admin ./cmd/grizz-admin
+      # Primero avisar: si falla, no se borra a nadie que no haya sido avisado.
+      - name: Avisar
+        run: /tmp/grizz-admin avisar
+        env:
+          SMTP_SERVIDOR: email-smtp.sa-east-1.amazonaws.com:587
+          SMTP_USUARIO: ${{ secrets.SMTP_USUARIO }}
+          SMTP_CLAVE: ${{ secrets.SMTP_CLAVE }}
+          EMAIL_REMITENTE: ${{ vars.EMAIL_REMITENTE }}
+      - name: Purgar
+        run: /tmp/grizz-admin purgar -confirmar | tee /tmp/purga.txt
+        shell: bash # con pipefail: un error de la purga no lo tapa tee
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: arn:aws:iam::${{ vars.AWS_CUENTA }}:role/grizz-github-tareas
+          aws-region: sa-east-1
+      # El resumen dice qué cuentas quedan para borrar a mano en Auth0 (ADR-0027).
+      - name: Mandar el resumen y avisar que corrió
+        run: |
+          if grep -q Auth0 /tmp/purga.txt; then
+            aws sns publish --topic-arn "arn:aws:sns:sa-east-1:${{ vars.AWS_CUENTA }}:grizz-avisos" \
+              --subject "Grizz: cuentas para borrar en Auth0" --message file:///tmp/purga.txt
+          fi
+          aws cloudwatch put-metric-data --namespace Grizz --metric-name PurgaOk --value 1

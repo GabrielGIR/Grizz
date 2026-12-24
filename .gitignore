@@ -11,3 +11,9 @@ node_modules/
 
 # Clave que firma los tokens de desarrollo: cada compu tiene la suya
 api/.local/
+
+# Terraform: el estado y las variables tienen datos de la cuenta
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars

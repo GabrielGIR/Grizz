@@ -1,0 +1,124 @@
+# Publica en AWS (ADR-0011, ADR-0017). Se lanza a mano, desde main:
+# Actions → Publicar → Run workflow. La guía es docs/guias/publicar.md.
+#
+# El orden importa: primero las migraciones, que tienen que andar también con el
+# código viejo; después la API; al final la app, que ya puede usar lo nuevo.
+name: Publicar
+
+on:
+  workflow_dispatch:
+    inputs:
+      solo_imagen:
+        description: Solo subir la imagen (la primera vez, antes de crear la Lambda)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  id-token: write # para entrar a AWS sin claves guardadas
+
+# Nunca dos publicaciones a la vez, y una en curso no se corta por la mitad.
+concurrency: { group: produccion, cancel-in-progress: false }
+
+env:
+  REGION: sa-east-1
+  IMAGEN: ${{ vars.AWS_CUENTA }}.dkr.ecr.sa-east-1.amazonaws.com/grizz-api:${{ github.sha }}
+
+jobs:
+  controles-api:
+    uses: ./.github/workflows/api.yml
+  controles-app:
+    uses: ./.github/workflows/app.yml
+
+  imagen:
+    needs: [controles-api, controles-app]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: arn:aws:iam::${{ vars.AWS_CUENTA }}:role/grizz-github-publicar
+          aws-region: ${{ env.REGION }}
+      - name: Construir y subir, si este commit no está subido
+        run: |
+          if aws ecr describe-images --repository-name grizz-api --image-ids imageTag="$GITHUB_SHA" > /dev/null 2>&1; then
+            echo "ya estaba"; exit 0
+          fi
+          aws ecr get-login-password | docker login --username AWS --password-stdin "${IMAGEN%%/*}"
+          docker buildx create --use
+          # Lambda no acepta una imagen con el certificado de origen que buildx agrega.
+          docker buildx build --platform linux/arm64 --provenance=false --push -t "$IMAGEN" api
+          echo "Imagen: \`$IMAGEN\`" >> "$GITHUB_STEP_SUMMARY"
+
+  api:
+    needs: imagen
+    if: ${{ !inputs.solo_imagen }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with: { go-version-file: api/go.mod, cache-dependency-path: api/go.sum }
+      - name: Migraciones
+        working-directory: api
+        run: go run ./cmd/grizz-admin migrar
+        env: { BASE_DATOS_ADMIN_URL: "${{ secrets.BASE_DATOS_ADMIN_URL }}" }
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: arn:aws:iam::${{ vars.AWS_CUENTA }}:role/grizz-github-publicar
+          aws-region: ${{ env.REGION }}
+      - name: Cambiar la API
+        run: |
+          for f in grizz-api grizz-datos-externos; do
+            aws lambda update-function-code --function-name "$f" --image-uri "$IMAGEN" > /dev/null
+            aws lambda wait function-updated-v2 --function-name "$f"
+          done
+          anterior=$(aws lambda get-function --function-name grizz-api --qualifier prod --query Configuration.Version --output text)
+          version=$(aws lambda publish-version --function-name grizz-api --query Version --output text)
+          aws lambda wait published-version-active --function-name grizz-api --qualifier "$version"
+          aws lambda update-alias --function-name grizz-api --name prod --function-version "$version" > /dev/null
+          {
+            echo "La API pasó de la versión $anterior a la $version. Para volver atrás:"
+            echo "\`aws lambda update-alias --region $REGION --function-name grizz-api --name prod --function-version $anterior\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Que responda
+        run: curl --retry 5 --retry-delay 2 --retry-all-errors -fsS "${{ vars.URL_API }}/healthz"
+
+  app:
+    needs: api
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm, cache-dependency-path: client/package-lock.json }
+      - name: Compilar
+        working-directory: client
+        run: |
+          npm ci
+          npm run build
+          cd dist && zip -qr /tmp/app.zip .
+        env:
+          VITE_API_URL: ${{ vars.URL_API }}
+          VITE_AUTH0_DOMAIN: ${{ vars.AUTH0_DOMINIO }}
+          VITE_AUTH0_CLIENT_ID: ${{ vars.AUTH0_CLIENTE }}
+          VITE_AUTH0_AUDIENCE: ${{ vars.AUTH0_AUDIENCIA }}
+          VITE_CONTACTO: ${{ vars.CONTACTO }}
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: arn:aws:iam::${{ vars.AWS_CUENTA }}:role/grizz-github-publicar
+          aws-region: ${{ env.REGION }}
+      - name: Subir a Amplify
+        env: { ID: "${{ vars.ID_AMPLIFY }}" }
+        run: |
+          r=$(aws amplify create-deployment --app-id "$ID" --branch-name main)
+          trabajo=$(jq -r .jobId <<< "$r")
+          curl -fsS -T /tmp/app.zip "$(jq -r .zipUploadUrl <<< "$r")"
+          aws amplify start-deployment --app-id "$ID" --branch-name main --job-id "$trabajo" > /dev/null
+          for _ in $(seq 60); do
+            estado=$(aws amplify get-job --app-id "$ID" --branch-name main --job-id "$trabajo" --query job.summary.status --output text)
+            case "$estado" in
+              SUCCEED) exit 0 ;;
+              FAILED | CANCELLED) echo "Amplify terminó en $estado"; exit 1 ;;
+            esac
+            sleep 5
+          done
+          echo "Amplify no terminó en 5 minutos"; exit 1

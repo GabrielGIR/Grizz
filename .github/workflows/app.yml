@@ -1,0 +1,67 @@
+# Controles de la app web en cada push: tipos, build y uso en un navegador de
+# verdad contra la API de verdad. No publica nada.
+name: App
+
+on:
+  push:
+    paths: [client/**, api/**, infra/**, docker-compose.yml, .github/workflows/app.yml]
+  workflow_call: # antes de publicar
+
+permissions:
+  contents: read
+
+concurrency:
+  group: app-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compilar:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: client } }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm, cache-dependency-path: client/package-lock.json }
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
+      - name: Los tipos coinciden con el contrato
+        run: |
+          npm run api
+          git diff --exit-code src/api
+
+  navegador:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with: { go-version-file: api/go.mod, cache-dependency-path: api/go.sum }
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm, cache-dependency-path: client/package-lock.json }
+      - name: Levantar la API con el comercio de ejemplo
+        run: |
+          docker compose up -d --wait
+          cd api
+          go run ./cmd/grizz-admin migrar
+          go build -o /tmp/api ./cmd/api
+          /tmp/api > /tmp/api.log 2>&1 &
+          curl --retry 30 --retry-delay 1 --retry-connrefused -fsS http://localhost:8080/healthz
+          go run ./cmd/demo
+      - name: Usar la app
+        working-directory: client
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          npm run build
+          npm run verificar
+      - name: Que los números sigan cerrando después de usarla
+        run: |
+          docker compose exec -T base psql "postgres://app_migraciones:local@localhost/grizz" \
+            -v ON_ERROR_STOP=1 < infra/sql/controles.sql
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: que-paso
+          path: |
+            client/pruebas/capturas/
+            /tmp/api.log

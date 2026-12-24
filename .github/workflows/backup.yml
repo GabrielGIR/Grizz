@@ -1,0 +1,33 @@
+# Backup diario de la base a S3 (docs/guias/backups.md). GitHub solo corre los
+# programados desde main, y este no hace nada hasta que exista la cuenta de AWS.
+name: Backup
+
+on:
+  schedule:
+    - cron: "17 6 * * *" # 03:17 en Argentina. No en punto: a esa hora GitHub se atrasa
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+
+jobs:
+  backup:
+    if: ${{ vars.AWS_CUENTA != '' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Instalar pg_dump 17, la versión de la base
+        run: |
+          sudo apt-get install -y postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y postgresql-client-17
+      - name: Copiar la base
+        run: /usr/lib/postgresql/17/bin/pg_dump "$URL" --format=custom --no-owner --file=backup.dump
+        env: { URL: "${{ secrets.BASE_DATOS_BACKUP_URL }}" } # sin -pooler, con app_backup
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: arn:aws:iam::${{ vars.AWS_CUENTA }}:role/grizz-github-backup
+          aws-region: sa-east-1
+      - name: Guardarla y avisar
+        run: |
+          aws s3 cp --region us-east-1 backup.dump "s3://grizz-backups-${{ vars.AWS_CUENTA }}/diario/$(date -u +%F).dump"
+          aws cloudwatch put-metric-data --namespace Grizz --metric-name BackupOk --value 1

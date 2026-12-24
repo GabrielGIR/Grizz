@@ -18,6 +18,7 @@ import (
 	"github.com/GabrielGIR/Grizz/api/internal/plataforma/auth"
 	"github.com/GabrielGIR/Grizz/api/internal/plataforma/config"
 	"github.com/GabrielGIR/Grizz/api/internal/plataforma/db"
+	"github.com/GabrielGIR/Grizz/api/internal/plataforma/secretos"
 	"github.com/GabrielGIR/Grizz/api/internal/plataforma/servidor"
 )
 
@@ -31,7 +32,11 @@ func main() {
 }
 
 func correr() error {
-	cfg, err := config.Leer(os.Getenv)
+	variable, err := secretos.Agregar(context.Background(), os.Getenv, "BASE_DATOS_URL")
+	if err != nil {
+		return err
+	}
+	cfg, err := config.Leer(variable)
 	if err != nil {
 		return err
 	}

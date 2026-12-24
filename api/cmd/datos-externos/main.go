@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/GabrielGIR/Grizz/api/internal/nucleo/externos"
+	"github.com/GabrielGIR/Grizz/api/internal/plataforma/secretos"
 	"github.com/GabrielGIR/Grizz/api/internal/plataforma/servidor"
 )
 
@@ -32,7 +33,11 @@ func main() {
 func correr() error {
 	// Lambda define esta variable siempre.
 	enAWS := os.Getenv("AWS_LAMBDA_FUNCTION_NAME") != ""
-	url := os.Getenv("BASE_DATOS_URL")
+	variable, err := secretos.Agregar(context.Background(), os.Getenv, "BASE_DATOS_URL")
+	if err != nil {
+		return err
+	}
+	url := variable("BASE_DATOS_URL")
 	if url == "" {
 		if enAWS {
 			return errors.New("en AWS es obligatoria BASE_DATOS_URL")

@@ -1,0 +1,5 @@
+# La clave local no puede terminar en una imagen.
+.local
+**/*_test.go
+Dockerfile
+README.md
