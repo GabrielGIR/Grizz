@@ -48,9 +48,9 @@ export function Compras() {
             <tr>
               <th scope="col">Compra</th>
               <th scope="col">Fecha</th>
-              <th scope="col">Proveedor</th>
+              <th scope="col" className="ancha">Proveedor</th>
               {todas && <th scope="col">Sucursal</th>}
-              <th scope="col">Cargó</th>
+              <th scope="col" className="ancha">Cargó</th>
               <th scope="col" className="num">
                 Total
               </th>
@@ -62,11 +62,12 @@ export function Compras() {
                 <th scope="row">
                   <Link to={c.id}>{c.numero}</Link>
                   {c.anulado_en && <span className="etiqueta">Anulada</span>}
+                  {c.proveedor && <span className="nota sub angosta">{c.proveedor.nombre}</span>}
                 </th>
                 <td>{fechaHora(c.creado_en, n.zona)}</td>
-                <td>{c.proveedor?.nombre ?? '—'}</td>
+                <td className="ancha">{c.proveedor?.nombre ?? '—'}</td>
                 {todas && <td>{c.sucursal.nombre}</td>}
-                <td>{c.usuario}</td>
+                <td className="ancha">{c.usuario}</td>
                 <td className="num">{c.total === undefined ? '—' : c.anulado_en ? <s>{pesos(c.total)}</s> : pesos(c.total)}</td>
               </tr>
             ))}

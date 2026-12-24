@@ -63,7 +63,7 @@ export function CompraDetalle() {
                 </th>
                 {conCosto && (
                   <>
-                    <th scope="col" className="num">
+                    <th scope="col" className="num ancha">
                       Costo de cada uno
                     </th>
                     <th scope="col" className="num">
@@ -76,11 +76,14 @@ export function CompraDetalle() {
             <tbody>
               {c.lineas.map((l) => (
                 <tr key={l.variante_id}>
-                  <th scope="row">{l.descripcion}</th>
+                  <th scope="row">
+                    {l.descripcion}
+                    {conCosto && l.costo_unitario && <span className="nota sub angosta">A {pesos(l.costo_unitario)} cada uno</span>}
+                  </th>
                   <td className="num">{cantidad(l.cantidad)}</td>
                   {conCosto && (
                     <>
-                      <td className="num">{l.costo_unitario && pesos(l.costo_unitario)}</td>
+                      <td className="num ancha">{l.costo_unitario && pesos(l.costo_unitario)}</td>
                       <td className="num">{l.costo_unitario && pesos(multiplicar(l.cantidad, l.costo_unitario))}</td>
                     </>
                   )}

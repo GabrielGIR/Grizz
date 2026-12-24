@@ -31,7 +31,7 @@ export function DatosProducto({ datos: d, cambiar, bloqueado, children }: { dato
               ))}
             </select>
           </Campo>
-          <button type="button" className="link" onClick={() => setEditar(true)}>
+          <button type="button" className="link al-inicio" onClick={() => setEditar(true)}>
             Agregar una categoría
           </button>
         </div>

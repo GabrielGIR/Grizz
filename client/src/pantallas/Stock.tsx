@@ -79,12 +79,12 @@ export function Stock() {
           <thead>
             <tr>
               <th scope="col">Producto</th>
-              <th scope="col">Categoría</th>
+              <th scope="col" className="ancha">Categoría</th>
               <th scope="col" className="num">
                 Hay
               </th>
               {alertas && (
-                <th scope="col" className="num">
+                <th scope="col" className="num ancha">
                   Mínimo
                 </th>
               )}
@@ -105,14 +105,14 @@ export function Stock() {
                   {gestiona ? <Link to={`movimientos/${s.variante_id}?producto=${s.producto_id}`}>{s.descripcion}</Link> : s.descripcion}
                   {s.sku && <span className="nota sub">{s.sku}</span>}
                 </th>
-                <td>{s.categoria}</td>
+                <td className="ancha">{s.categoria}</td>
                 <td className="num">
                   {cantidad(s.cantidad)}
                   {s.unidad !== 'unidad' && ` ${UNIDADES[s.unidad].toLowerCase()}s`}
                   {/* As decimals with the same scale, comparing numbers is exact enough for a mark; the server decides the filter. */}
                   {alertas && s.minimo && Number(s.cantidad) <= Number(s.minimo) && <span className="etiqueta">Falta</span>}
                 </td>
-                {alertas && <td className="num">{s.minimo ? cantidad(s.minimo) : '—'}</td>}
+                {alertas && <td className="num ancha">{s.minimo ? cantidad(s.minimo) : '—'}</td>}
                 <td className="num">{s.precio ? pesos(s.precio) : 'Sin precio'}</td>
                 {conCosto && <td className="num">{s.costo_promedio && Number(s.costo_promedio) > 0 ? pesos(s.costo_promedio) : '—'}</td>}
               </tr>

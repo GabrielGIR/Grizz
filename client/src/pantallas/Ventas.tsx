@@ -71,7 +71,7 @@ export function Ventas() {
               <th scope="col">Venta</th>
               <th scope="col">Hora</th>
               {todas && <th scope="col">Sucursal</th>}
-              <th scope="col">Vendió</th>
+              <th scope="col" className="ancha">Vendió</th>
               <th scope="col">Pagó con</th>
               <th scope="col" className="num">
                 Total
@@ -88,7 +88,7 @@ export function Ventas() {
                 </th>
                 <td>{numero ? fechaHora(v.creado_en, n.zona) : fechaHora(v.creado_en, n.zona).slice(-5)}</td>
                 {todas && <td>{v.sucursal.nombre}</td>}
-                <td>{v.vendedor}</td>
+                <td className="ancha">{v.vendedor}</td>
                 <td>{v.medios.map((m) => MEDIOS[m]).join(', ')}</td>
                 <td className="num">{v.anulado_en ? <s>{pesos(v.total)}</s> : pesos(v.total)}</td>
               </tr>

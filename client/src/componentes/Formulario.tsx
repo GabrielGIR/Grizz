@@ -1,18 +1,27 @@
-import { useEffect, useId, useRef, useState } from 'react'
-import type { FormEvent, ReactNode } from 'react'
+import { cloneElement, useEffect, useId, useRef, useState } from 'react'
+import type { FormEvent, ReactElement, ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { ErrorApi } from '../api/cliente'
 import { mensaje } from './Estado'
 
 // The pieces every form is made of.
 
-/** A label over its field. The field goes inside, so the label works without ids. */
-export function Campo({ etiqueta, ayuda, error, children }: { etiqueta: string; ayuda?: ReactNode; error?: string | null; children: ReactNode }) {
+/** A label over its field, and below it the help or the error, tied to the field as its description. */
+export function Campo({ etiqueta, ayuda, error, children }: { etiqueta: string; ayuda?: ReactNode; error?: string | null; children: ReactElement<{ 'aria-describedby'?: string }> }) {
+  const id = useId()
+  const debajo = error || ayuda
   return (
-    <label className="fila-campo">
-      <span className="campo-etiqueta">{etiqueta}</span>
-      {children}
-      {error ? <span className="error">{error}</span> : ayuda && <span className="nota">{ayuda}</span>}
-    </label>
+    <div className="fila-campo">
+      <label className="fila-campo">
+        <span className="campo-etiqueta">{etiqueta}</span>
+        {debajo ? cloneElement(children, { 'aria-describedby': id }) : children}
+      </label>
+      {debajo && (
+        <span id={id} className={error ? 'error' : 'nota'}>
+          {debajo}
+        </span>
+      )}
+    </div>
   )
 }
 
@@ -34,7 +43,11 @@ export function Aviso({ error, children }: { error?: unknown; children?: ReactNo
   )
 }
 
-/** A window over the page, with the browser's own <dialog>: it traps the focus and closes with Esc. */
+/**
+ * A window over the page, with the browser's own <dialog>: it traps the focus and closes with Esc.
+ * It hangs from the body, because it may open from inside a form and a form cannot hold another one:
+ * the inner submit would reload the page. React still bubbles its events to the parent, so submit stops here.
+ */
 export function Dialogo({ titulo, cerrar, ancho, children }: { titulo: string; cerrar: () => void; ancho?: boolean; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null)
   const id = useId()
@@ -43,7 +56,7 @@ export function Dialogo({ titulo, cerrar, ancho, children }: { titulo: string; c
     d.showModal()
     return () => d.close()
   }, [])
-  return (
+  return createPortal(
     <dialog
       ref={ref}
       className="dialogo"
@@ -53,6 +66,7 @@ export function Dialogo({ titulo, cerrar, ancho, children }: { titulo: string; c
         e.preventDefault()
         cerrar()
       }}
+      onSubmit={(e) => e.stopPropagation()}
     >
       <header className="dialogo-cabeza">
         <h2 id={id}>{titulo}</h2>
@@ -61,7 +75,8 @@ export function Dialogo({ titulo, cerrar, ancho, children }: { titulo: string; c
         </button>
       </header>
       {children}
-    </dialog>
+    </dialog>,
+    document.body,
   )
 }
 

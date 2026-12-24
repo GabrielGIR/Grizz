@@ -20,6 +20,8 @@ const useCategoriasDeGasto = (negocio: string) =>
 
 export function Gastos() {
   const n = useNegocio()
+  const detalle = (g: S['Gasto']) => (g.anulado_en ? `Anulado: ${g.motivo_anulacion}` : g.descripcion)
+  const donde = (g: S['Gasto']) => n.sucursales.find((s) => s.id === g.sucursal_id)?.nombre ?? (g.sucursal_id ? 'Archivada' : 'Todo el negocio')
   const hoy = useHoy()
   const [busqueda, setBusqueda] = useSearchParams()
   const mes = busqueda.get('mes') ?? hoy.slice(0, 7)
@@ -78,8 +80,8 @@ export function Gastos() {
                 <tr>
                   <th scope="col">Categoría</th>
                   <th scope="col">Día</th>
-                  <th scope="col">Detalle</th>
-                  <th scope="col">Sucursal</th>
+                  <th scope="col" className="ancha">Detalle</th>
+                  <th scope="col" className="ancha">Sucursal</th>
                   <th scope="col" className="num">
                     Monto
                   </th>
@@ -91,10 +93,13 @@ export function Gastos() {
               <tbody>
                 {q.data.gastos.map((g) => (
                   <tr key={g.id} data-anulado={!!g.anulado_en || undefined}>
-                    <th scope="row">{g.categoria.nombre}</th>
+                    <th scope="row">
+                      {g.categoria.nombre}
+                      <span className="nota sub angosta">{[detalle(g), donde(g)].filter(Boolean).join(' · ')}</span>
+                    </th>
                     <td>{fechaLarga(g.fecha)}</td>
-                    <td>{g.anulado_en ? `Anulado: ${g.motivo_anulacion}` : g.descripcion}</td>
-                    <td>{n.sucursales.find((s) => s.id === g.sucursal_id)?.nombre ?? (g.sucursal_id ? 'Archivada' : 'Todo el negocio')}</td>
+                    <td className="ancha">{detalle(g)}</td>
+                    <td className="ancha">{donde(g)}</td>
                     <td className="num">{pesos(g.monto)}</td>
                     <td className="num">
                       {!g.anulado_en && !n.soloLectura && (

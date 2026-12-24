@@ -40,7 +40,7 @@ export function Precios() {
         modo === 'margen'
           ? await datos(api.POST('/v1/precios/sugeridos', { params: h(n.id), body: { ...comun, margen: p } }))
           : await datos(api.POST('/v1/precios/aumento', { params: h(n.id), body: { ...comun, porcentaje: baja ? `-${p}` : p } }))
-      return r.precios.filter((x) => x.nuevo !== x.anterior)
+      return r.precios
     },
     onSuccess: () => {
       setFuera(new Set())
@@ -53,7 +53,9 @@ export function Precios() {
   if (!n.tiene('actualizar_precios'))
     return <SoloPro titulo="Los aumentos masivos son de Pro." texto="Subís todos los precios de una categoría por un porcentaje, o los calculás por la ganancia que querés, y ves cada uno antes de aplicarlo." />
 
-  const lista = simular.data ?? []
+  // Rounding a cheap product to the nearest $500 can leave it at zero: those stay as they are.
+  const enCero = simular.data?.filter((p) => esCero(p.nuevo)).length ?? 0
+  const lista = simular.data?.filter((p) => p.nuevo !== p.anterior && !esCero(p.nuevo)) ?? []
   const elegidos = lista.filter((p) => !fuera.has(claveDe(p)))
   const varias = new Set(lista.map((p) => p.sucursal_id)).size > 1
   const conCosto = lista.some((p) => p.costo_promedio !== undefined)
@@ -150,6 +152,11 @@ export function Precios() {
       )}
       {simular.data && !aplicar.data && lista.length === 0 && <p className="recuadro">Con esos datos no cambia ningún precio.</p>}
 
+      {!aplicar.data && enCero > 0 && (
+        <p className="recuadro">
+          {enCero === 1 ? 'Un precio queda como está' : `${enCero} precios quedan como están`}: con ese redondeo daría $0. Para {enCero === 1 ? 'cambiarlo' : 'cambiarlos'}, elegí un redondeo más chico.
+        </p>
+      )}
       {!aplicar.data && lista.length > 0 && (
         <section className="bloque" aria-labelledby="t-simulados">
           <h2 id="t-simulados">{elegidos.length === 1 ? 'Cambiaría 1 precio' : `Cambiarían ${elegidos.length} precios`}</h2>

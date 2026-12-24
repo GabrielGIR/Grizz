@@ -34,8 +34,8 @@ export function Ajustes() {
             <tr>
               <th scope="col">Producto</th>
               <th scope="col">Qué pasó</th>
-              <th scope="col">Cuándo</th>
-              <th scope="col">Quién</th>
+              <th scope="col" className="ancha">Cuándo</th>
+              <th scope="col" className="ancha">Quién</th>
               <th scope="col" className="num">
                 Cambio
               </th>
@@ -44,13 +44,16 @@ export function Ajustes() {
           <tbody>
             {q.items.map((a) => (
               <tr key={a.id}>
-                <th scope="row">{a.descripcion}</th>
+                <th scope="row">
+                  {a.descripcion}
+                  <span className="nota sub angosta">{fechaHora(a.creado_en, n.zona)}</span>
+                </th>
                 <td>
                   {MOTIVOS[a.motivo]}
                   {a.detalle && <span className="nota sub">{a.detalle}</span>}
                 </td>
-                <td>{fechaHora(a.creado_en, n.zona)}</td>
-                <td>{a.usuario}</td>
+                <td className="ancha">{fechaHora(a.creado_en, n.zona)}</td>
+                <td className="ancha">{a.usuario}</td>
                 <td className="num">{conSigno(a.cantidad)}</td>
               </tr>
             ))}

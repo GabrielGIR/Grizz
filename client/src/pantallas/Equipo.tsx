@@ -56,9 +56,9 @@ export function Equipo() {
             <thead>
               <tr>
                 <th scope="col">Persona</th>
-                <th scope="col">Rol</th>
-                <th scope="col">Sucursal</th>
-                <th scope="col">Desde</th>
+                <th scope="col" className="ancha">Rol</th>
+                <th scope="col" className="ancha">Sucursal</th>
+                <th scope="col" className="ancha">Desde</th>
                 <th scope="col">
                   <span className="sr-only">Acciones</span>
                 </th>
@@ -70,10 +70,14 @@ export function Equipo() {
                   <th scope="row">
                     {m.usuario.nombre}
                     <span className="nota sub">{m.usuario.email}</span>
+                    <span className="nota sub angosta">
+                      {ROLES[m.rol]}
+                      {m.sucursal_id && ` en ${sucursal(m.sucursal_id)}`}
+                    </span>
                   </th>
-                  <td>{ROLES[m.rol]}</td>
-                  <td>{sucursal(m.sucursal_id)}</td>
-                  <td>{fechaLarga(fechaISO(m.desde, n.zona))}</td>
+                  <td className="ancha">{ROLES[m.rol]}</td>
+                  <td className="ancha">{sucursal(m.sucursal_id)}</td>
+                  <td className="ancha">{fechaLarga(fechaISO(m.desde, n.zona))}</td>
                   <td className="num">
                     {m.rol !== 'dueno' && !n.soloLectura && (
                       <button type="button" className="link" onClick={() => setAbierto(m)}>

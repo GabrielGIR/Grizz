@@ -5,14 +5,15 @@ import type { CSSProperties, ReactNode } from 'react'
 // Bars are thin with a 4px rounded data end, square at the baseline; values are text inks, never the mark's color;
 // every value is also in a label, the axis or the table, and hover or focus shows it in a tooltip.
 
-/** A round axis: 4 to 5 steps of 1, 2, 2.5 or 5 × 10ⁿ. */
-export function escala(maximo: number) {
-  if (maximo <= 0) return { tope: 1, marcas: [0, 1] }
-  const crudo = maximo / 4
+/** A round axis through zero: 4 to 6 steps of 1, 2, 2.5 or 5 × 10ⁿ. Months at a loss go below the line. */
+function escala(valores: number[]) {
+  const [maximo, minimo] = [Math.max(...valores, 0), Math.min(...valores, 0)]
+  if (maximo === minimo) return { tope: 1, piso: 0, marcas: [0] }
+  const crudo = (maximo - minimo) / 4
   const p = 10 ** Math.floor(Math.log10(crudo))
   const paso = [1, 2, 2.5, 5, 10].map((m) => m * p).find((x) => x >= crudo)!
-  const tope = Math.ceil(maximo / paso) * paso
-  return { tope, marcas: Array.from({ length: Math.round(tope / paso) + 1 }, (_, i) => i * paso) }
+  const [arriba, abajo] = [Math.ceil(maximo / paso), Math.ceil(-minimo / paso)]
+  return { tope: arriba * paso, piso: -abajo * paso, marcas: Array.from({ length: arriba + abajo + 1 }, (_, i) => (i - abajo) * paso) }
 }
 
 type Columna = { clave: string; etiqueta: string; valor: number; texto: string; nota?: string; destacada?: boolean }
@@ -20,7 +21,9 @@ type Columna = { clave: string; etiqueta: string; valor: number; texto: string; 
 /** Columns over time: the chosen month in ink and labeled on its cap, the others gray; the tooltip carries every value. */
 export function Columnas({ datos, eje, titulo }: { datos: Columna[]; eje: (n: number) => string; titulo: string }) {
   const [activa, setActiva] = useState<number | null>(null)
-  const { tope, marcas } = escala(Math.max(...datos.map((d) => d.valor)))
+  const { tope, piso, marcas } = escala(datos.map((d) => d.valor))
+  const alto = (v: number) => `${((v - piso) / (tope - piso)) * 100}%`
+  const cero = alto(0)
   const id = useId()
   return (
     <figure className="columnas" aria-labelledby={id}>
@@ -30,7 +33,7 @@ export function Columnas({ datos, eje, titulo }: { datos: Columna[]; eje: (n: nu
       <div className="columnas-plano">
         <div className="eje" aria-hidden="true">
           {marcas.map((m) => (
-            <span key={m} style={{ bottom: `${(m / tope) * 100}%` }}>
+            <span key={m} data-cero={m === 0 || undefined} style={{ bottom: alto(m) }}>
               <i>{eje(m)}</i>
             </span>
           ))}
@@ -49,11 +52,15 @@ export function Columnas({ datos, eje, titulo }: { datos: Columna[]; eje: (n: nu
                 onBlur={() => setActiva(null)}
               >
                 {d.destacada && (
-                  <span className="columna-valor" style={{ bottom: `${(Math.max(d.valor, 0) / tope) * 100}%` }}>
+                  <span className="columna-valor" style={{ bottom: alto(Math.max(d.valor, 0)) }}>
                     {d.texto}
                   </span>
                 )}
-                <span className="columna-marca" style={{ height: `${(Math.max(d.valor, 0) / tope) * 100}%` }} />
+                <span
+                  className="columna-marca"
+                  data-perdida={d.valor < 0 || undefined}
+                  style={d.valor < 0 ? { bottom: alto(d.valor), height: `calc(${cero} - ${alto(d.valor)})` } : { bottom: cero, height: `calc(${alto(d.valor)} - ${cero})` }}
+                />
               </button>
               <span className="columna-etiqueta" aria-hidden="true">
                 {d.etiqueta}

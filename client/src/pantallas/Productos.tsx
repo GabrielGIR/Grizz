@@ -91,8 +91,8 @@ export function Productos() {
           <thead>
             <tr>
               <th scope="col">Producto</th>
-              <th scope="col">Categoría</th>
-              <th scope="col" className="num">
+              <th scope="col" className="ancha">Categoría</th>
+              <th scope="col" className="num ancha">
                 Variantes
               </th>
               <th scope="col" className="num">
@@ -110,8 +110,8 @@ export function Productos() {
                   <Link to={p.id}>{p.nombre}</Link>
                   {p.archivado && <span className="etiqueta etiqueta-neutra">Archivado</span>}
                 </th>
-                <td>{p.categoria.nombre}</td>
-                <td className="num">{p.variantes}</td>
+                <td className="ancha">{p.categoria.nombre}</td>
+                <td className="num ancha">{p.variantes}</td>
                 <td className="num">
                   {!p.precio_desde ? 'Sin precio' : p.precio_desde === p.precio_hasta || !p.precio_hasta ? pesos(p.precio_desde) : `${pesos(p.precio_desde)} a ${pesos(p.precio_hasta)}`}
                 </td>

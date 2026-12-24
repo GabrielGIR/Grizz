@@ -74,11 +74,11 @@ export function VentaDetalle() {
                 <th scope="col" className="num">
                   Cantidad
                 </th>
-                <th scope="col" className="num">
+                <th scope="col" className="num ancha">
                   Precio
                 </th>
                 {conCosto && (
-                  <th scope="col" className="num">
+                  <th scope="col" className="num ancha">
                     Costo
                   </th>
                 )}
@@ -94,10 +94,14 @@ export function VentaDetalle() {
                     {l.descripcion}
                     {l.promocion && <span className="nota"> · {l.promocion}</span>}
                     {!esCero(l.devuelto) && <span className="etiqueta etiqueta-neutra">Devolvió {cantidad(l.devuelto)}</span>}
+                    <span className="nota sub angosta">
+                      A {pesos(l.precio_cobrado)}
+                      {conCosto && l.costo_unitario && `, costó ${pesos(l.costo_unitario)}`}
+                    </span>
                   </th>
                   <td className="num">{cantidad(l.cantidad)}</td>
-                  <td className="num">{pesos(l.precio_cobrado)}</td>
-                  {conCosto && <td className="num">{l.costo_unitario ? pesos(l.costo_unitario) : '—'}</td>}
+                  <td className="num ancha">{pesos(l.precio_cobrado)}</td>
+                  {conCosto && <td className="num ancha">{l.costo_unitario ? pesos(l.costo_unitario) : '—'}</td>}
                   <td className="num">{pesos(l.importe)}</td>
                 </tr>
               ))}

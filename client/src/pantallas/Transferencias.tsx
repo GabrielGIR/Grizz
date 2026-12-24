@@ -45,8 +45,8 @@ export function Transferencias() {
                 <th scope="col">Qué</th>
                 <th scope="col">De</th>
                 <th scope="col">A</th>
-                <th scope="col">Cuándo</th>
-                <th scope="col">Quién</th>
+                <th scope="col" className="ancha">Cuándo</th>
+                <th scope="col" className="ancha">Quién</th>
               </tr>
             </thead>
             <tbody>
@@ -58,11 +58,12 @@ export function Transferencias() {
                         {cantidad(l.cantidad)} × {l.descripcion}
                       </span>
                     ))}
+                    <span className="nota sub angosta">{fechaHora(t.creado_en, n.zona)}</span>
                   </th>
                   <td>{t.origen.nombre}</td>
                   <td>{t.destino.nombre}</td>
-                  <td>{fechaHora(t.creado_en, n.zona)}</td>
-                  <td>{t.usuario}</td>
+                  <td className="ancha">{fechaHora(t.creado_en, n.zona)}</td>
+                  <td className="ancha">{t.usuario}</td>
                 </tr>
               ))}
             </tbody>

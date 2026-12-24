@@ -15,6 +15,7 @@ import { useHoy, useNegocio } from '../negocio'
 
 export function Promociones() {
   const n = useNegocio()
+  const donde = (p: S['Promocion']) => (p.sucursal_id ? (n.sucursales.find((s) => s.id === p.sucursal_id)?.nombre ?? 'Archivada') : 'Todas las sucursales')
   const hoy = useHoy()
   const [nueva, setNueva] = useState(false)
   const [archivadas, setArchivadas] = useState(false)
@@ -54,9 +55,9 @@ export function Promociones() {
                 <thead>
                   <tr>
                     <th scope="col">Promoción</th>
-                    <th scope="col">Qué hace</th>
-                    <th scope="col">Dónde</th>
-                    <th scope="col">Hasta</th>
+                    <th scope="col" className="ancha">Qué hace</th>
+                    <th scope="col" className="ancha">Dónde</th>
+                    <th scope="col" className="ancha">Hasta</th>
                     <th scope="col">
                       <span className="sr-only">Acciones</span>
                     </th>
@@ -68,10 +69,13 @@ export function Promociones() {
                       <th scope="row">
                         {p.nombre}
                         {!p.vigente && <span className="etiqueta etiqueta-neutra">{estado(p, hoy)}</span>}
+                        <span className="nota sub angosta">
+                          {terminos(p)}. {donde(p)}, hasta el {fechaLarga(p.hasta)}.
+                        </span>
                       </th>
-                      <td>{terminos(p)}</td>
-                      <td>{p.sucursal_id ? (n.sucursales.find((s) => s.id === p.sucursal_id)?.nombre ?? 'Archivada') : 'Todas las sucursales'}</td>
-                      <td>{fechaLarga(p.hasta)}</td>
+                      <td className="ancha">{terminos(p)}</td>
+                      <td className="ancha">{donde(p)}</td>
+                      <td className="ancha">{fechaLarga(p.hasta)}</td>
                       <td className="num">
                         {!n.soloLectura && (p.sucursal_id || n.rol === 'dueno') && (
                           <span className="etiquetas-acciones">
@@ -109,7 +113,7 @@ const estado = (p: S['Promocion'], hoy: string) => (p.archivada ? 'Archivada' : 
 
 /** What it does, in a sentence. */
 function terminos(p: S['Promocion']) {
-  if (p.tipo === 'medio_pago') return `${numero(p.porcentaje ?? '0')} % menos pagando todo con ${MEDIOS[p.medio_pago as Medio]}`
+  if (p.tipo === 'medio_pago') return `${numero(p.porcentaje ?? '0')} % menos pagando todo con ${p.medio_pago === 'mercado_pago' ? 'Mercado Pago' : MEDIOS[p.medio_pago as Medio].toLowerCase()}`
   if (p.tipo === 'porcentaje') return `${numero(p.porcentaje ?? '0')} % menos`
   return `Lleva ${p.lleva}, paga ${p.paga}. Gratis ${p.gratis === 'mayor_precio' ? 'las más caras' : 'las más baratas'}${p.combina_variantes ? '' : ', sin mezclar variantes'}`
 }

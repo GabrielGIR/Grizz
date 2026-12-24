@@ -95,7 +95,7 @@ export function ProductoDetalle() {
             <thead>
               <tr>
                 <th scope="col">{p.atributos.join(' · ') || 'Producto'}</th>
-                <th scope="col">Códigos</th>
+                <th scope="col" className="ancha">Códigos</th>
                 <th scope="col" className="num">
                   Precio
                 </th>
@@ -108,7 +108,7 @@ export function ProductoDetalle() {
                   </th>
                 )}
                 {conCosto && (
-                  <th scope="col" className="num">
+                  <th scope="col" className="num ancha">
                     Costo promedio
                   </th>
                 )}
@@ -128,7 +128,7 @@ export function ProductoDetalle() {
                       {puede.gestionar(n.rol) ? <Link to={`/stock/movimientos/${v.id}?producto=${p.id}`}>{nombreDe(v)}</Link> : nombreDe(v)}
                       {v.archivada && <span className="etiqueta etiqueta-neutra">Archivada</span>}
                     </th>
-                    <td>
+                    <td className="ancha">
                       {v.sku}
                       {v.codigo_barras && <span className="nota sub">{v.codigo_barras}</span>}
                     </td>
@@ -151,7 +151,7 @@ export function ProductoDetalle() {
                         )}
                       </td>
                     )}
-                    {conCosto && <td className="num">{s?.costo_promedio && !esCero(s.costo_promedio) ? pesos(s.costo_promedio) : '—'}</td>}
+                    {conCosto && <td className="num ancha">{s?.costo_promedio && !esCero(s.costo_promedio) ? pesos(s.costo_promedio) : '—'}</td>}
                     {edita && (
                       <td className="num">
                         <span className="etiquetas-acciones">

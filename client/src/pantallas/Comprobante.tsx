@@ -14,11 +14,14 @@ import { useNegocio } from '../negocio'
 type Formato = 'a4' | 'ticket'
 const CLAVE = 'grizz-comprobante'
 
+/** The one chosen last on this device; before that, the ticket on a phone, where a whole sheet does not fit. */
 function formatoGuardado(): Formato {
+  const deEntrada = window.matchMedia('(max-width: 560px)').matches ? 'ticket' : 'a4'
   try {
-    return localStorage.getItem(CLAVE) === 'ticket' ? 'ticket' : 'a4'
+    const guardado = localStorage.getItem(CLAVE)
+    return guardado === 'ticket' || guardado === 'a4' ? guardado : deEntrada
   } catch {
-    return 'a4'
+    return deEntrada
   }
 }
 

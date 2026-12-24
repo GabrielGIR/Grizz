@@ -29,6 +29,9 @@ export function monto(decimal: string, expresado: Expresado = 'pesos', opciones?
   return signo + (dolar ? 'US$' : '$') + texto.slice(signo.length)
 }
 
+/** For the dashboard: whole pesos or dollars. Cents say nothing next to a month's total. */
+export const montoEntero = (decimal: string, expresado: Expresado = 'pesos') => monto(redondear(decimal), expresado)
+
 export const pesos = (decimal: string, opciones?: { centavos?: boolean }) => monto(decimal, 'pesos', opciones)
 
 /** Rounds a decimal string to a whole number, half away from zero, as text. */

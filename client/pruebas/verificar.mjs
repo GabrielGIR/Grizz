@@ -1,7 +1,14 @@
-// Browser checks of the app against the simulated API (ADR-0024): every role, every plan state, desktop and phone.
-// Usage: npm run verificar (builds, serves dist/ with vite preview and runs these checks in Chromium).
-// Screenshots go to pruebas/capturas/ (ignored by git). Exit code 1 if any check fails.
+// Checks of the app in a real browser, against the real API: what each role sees and does, on a desktop and a phone.
 //
+// It needs the local API running with the demo business loaded (docs/guias/desarrollo-local.md), and it writes to it:
+// it sells, buys and invites. Load the demo again for a clean start.
+//
+//   npm run build && npm run verificar            API at http://localhost:8080
+//   API_LOCAL=http://localhost:9000 npm run verificar
+//   APP=http://localhost:5174 npm run verificar   the one npm run dev is serving
+//   npm run verificar -- vender importar          only those
+//
+// Screenshots go to pruebas/capturas/ (ignored by git). Exit code 1 if any check fails.
 // First time on a machine: npx playwright install chromium
 
 import { spawn } from 'node:child_process'
@@ -12,311 +19,511 @@ import { chromium } from 'playwright'
 
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), '..')
 const CAPTURAS = join(RAIZ, 'pruebas', 'capturas')
-const PUERTO = Number(process.env.PUERTO ?? 4317)
-const BASE = `http://localhost:${PUERTO}`
+const API = process.env.API_LOCAL ?? 'http://localhost:8080'
+// With APP, an app already being served; without it, this script serves dist/.
+const PUERTO = 4317
+const BASE = process.env.APP ?? `http://localhost:${PUERTO}`
 mkdirSync(CAPTURAS, { recursive: true })
 
-const resultados = []
-const ok = (nombre, cumple, detalle = '') => resultados.push({ nombre, cumple: !!cumple, detalle })
-const captura = (page, nombre, opciones = {}) => page.screenshot({ path: join(CAPTURAS, nombre + '.png'), ...opciones })
-const espera = (ms) => new Promise((r) => setTimeout(r, ms))
+const PERSONAS = { marta: ['marta@lacurva.test', 'Marta Ríos'], nahuel: ['nahuel@lacurva.test', 'Nahuel Paz'], luz: ['luz@lacurva.test', 'Luz Vega'] }
 
-/** A fresh browser context: its own storage, so its own simulated API (the simulation lives in the page's memory). */
-async function abrir(browser, sesion, { ancho = 1440, alto = 900, oscuro = false } = {}) {
-  const ctx = await browser.newContext({ viewport: { width: ancho, height: alto }, deviceScaleFactor: 1, colorScheme: oscuro ? 'dark' : 'light' })
-  if (sesion) await ctx.addInitScript((s) => localStorage.setItem('grizz-sim', JSON.stringify(s)), sesion)
+const resultados = []
+const espera = (ms) => new Promise((r) => setTimeout(r, ms))
+const sinEspacios = (s) => s.replace(/\s+/g, ' ').trim()
+
+/** A signed-in browser of one person, on its own storage, that remembers every error it runs into. */
+async function abrir(browser, prueba, persona, { ancho = 1280, alto = 900, oscuro = false } = {}) {
+  const ctx = await browser.newContext({ viewport: { width: ancho, height: alto }, colorScheme: oscuro ? 'dark' : 'light', acceptDownloads: true, permissions: ['clipboard-write', 'clipboard-read'] })
   const page = await ctx.newPage()
+  page.__prueba = prueba
+  page.setDefaultTimeout(8000)
   const errores = []
-  page.on('console', (m) => m.type() === 'error' && errores.push(m.text()))
   page.on('pageerror', (e) => errores.push(String(e)))
-  return { ctx, page, errores }
+  page.on('console', (m) => m.type() === 'error' && !m.text().startsWith('Failed to load resource') && errores.push(m.text()))
+  page.on('response', (r) => r.status() >= 400 && errores.push(`${r.status()} ${r.request().method()} ${new URL(r.url()).pathname}`))
+  if (persona) {
+    const [email, nombre] = PERSONAS[persona] ?? persona
+    const r = await fetch(API + '/local/token', { method: 'POST', body: JSON.stringify({ email, nombre }) })
+    const { token } = await r.json()
+    await ctx.addInitScript((t) => localStorage.setItem('grizz-token-local', t), token)
+  }
+  const ok = (nombre, cumple, detalle = '') => resultados.push({ prueba, nombre, cumple: !!cumple, detalle: sinEspacios(String(detalle)) })
+  return {
+    ctx,
+    page,
+    ok,
+    errores,
+    ir: (ruta) => page.goto(BASE + ruta),
+    titulo: (t) => page.getByRole('heading', { name: t }).first().waitFor(),
+    boton: (t, exacto = true) => page.getByRole('button', { name: t, exact: exacto }),
+    // A label over a <select> also carries the text of its options: by role, only its name counts.
+    lista: (t) => page.getByRole('combobox', { name: t, exact: true }),
+    campo: (t) => page.getByLabel(t, { exact: true }),
+    texto: (sel) => page.locator(sel).first().innerText().then(sinEspacios),
+    captura: async (nombre) => {
+      await page.waitForLoadState('networkidle')
+      await page.screenshot({ path: join(CAPTURAS, `${nombre}.png`), fullPage: true })
+    },
+    entra: async (que) => ok(`${que}: no desborda a lo ancho`, (await page.evaluate(() => document.documentElement.scrollWidth)) <= ancho),
+    /** Closes, and checks that nothing failed besides what the test provoked on purpose. */
+    cerrar: async (...aProposito) => {
+      const otros = errores.filter((e) => !aProposito.some((a) => e.startsWith(a)))
+      ok('sin errores inesperados', otros.length === 0, otros.join(' | '))
+      await ctx.close()
+    },
+  }
+}
+
+const numero = (texto) => Number(texto.replace(/[^\d,−-]/g, '').replace('−', '-').replace(',', '.'))
+
+/** Puts a product on the ticket, as a scanner does. */
+async function escanear(v, codigo) {
+  const antes = await v.page.locator('.linea').count()
+  const buscar = v.page.getByRole('searchbox', { name: 'Producto' })
+  await buscar.pressSequentially(codigo, { delay: 5 })
+  await buscar.press('Enter')
+  await v.page.locator('.linea').nth(antes).waitFor()
+}
+
+/** Pays with one method the whole ticket and charges it. Returns the receipt number. */
+async function cobrar(v, medio = 'Efectivo') {
+  await v.boton(medio).click()
+  const boton = v.page.locator('.btn-cobrar[aria-disabled="false"]')
+  await boton.waitFor()
+  await boton.click()
+  await v.page.getByRole('heading', { name: /Cobraste/ }).waitFor()
+  return (await v.texto('.hecha')).match(/\d{4}-\d{8}/)?.[0]
+}
+
+const pruebas = {
+  async entrar(browser) {
+    const v = await abrir(browser, 'entrar')
+    await v.ir('/')
+    await v.titulo('Cuánto ganás de verdad')
+    await v.captura('entrar')
+    await v.campo('Email').fill('marta@lacurva.test')
+    await v.campo('Nombre').fill('Marta Ríos')
+    await v.boton('Entrar').click()
+    await v.page.getByText(/^Ganancia de/).first().waitFor()
+    v.ok('la dueña entra al mes en curso', true)
+    await v.boton('Salir').click()
+    await v.titulo('Cuánto ganás de verdad')
+    v.ok('al salir vuelve a la entrada', true)
+    await v.cerrar()
+  },
+
+  async negocioNuevo(browser) {
+    const v = await abrir(browser, 'negocioNuevo', [`nueva-${Date.now()}@lacurva.test`, 'Persona Nueva'])
+    await v.ir('/')
+    await v.campo('Nombre del negocio').fill('Ferretería Sur')
+    await v.captura('crear-negocio')
+    await v.boton('Crear negocio').click()
+    await v.page.locator('.secciones').waitFor()
+    await v.page.waitForLoadState('networkidle')
+    await v.captura('negocio-nuevo')
+    v.ok('el negocio recién creado abre', (await v.texto('.lateral')).includes('Ferretería Sur'))
+
+    await v.ir('/productos/nuevo')
+    await v.campo('Nombre').fill('Taladro 650 W')
+    await v.boton('Agregar una categoría').click()
+    const dialogo = v.page.getByRole('dialog')
+    await dialogo.getByLabel(/categoría|Nombre/i).first().fill('Herramientas')
+    await dialogo.getByRole('button', { name: 'Agregar' }).click()
+    await dialogo.getByText('Herramientas').waitFor()
+    await v.page.keyboard.press('Escape')
+    await v.lista('Categoría').selectOption({ label: 'Herramientas' })
+    await v.campo('Precio').fill('90.000')
+    await v.boton('Crear el producto').click()
+    await v.titulo('Taladro 650 W')
+    v.ok('crea su primera categoría y su primer producto', true)
+    await v.captura('producto-nuevo')
+
+    await v.ir('/compras/nueva')
+    await v.campo('Agregar un producto').fill('taladro')
+    await v.page.getByRole('button', { name: /Taladro 650 W/ }).click()
+    await v.campo('Cantidad de Taladro 650 W').fill('4')
+    await v.campo('Costo de Taladro 650 W').fill('50.000')
+    await v.boton('Registrar la compra').click()
+    await v.titulo(/^Compra 0001-/)
+    v.ok('registra una compra por $200.000', (await v.texto('.totales .total')).includes('$200.000'), await v.texto('.totales .total'))
+
+    await v.ir('/vender')
+    await v.page.getByRole('button', { name: /Taladro 650 W/ }).click()
+    const comprobante = await cobrar(v)
+    v.ok('su primera venta es la 0001-00000001', comprobante === '0001-00000001', comprobante)
+
+    await v.ir('/')
+    await v.page.locator('.cifra').waitFor()
+    v.ok('gana $40.000: vendió a $90.000 lo que costó $50.000', (await v.texto('.cifra')) === '$40.000', await v.texto('.cifra'))
+    await v.captura('primer-mes')
+    await v.cerrar()
+  },
+
+  async dashboard(browser) {
+    const v = await abrir(browser, 'dashboard', 'marta')
+    await v.ir('/')
+    await v.page.locator('.cifra').waitFor()
+    const [ventas, devoluciones, costo, gastos] = (await v.page.locator('.kpi-valor').allInnerTexts()).map(numero)
+    const ganancia = numero(await v.texto('.cifra'))
+    v.ok('ventas − devoluciones − costo − gastos = ganancia (a $2, por el redondeo de cada una)', Math.abs(ventas - devoluciones - costo - gastos - ganancia) <= 2, `${ventas} − ${devoluciones} − ${costo} − ${gastos} ≠ ${ganancia}`)
+    v.ok('los montos van en pesos enteros', !/\$[\d.]+,\d\d/.test(await v.texto('main')))
+    await v.captura('dashboard')
+
+    await v.page.locator('.columna').first().hover()
+    v.ok('el gráfico de meses muestra un tooltip', (await v.page.locator('.columnas .tooltip').count()) === 1)
+    await v.boton('Mes anterior').click()
+    await v.page.waitForURL(/mes=/)
+    await v.page.locator('.tablero:not([data-actualizando]) .cifra-detalle', { hasText: 'frente a' }).waitFor()
+    v.ok('un mes cerrado se compara con el anterior', true)
+    const pesos = await v.texto('.cifra')
+    await v.boton('Dólar blue').click()
+    await v.page.locator('.cifra', { hasText: 'US$' }).waitFor()
+    v.ok('en dólares muestra US$ enteros', /^US\$[\d.]+$/.test(await v.texto('.cifra')), await v.texto('.cifra'))
+    await v.captura('dashboard-blue')
+    await v.boton('Sin inflación').click()
+    await v.page.locator('.cifra-etiqueta', { hasText: 'en pesos de' }).waitFor()
+    v.ok('la unidad y el mes quedan en la dirección', /mes=.*en=reales|en=reales.*mes=/.test(v.page.url()), v.page.url())
+    await v.boton('Pesos').click()
+    await v.page.locator('.cifra', { hasText: pesos }).waitFor()
+    await v.ir('/?mes=2019-01')
+    await v.boton('Probar de nuevo').click()
+    await v.page.locator('.cifra').waitFor()
+    v.ok('un mes sin datos lo dice, y vuelve al mes en curso', !v.page.url().includes('mes='))
+    await v.cerrar('422 GET /v1/dashboard')
+  },
+
+  async vender(browser) {
+    const v = await abrir(browser, 'vender', 'luz')
+    await v.ir('/')
+    await v.page.waitForURL(/\/vender$/)
+    v.ok('la empleada arranca en Vender, en su sucursal', (await v.texto('.pagina-cabeza')).includes('Centro'))
+    const menu = await v.texto('.secciones')
+    v.ok('su menú no tiene Inicio, Compras, Gastos, Equipo ni Plan', !/Inicio|Compras|Gastos|Equipo|plan/.test(menu), menu)
+
+    await escanear(v, 'ACE-4T')
+    await escanear(v, 'CAM-18')
+    v.ok('un lector rápido agrega cada producto y limpia el buscador', (await v.page.getByRole('searchbox').inputValue()) === '')
+    v.ok('la empleada no puede cambiar el precio', (await v.boton('Cambiar').count()) === 0)
+    await v.boton('Uno más').first().click()
+    await espera(500)
+    const lineas = v.page.locator('.linea')
+    const importes = (await v.page.locator('.linea-total').allInnerTexts()).map(numero)
+    const total = numero(await v.texto('.totales .total dd'))
+    v.ok('el total es la suma de las líneas', importes.length === 2 && importes[0] + importes[1] === total, `${importes} ≠ ${total}`)
+
+    await v.boton('Débito').click()
+    const pagos = v.page.locator('.pagos-lista input')
+    await v.page.locator('.btn-cobrar[aria-disabled="false"]').waitFor()
+    v.ok('el primer pago se completa con el total', numero(await pagos.first().inputValue()) === total, await pagos.first().inputValue())
+    await pagos.first().fill('10.000')
+    await v.boton('Mercado Pago').click()
+    await v.page.locator('.btn-cobrar[aria-disabled="false"]').waitFor()
+    v.ok('el segundo, con lo que falta', numero(await pagos.nth(1).inputValue()) === total - 10000, await pagos.nth(1).inputValue())
+    await v.captura('vender')
+
+    await lineas.nth(1).locator('.cantidad input').fill('500')
+    await lineas.nth(1).getByText(/No alcanza/).waitFor()
+    v.ok('avisa cuando no alcanza el stock y no deja cobrar', (await v.page.locator('.btn-cobrar').getAttribute('aria-disabled')) === 'true')
+    await lineas.nth(1).locator('.cantidad input').fill('1,5')
+    await v.page.getByText(/unidades enteras/).waitFor()
+    await lineas.nth(1).locator('.cantidad input').fill('1')
+    const boton = v.page.locator('.btn-cobrar[aria-disabled="false"]')
+    await boton.waitFor()
+    await boton.click()
+    await v.page.getByRole('heading', { name: /Cobraste/ }).waitFor()
+    await v.captura('vender-hecha')
+    await v.page.getByRole('link', { name: 'Ver el comprobante' }).click()
+    await v.page.locator('.comprobante').waitFor()
+    v.ok('el comprobante dice que no es una factura', /Documento no válido como factura/i.test(await v.texto('.comprobante')))
+    await v.captura('comprobante-a4')
+    await v.boton('Ticket 80 mm').click()
+    await v.page.emulateMedia({ media: 'print' })
+    v.ok('al imprimir se ve solo el comprobante', !(await v.page.locator('.lateral').isVisible()))
+    const pdf = await v.page.pdf({ path: join(CAPTURAS, 'ticket.pdf'), preferCSSPageSize: true })
+    v.ok('se genera el PDF del ticket', pdf.length > 1000)
+    await v.page.emulateMedia({ media: 'screen' })
+    v.ok('el comprobante no muestra costos', !/costo/i.test(await v.texto('main')))
+
+    await v.ir('/gastos')
+    v.ok('una sección de otro rol dice que no es para ella', /no es para tu rol/.test(await v.texto('.estado-titulo')))
+    await v.ir('/no/existe')
+    v.ok('una dirección que no existe lo dice, dentro del marco', (await v.texto('.estado-titulo')) === 'Esta página no existe.' && (await v.page.locator('.secciones').isVisible()))
+    await v.cerrar()
+  },
+
+  async promociones(browser) {
+    const v = await abrir(browser, 'promociones', 'marta')
+    await v.ir('/vender')
+    await escanear(v, 'BUJ-C7')
+    const linea = v.page.locator('.linea').first()
+    await linea.locator('.linea-total', { hasText: '$' }).waitFor()
+    const uno = numero(await linea.locator('.linea-total').innerText())
+    await linea.locator('.cantidad input').fill('4')
+    await linea.locator('select').selectOption({ label: 'Bujías 4x3' })
+    await v.page.locator('.totales:not([data-calculando])').waitFor()
+    await espera(500)
+    v.ok('lleva 4, paga 3', numero(await v.texto('.totales .total dd')) === uno * 3, await v.texto('.totales'))
+    await linea.locator('.cantidad input').fill('3')
+    await v.page.locator('.motivo', { hasText: 'Faltan unidades' }).waitFor()
+    v.ok('con 3 avisa que no se completa y no deja cobrar', (await v.page.locator('.btn-cobrar').getAttribute('aria-disabled')) === 'true')
+    await linea.locator('select').selectOption({ index: 0 })
+    await v.boton('Efectivo').click()
+    await v.page.locator('.btn-cobrar[aria-disabled="false"]').waitFor()
+    await v.page.locator('.promo-medio select').selectOption({ label: '10 % en efectivo' })
+    await v.page.getByText(/de más/).waitFor()
+    v.ok('10 % pagando todo en efectivo', numero(await v.texto('.totales .total dd')) === uno * 3 * 0.9, await v.texto('.totales'))
+
+    await v.boton('Cambiar').click()
+    const precio = v.page.locator('.precio-manual input')
+    await precio.fill('abc')
+    await v.page.getByText(/Revisá/).waitFor()
+    await precio.fill('5000')
+    await v.page.locator('.linea', { hasText: '$15.000' }).waitFor()
+    v.ok('la dueña puede poner un precio a mano', true)
+    await v.captura('vender-promocion')
+
+    await v.ir('/promociones')
+    await v.boton('Crear una promoción').click()
+    await v.captura('promocion-nueva')
+    await v.cerrar()
+  },
+
+  async devolver(browser) {
+    const v = await abrir(browser, 'devolver', 'marta')
+    await v.ir('/vender')
+    await escanear(v, 'LAM-H4')
+    await v.boton('Uno más').click()
+    await espera(400)
+    await cobrar(v)
+    await v.page.getByRole('link', { name: 'Ver el comprobante' }).click()
+    await v.page.getByRole('link', { name: /← Venta/ }).click()
+    await v.boton('Registrar una devolución').click()
+    const dialogo = v.page.getByRole('dialog')
+    await dialogo.getByLabel('Lámpara H4').fill('1')
+    await v.captura('devolucion')
+    await dialogo.getByRole('button', { name: 'Registrar la devolución' }).click()
+    await v.page.getByText('Devolvió 1').waitFor()
+    v.ok('la devolución queda en la venta', true)
+    await v.captura('venta-con-devolucion')
+
+    await v.ir('/vender')
+    await escanear(v, 'LAM-H4')
+    await cobrar(v)
+    await v.page.getByRole('link', { name: 'Ver el comprobante' }).click()
+    await v.page.getByRole('link', { name: /← Venta/ }).click()
+    await v.boton('Anular').click()
+    await v.page.getByRole('dialog').getByRole('textbox').fill('Me equivoqué de producto')
+    await v.page.getByRole('dialog').getByRole('button', { name: 'Anular la venta' }).click()
+    await v.page.getByText(/Me equivoqué de producto/).waitFor()
+    v.ok('la venta anulada muestra el motivo y ya no se puede devolver', (await v.boton('Registrar una devolución').count()) === 0)
+    await v.captura('venta-anulada')
+    await v.cerrar()
+  },
+
+  async stock(browser) {
+    const v = await abrir(browser, 'stock', 'nahuel')
+    await v.ir('/stock')
+    await v.page.getByRole('link', { name: 'Candado de disco' }).click()
+    await v.page.locator('.tabla tbody tr').first().waitFor()
+    await v.captura('movimientos')
+    v.ok('el encargado no ve el costo promedio', !/Costo promedio/.test(await v.texto('main')))
+    const habia = numero(await v.page.locator('.tabla tbody tr').first().locator('td').last().innerText())
+    await v.boton('Ajustar el stock').click()
+    const dialogo = v.page.getByRole('dialog')
+    await dialogo.getByLabel('Qué pasó').selectOption({ index: 0 })
+    await v.captura('ajuste')
+    await dialogo.getByLabel(/^Cuántos/).fill('1')
+    await dialogo.getByRole('button', { name: 'Ajustar', exact: true }).click()
+    await dialogo.waitFor({ state: 'detached' })
+    await v.page.waitForLoadState('networkidle')
+    const quedo = numero(await v.page.locator('.tabla tbody tr').first().locator('td').last().innerText())
+    v.ok('el ajuste cambia el stock', quedo !== habia, `${habia} → ${quedo}`)
+
+    await v.ir('/stock/transferencias')
+    await v.boton('Mandar a otra sucursal').click()
+    const mandar = v.page.getByRole('dialog')
+    await mandar.getByLabel('Agregar un producto').fill('espejos')
+    await mandar.getByRole('button', { name: /Espejos universales/ }).click()
+    await mandar.getByLabel(/^Cantidad de/).fill('999')
+    await mandar.getByText(/Solo hay/).waitFor()
+    await mandar.getByLabel(/^Cantidad de/).fill('1')
+    await v.captura('transferencia')
+    await mandar.getByRole('button', { name: 'Transferir' }).click()
+    await v.page.locator('.tabla tbody tr', { hasText: '1 × Espejos universales' }).waitFor()
+    v.ok('manda mercadería a la otra sucursal', true)
+    await v.ir('/stock/ajustes')
+    await v.page.locator('.tabla tbody tr').first().waitFor()
+    await v.captura('ajustes')
+    await v.cerrar()
+  },
+
+  async precios(browser) {
+    const v = await abrir(browser, 'precios', 'marta')
+    await v.ir('/productos/precios')
+    await v.campo('Aumentar un %').fill('10')
+    await v.lista('Categoría').selectOption({ label: 'Accesorios' })
+    await v.boton('Ver cómo quedan').click()
+    await v.page.locator('.tabla tbody tr').first().waitFor()
+    await v.captura('aumento')
+    const filas = await v.page.locator('.tabla tbody tr').count()
+    await v.page.locator('.tabla tbody input[type=checkbox]').first().uncheck()
+    await v.boton(/^(Aplicar|Cambiar|Aumentar)/, false).last().click()
+    await v.page.getByText(new RegExp(`${filas - 1} precios`)).first().waitFor()
+    v.ok('aplica el aumento a los elegidos', true)
+    await v.captura('aumento-hecho')
+    await v.ir('/productos/precios')
+    await v.page.getByLabel('Por la ganancia que quiero en cada uno').check()
+    await v.campo('Ganancia sobre el precio, en %').fill('45')
+    await v.boton('Ver cómo quedan').click()
+    await v.page.locator('.tabla tbody tr').first().waitFor()
+    await v.captura('precios-por-margen')
+    await v.cerrar()
+  },
+
+  async importar(browser) {
+    const v = await abrir(browser, 'importar', 'marta')
+    await v.ir('/productos/importar')
+    const cabeza = 'categoria,producto,descripcion,unidad,atributo1,valor1,atributo2,valor2,sku,codigo_barras,precio,costo,cantidad'
+    const subir = (csv) => v.campo('Tu planilla').setInputFiles({ name: 'productos.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) })
+    await subir(`${cabeza}\nCascos,Casco con error,,unidad,Talle,M,,,,,abc,1000,2\n`)
+    await v.page.locator('.tabla tbody tr').first().waitFor()
+    v.ok('una planilla con errores los muestra por fila y no deja importar', (await v.boton('Importar').count()) === 0)
+    await v.captura('importar-errores')
+    const sello = Date.now().toString().slice(-6)
+    await subir(`${cabeza}\nCascos,Casco cross ${sello},,unidad,Talle,M,,,X${sello}M,,120000,70000,2\nCascos,Casco cross ${sello},,unidad,Talle,L,,,X${sello}L,,120000,70000,3\n`)
+    await v.boton('Importar').waitFor()
+    await v.captura('importar-revisada')
+    await v.boton('Importar').click()
+    await v.page.getByRole('link', { name: 'Ver los productos' }).click()
+    await v.campo('Buscar').fill(sello)
+    await v.page.getByRole('link', { name: `Casco cross ${sello}` }).click()
+    await v.titulo(`Casco cross ${sello}`)
+    v.ok('importa el producto con sus dos talles', (await v.page.locator('.tabla tbody tr').count()) === 2)
+    await v.captura('producto')
+    await v.cerrar()
+  },
+
+  async equipo(browser) {
+    const v = await abrir(browser, 'equipo', 'marta')
+    await v.ir('/equipo')
+    await v.boton('Invitar a alguien').click()
+    await v.captura('invitar')
+    await v.boton('Crear el link').click()
+    const enlace = await v.campo('Link de invitación').inputValue()
+    v.ok('el código va después del #, que no llega a ningún servidor', enlace.includes('/invitacion#'), enlace)
+    const nueva = [`invitada-${Date.now()}@lacurva.test`, 'Ana Sosa']
+    const w = await abrir(browser, 'equipo', nueva)
+    await w.page.goto(enlace)
+    await w.captura('invitacion')
+    await w.boton('Aceptar la invitación').click()
+    await w.page.waitForURL(/\/vender$/)
+    w.ok('la invitada acepta y queda en el mostrador', true)
+    await v.page.reload()
+    await v.page.getByText('Ana Sosa').waitFor()
+    await v.page.locator('tr', { hasText: 'Ana Sosa' }).getByRole('button', { name: 'Dar de baja' }).click()
+    await v.page.getByRole('dialog').getByRole('button', { name: 'Dar de baja' }).click()
+    await v.page.getByRole('dialog').waitFor({ state: 'detached' })
+    v.ok('la dada de baja sale de la lista', (await v.page.locator('tr', { hasText: 'Ana Sosa' }).count()) === 0)
+    await w.page.reload()
+    await w.page.getByText('Creá tu negocio').or(w.page.getByLabel('Nombre del negocio')).first().waitFor()
+    v.ok('dada de baja, deja de entrar en el momento', true)
+    await w.cerrar()
+    await v.cerrar()
+  },
+
+  async cuenta(browser) {
+    const v = await abrir(browser, 'cuenta', 'marta')
+    await v.ir('/negocio')
+    const bajar = async (boton, archivo) => {
+      const [descarga] = await Promise.all([v.page.waitForEvent('download'), v.boton(boton).click()])
+      v.ok(`${boton}: baja ${archivo}`, descarga.suggestedFilename().endsWith(archivo), descarga.suggestedFilename())
+    }
+    await bajar('Descargar todo', '.zip')
+    await bajar('Descargar el Excel', '.xlsx')
+    await v.boton('Cambiar de plan').click()
+    await v.captura('planes')
+    await v.page.keyboard.press('Escape')
+    await v.ir('/gastos')
+    await v.boton('Cargar un gasto').click()
+    const dialogo = v.page.getByRole('dialog')
+    await dialogo.getByLabel('Categoría').selectOption({ index: 1 })
+    await dialogo.getByLabel('Monto en pesos').fill('12.345,50')
+    await dialogo.getByLabel('Detalle').fill('Prueba de gasto')
+    await v.captura('gasto-nuevo')
+    await dialogo.getByRole('button', { name: 'Cargar', exact: true }).click()
+    const fila = v.page.locator('tr', { hasText: 'Prueba de gasto' }).first()
+    await fila.waitFor()
+    v.ok('el gasto queda con sus centavos', (await fila.innerText()).includes('$12.345,50'), await fila.innerText())
+    await v.cerrar()
+  },
+
+  async celular(browser) {
+    const v = await abrir(browser, 'celular', 'marta', { ancho: 390, alto: 844, oscuro: true })
+    for (const ruta of ['/', '/vender', '/ventas', '/productos', '/productos/nuevo', '/productos/precios', '/productos/importar', '/stock', '/stock/ajustes', '/stock/transferencias', '/compras', '/compras/nueva', '/promociones', '/gastos', '/equipo', '/negocio']) {
+      await v.ir(ruta)
+      await v.page.locator('h1').first().waitFor()
+      await v.page.waitForLoadState('networkidle')
+      await v.entra(ruta)
+      await v.captura('celular' + (ruta === '/' ? '-inicio' : ruta.replaceAll('/', '-')))
+    }
+    for (const lista of ['/ventas', '/compras', '/productos', '/stock']) {
+      await v.ir(lista)
+      await v.page.locator('tbody th a').first().click()
+      await v.page.waitForLoadState('networkidle')
+      await v.entra(`el detalle de ${lista}`)
+      await v.captura(`celular${lista.replaceAll('/', '-')}-detalle`)
+    }
+    await v.ir('/vender')
+    await v.boton('Menú').click()
+    await v.captura('celular-menu')
+    await v.page.getByRole('link', { name: 'Ventas', exact: true }).click()
+    await v.page.waitForURL(/\/ventas$/)
+    await v.page.locator('#navegacion').waitFor({ state: 'hidden' })
+    await v.page.goBack()
+    await v.titulo('Vender')
+    v.ok('el menú se cierra al navegar, y no se abre al volver', !(await v.page.locator('#navegacion').isVisible()))
+    await v.cerrar()
+  },
 }
 
 async function servidor() {
-  const vite = spawn(join(RAIZ, 'node_modules', '.bin', 'vite'), ['preview', '--port', String(PUERTO), '--strictPort'], { cwd: RAIZ, stdio: 'pipe' })
+  if (process.env.APP) return null
+  const vite = spawn(join(RAIZ, 'node_modules', '.bin', 'vite'), ['preview', '--port', String(PUERTO), '--strictPort'], { cwd: RAIZ, stdio: ['ignore', 'ignore', 'inherit'], env: { ...process.env, API_LOCAL: API } })
   for (let i = 0; i < 50; i++) {
-    try {
-      if ((await fetch(BASE)).ok) return vite
-    } catch {
-      // Not up yet.
-    }
+    if (await fetch(BASE).then((r) => r.ok, () => false)) return vite
     await espera(200)
   }
   vite.kill()
-  throw new Error(`vite preview no respondió en ${BASE}. ¿Corriste npm run build?`)
+  throw new Error(`La app no respondió en ${BASE}. ¿Corriste npm run build?`)
 }
 
-async function entrar(browser) {
-  const { ctx, page, errores } = await abrir(browser, null)
-  await page.goto(BASE + '/')
-  await page.getByRole('heading', { name: /Entrá a Repuestos La Curva/ }).waitFor()
-  await captura(page, '01-entrar', { fullPage: true })
-  await page.getByRole('button', { name: /Laura Méndez/ }).click()
-  await page.getByText(/Ganancia de diciembre/).waitFor()
-  ok('la dueña entra al dashboard del mes en curso (diciembre)', true)
-  await captura(page, '02-dashboard-diciembre', { fullPage: true })
-  ok('entrar: sin errores de consola', errores.length === 0, errores.join(' | '))
-  await ctx.close()
+if (!(await fetch(API + '/healthz').then((r) => r.ok, () => false))) {
+  console.error(`La API no responde en ${API}. Levantala y cargá la demo: docs/guias/desarrollo-local.md`)
+  process.exit(1)
 }
-
-async function dashboard(browser) {
-  const { ctx, page, errores } = await abrir(browser, { rol: 'dueno', plan: 'pro' })
-  await page.goto(BASE + '/?mes=2026-11')
-  await page.getByText(/Ganancia de noviembre/).waitFor()
-  const cifra = await page.locator('.cifra').innerText()
-  ok('ganancia de noviembre: $612.400', cifra === '$612.400', cifra)
-  const detalle = await page.locator('.cifra-detalle').innerText()
-  ok('margen de noviembre: 12,7 %', detalle.includes('12,7 %'), detalle)
-  const kpis = await page.locator('.kpis').innerText()
-  ok('ventas de noviembre: $4.820.000; costo $3.415.200; gastos $792.400', ['$4.820.000', '$3.415.200', '$792.400'].every((x) => kpis.includes(x)), kpis.replace(/\n/g, ' / '))
-  await captura(page, '03-dashboard-noviembre', { fullPage: true })
-
-  await page.locator('.columna').first().hover()
-  const tip = await page.locator('.columnas .tooltip').innerText().catch(() => '')
-  ok('el gráfico de meses muestra un tooltip al pasar el mouse', tip.length > 0, tip.replace(/\n/g, ' / '))
-  await page.locator('.segmento').first().focus()
-  const tip2 = await page.locator('.segmentos .tooltip').innerText().catch(() => '')
-  ok('la barra segmentada muestra un tooltip al enfocarla con el teclado', tip2.length > 0, tip2.replace(/\n/g, ' / '))
-
-  await page.getByRole('button', { name: 'Sin inflación' }).click()
-  await espera(700)
-  const real = await page.locator('.cifra').innerText()
-  const nota = await page.locator('.cifra-principal .nota').innerText().catch(() => '')
-  ok('sin inflación: noviembre es la base del IPC, misma cifra y nota', real === cifra && /noviembre/.test(nota), `${real} — ${nota}`)
-  const octubre = (await page.locator('.columna').nth(4).getAttribute('aria-label')) ?? ''
-  ok('sin inflación: octubre queda en pesos de noviembre (cambia)', /oct/.test(octubre) && !octubre.includes('$335.700'), octubre)
-  ok('la unidad queda en la dirección (en=reales)', page.url().includes('en=reales'), page.url())
-  await page.getByRole('button', { name: 'Dólar blue' }).click()
-  await espera(700)
-  const blue = await page.locator('.cifra').innerText()
-  ok('dólar blue: montos en US$ enteros', /^US\$[\d.]+$/.test(blue), blue)
-  await captura(page, '04-dashboard-blue')
-
-  await page.getByRole('button', { name: 'Mes anterior' }).click()
-  await page.getByText(/Ganancia de octubre/).waitFor()
-  ok('el botón de mes anterior lleva a octubre', true)
-
-  await page.goto(BASE + '/?mes=2026-10')
-  await page.getByText(/Ganancia de octubre/).waitFor()
-  await page.getByRole('button', { name: /Ver los \d+ productos/ }).click()
-  const octubreTexto = await page.locator('main').innerText()
-  const conCentavos = octubreTexto.match(/\$[\d.]+,\d\d/g) ?? []
-  ok('octubre: los montos del dashboard van en pesos enteros, sin centavos inventados', conCentavos.length === 0, conCentavos.join(', '))
-
-  await page.goto(BASE + '/?en=reales')
-  await page.getByText(/Ganancia de diciembre/).waitFor()
-  const etiqueta = await page.locator('#t-ganancia').innerText()
-  ok('sin inflación, diciembre (sin IPC) dice "en pesos de diciembre"', etiqueta.includes('en pesos de diciembre'), etiqueta)
-
-  await page.goto(BASE + '/?mes=2026-11')
-  await page.getByText(/Ganancia de noviembre/).waitFor()
-  await page.getByRole('button', { name: /Ver los \d+ productos/ }).click()
-  const etiquetas = await page.locator('.etiqueta').allInnerTexts()
-  ok('el espejo retrovisor figura "Se vende a pérdida"', etiquetas.includes('Se vende a pérdida'), etiquetas.join(', '))
-
-  await page.goto(BASE + '/?mes=2027-05')
-  await page.getByText(/No hay datos de ese mes/).waitFor()
-  await page.getByRole('button', { name: 'Probar de nuevo' }).click()
-  await page.getByText(/Ganancia de diciembre/).waitFor()
-  ok('un mes sin datos muestra el error y "Probar de nuevo" vuelve al mes en curso', !page.url().includes('mes='), page.url())
-  ok('dashboard: sin errores de consola salvo el 422 pedido a propósito', errores.filter((e) => !e.includes('422')).length === 0, errores.join(' | '))
-  await ctx.close()
-}
-
-async function basico(browser) {
-  const { ctx, page } = await abrir(browser, { rol: 'dueno', plan: 'basico' })
-  await page.goto(BASE + '/?en=blue')
-  await page.getByText(/Ganancia de diciembre/).waitFor()
-  const cifra = await page.locator('.cifra').innerText()
-  ok('plan básico: ignora en=blue y muestra pesos', cifra.startsWith('$'), cifra)
-  ok('plan básico: "Dólar blue" deshabilitado', await page.getByRole('button', { name: 'Dólar blue' }).isDisabled())
-  await ctx.close()
-}
-
-async function venta(browser) {
-  const { ctx, page, errores } = await abrir(browser, { rol: 'dueno', plan: 'prueba' })
-  await page.goto(BASE + '/vender')
-  const buscar = page.getByRole('searchbox', { name: 'Producto' })
-  await buscar.fill('casco integral')
-  await page.getByRole('button', { name: /Casco integral · M · Negro/ }).click()
-  // A barcode scanner types the code and Enter.
-  await buscar.fill('7794100000200')
-  await espera(400)
-  await buscar.press('Enter')
-  await page.locator('.linea').nth(1).waitFor()
-  ok('el código de barras + Enter agrega el producto (Aceite 4T 1 L)', (await page.locator('.linea').nth(1).innerText()).includes('Aceite 4T 1 L'))
-  await page.getByRole('button', { name: 'Uno más' }).nth(1).click()
-  await page.getByRole('button', { name: 'Uno más' }).nth(1).click()
-  await espera(600)
-
-  // A real scanner: 5 ms between keys and Enter at once, for the spark plug, which is not among the most sold.
-  await buscar.pressSequentially('7794100001100', { delay: 5 })
-  await buscar.press('Enter')
-  await page.locator('.linea').nth(2).waitFor({ timeout: 3000 }).catch(() => {})
-  const tercera = (await page.locator('.linea').nth(2).innerText().catch(() => '')) || ''
-  ok('un lector rápido (Enter antes de que termine la búsqueda) agrega la Bujía', tercera.includes('Bujía'), tercera.split('\n')[0])
-  ok('después de agregarla, el buscador queda vacío', (await buscar.inputValue()) === '', await buscar.inputValue())
-  if (tercera.includes('Bujía')) await page.getByRole('button', { name: /Quitar Bujía/ }).click()
-  await espera(600)
-  const promoCasco = page.locator('.linea').first().locator('select')
-  ok('el casco ofrece la promoción "10 % en cascos"', (await promoCasco.locator('option').allInnerTexts()).includes('10 % en cascos'))
-  await promoCasco.selectOption({ label: '10 % en cascos' })
-  await espera(600)
-  await page.locator('.linea').nth(1).locator('select').selectOption({ label: 'Aceite 4T: llevá 3, pagá 2' })
-  await espera(700)
-  const total = await page.locator('.totales .total dd').innerText()
-  ok('total con promociones: $82.800 + $19.600 = $102.400', total === '$102.400', total)
-
-  await page.getByRole('button', { name: 'Efectivo' }).click()
-  await espera(300)
-  const efectivo = page.locator('.pagos-lista input').first()
-  ok('el primer pago se completa con el total', (await efectivo.inputValue()) === '102.400', await efectivo.inputValue())
-  await efectivo.fill('60.000')
-  await page.getByRole('button', { name: 'Mercado Pago' }).click()
-  await espera(800)
-  const mp = page.locator('.pagos-lista input').nth(1)
-  ok('el segundo pago se completa con lo que falta, aun tocándolo enseguida', (await mp.inputValue()) === '42.400', await mp.inputValue())
-  await espera(500)
-  await captura(page, '05-vender-lista', { fullPage: true })
-  const cobrar = page.locator('.btn-cobrar')
-  ok('Cobrar habilitado cuando los pagos suman el total', (await cobrar.getAttribute('aria-disabled')) === 'false', await cobrar.innerText())
-  await cobrar.click()
-  await page.getByRole('heading', { name: /Cobraste/ }).waitFor()
-  const hecha = await page.locator('.hecha').innerText()
-  ok('la venta queda registrada como 0001-00000319', hecha.includes('0001-00000319'), hecha.replace(/\n/g, ' / '))
-  await captura(page, '06-vender-hecha')
-
-  await page.getByRole('link', { name: 'Ver el comprobante' }).click()
-  await page.locator('.comprobante').waitFor()
-  const comprobante = await page.locator('.comprobante').innerText()
-  ok('el comprobante lleva la leyenda "Documento no válido como factura"', /Documento no válido como factura/i.test(comprobante))
-  ok('el título de la página propone el nombre del PDF', (await page.title()) === 'Comprobante 0001-00000319', await page.title())
-  await captura(page, '07-comprobante-a4', { fullPage: true })
-  await page.getByRole('button', { name: 'Ticket 80 mm' }).click()
-  await espera(200)
-  await page.locator('.comprobante').screenshot({ path: join(CAPTURAS, '08-comprobante-ticket.png') })
-  await page.emulateMedia({ media: 'print' })
-  ok('al imprimir se ve solo el comprobante', !(await page.locator('.lateral').isVisible()))
-  const pdf = await page.pdf({ path: join(CAPTURAS, '09-ticket.pdf'), preferCSSPageSize: true })
-  ok('se genera el PDF del ticket', pdf.length > 1000, `${pdf.length} bytes`)
-  ok('venta: sin errores de consola', errores.length === 0, errores.join(' | '))
-  await ctx.close()
-}
-
-async function encargado(browser) {
-  const { ctx, page } = await abrir(browser, { rol: 'encargado', plan: 'pro' })
-  await page.goto(BASE + '/')
-  await page.waitForURL(/\/vender$/)
-  ok('el encargado arranca en Vender (no ve el dashboard)', true)
-  const menu = await page.locator('.secciones').innerText()
-  ok('menú del encargado sin Inicio, Gastos, Equipo ni Plan', !/Inicio|Gastos|Equipo|Plan/.test(menu), menu.replace(/\n/g, ', '))
-  await page.getByRole('searchbox', { name: 'Producto' }).fill('cubierta 90')
-  await page.getByRole('button', { name: /Cubierta 90\/90-18/ }).click()
-  await espera(500)
-  await page.getByRole('button', { name: 'Efectivo' }).click()
-  await espera(600)
-  await page.locator('.promo-medio select').selectOption({ label: '5 % pagando en efectivo' })
-  await espera(700)
-  const totales = await page.locator('.totales').innerText()
-  ok('5 % pagando en efectivo: $45.100 → $42.845', totales.includes('$42.845'), totales.replace(/\n/g, ' / '))
-  const motivo = await page.locator('.motivo').innerText().catch(() => '')
-  ok('avisa que los pagos suman de más', /de más/.test(motivo), motivo)
-  await page.locator('.pagos-lista input').fill('42845')
-  await espera(700)
-  ok('Cobrar habilitado con la promoción por medio de pago', (await page.locator('.btn-cobrar').getAttribute('aria-disabled')) === 'false')
-  await page.getByRole('button', { name: 'Cambiar' }).click()
-  const precio = page.locator('.precio-manual input')
-  await precio.fill('40000')
-  await espera(700)
-  ok('el encargado puede poner un precio manual', (await page.locator('.linea').first().innerText()).includes('$40.000'))
-  await precio.fill('abc')
-  await espera(400)
-  ok('un precio mal escrito bloquea el cobro', /Revisá/.test(await page.locator('.motivo').innerText()))
-  await captura(page, '10-encargado', { fullPage: true })
-  await page.getByRole('button', { name: 'Precio de lista' }).click()
-  await page.locator('.cantidad input').fill('1,5')
-  await espera(500)
-  const lineaDecimal = await page.locator('.linea').first().innerText()
-  ok('una cantidad decimal en un producto por unidad se marca, sin quedar "Calculando…"', /unidades enteras/.test(lineaDecimal) && /Revisá/.test(await page.locator('.motivo').innerText()), lineaDecimal.replace(/\s+/g, ' '))
-
-  await page.goto(BASE + '/gastos')
-  await page.locator('.estado-titulo').waitFor()
-  ok('una sección de otro rol, abierta por dirección, dice que no es para su rol', /no es para tu rol/.test(await page.locator('.estado-titulo').innerText()))
-  await page.goto(BASE + '/a/b')
-  await page.locator('.estado-titulo').waitFor()
-  ok('una dirección que no existe dice "Esta página no existe." dentro del marco', (await page.locator('.estado-titulo').innerText()) === 'Esta página no existe.' && (await page.locator('.secciones').isVisible()))
-  await ctx.close()
-}
-
-async function empleada(browser) {
-  const { ctx, page, errores } = await abrir(browser, { rol: 'empleado', plan: 'pro' })
-  await page.goto(BASE + '/')
-  await page.waitForURL(/\/vender$/)
-  ok('la empleada vende en su sucursal (Norte)', (await page.locator('.pagina-cabeza .nota').innerText()).includes('Norte'))
-  await page.getByRole('searchbox', { name: 'Producto' }).fill('casco integral')
-  await espera(600)
-  ok('sin stock en Norte: el resultado está deshabilitado', await page.getByRole('button', { name: /Casco integral · M · Blanco/ }).isDisabled())
-  await page.getByRole('button', { name: /Casco integral · S · Negro/ }).click()
-  await espera(600)
-  ok('la empleada no puede cambiar el precio', (await page.getByRole('button', { name: 'Cambiar' }).count()) === 0)
-  await page.locator('.cantidad input').fill('3')
-  await espera(700)
-  const linea = await page.locator('.linea').innerText()
-  ok('avisa cuando la cantidad supera el stock ("queda 1")', /No alcanza: queda 1/.test(linea), linea.replace(/\s+/g, ' '))
-  await captura(page, '11-empleada-sin-stock', { fullPage: true })
-  await page.goto(BASE + '/ventas/0193f2a0-0000-7000-8000-000000001389')
-  await page.getByText(/Esa venta es de otra sucursal/).waitFor()
-  ok('no ve comprobantes de otra sucursal (403)', true)
-  ok('empleada: sin errores de consola salvo el 403 pedido a propósito', errores.filter((e) => !e.includes('403')).length === 0, errores.join(' | '))
-  await ctx.close()
-}
-
-async function vencida(browser) {
-  const { ctx, page } = await abrir(browser, { rol: 'dueno', plan: 'vencida' })
-  await page.goto(BASE + '/vender')
-  await page.locator('.estado-titulo').waitFor()
-  ok('plan vencido: aviso arriba', /venció/.test(await page.locator('.aviso').innerText()))
-  ok('plan vencido: Vender muestra la cuenta en solo lectura, sin mostrador', /solo lectura/.test(await page.locator('.estado-titulo').innerText()) && (await page.getByRole('searchbox').count()) === 0)
-  await captura(page, '12-vencida')
-  await page.goto(BASE + '/?mes=2026-11')
-  await page.getByText(/Ganancia de noviembre/).waitFor()
-  ok('plan vencido: el dashboard se sigue viendo', (await page.locator('.cifra').innerText()) === '$612.400')
-  await ctx.close()
-}
-
-async function celular(browser) {
-  const { ctx, page, errores } = await abrir(browser, { rol: 'dueno', plan: 'pro' }, { ancho: 390, alto: 844, oscuro: true })
-  await page.goto(BASE + '/?mes=2026-11')
-  await page.getByText(/Ganancia de noviembre/).waitFor()
-  await captura(page, '13-celular-oscuro', { fullPage: true })
-  ok('celular: el dashboard no desborda a lo ancho', (await page.evaluate(() => document.documentElement.scrollWidth)) <= 390)
-  await page.getByRole('button', { name: 'Menú' }).click()
-  await page.getByRole('link', { name: 'Vender' }).click()
-  await page.waitForURL(/\/vender$/)
-  await espera(300)
-  ok('celular: el menú se cierra al navegar', !(await page.locator('#navegacion').isVisible()))
-  ok('celular: Vender no desborda a lo ancho', (await page.evaluate(() => document.documentElement.scrollWidth)) <= 390)
-  await captura(page, '14-celular-vender', { fullPage: true })
-  ok('celular: sin errores de consola', errores.length === 0, errores.join(' | '))
-  await ctx.close()
-}
-
+const pedidas = process.argv.slice(2)
+const elegidas = Object.entries(pruebas).filter(([nombre]) => pedidas.length === 0 || pedidas.includes(nombre))
 const vite = await servidor()
 const browser = await chromium.launch()
-try {
-  for (const prueba of [entrar, dashboard, basico, venta, encargado, empleada, vencida, celular]) {
-    try {
-      await prueba(browser)
-    } catch (e) {
-      ok(`${prueba.name}: terminó con un error`, false, String(e).split('\n')[0])
+// Four at a time: each one has its own browser context.
+const cola = [...elegidas]
+await Promise.all(
+  Array.from({ length: 4 }, async () => {
+    for (let p = cola.shift(); p; p = cola.shift()) {
+      const [nombre, prueba] = p
+      try {
+        await prueba(browser)
+      } catch (e) {
+        resultados.push({ prueba: nombre, nombre: 'terminó con un error', cumple: false, detalle: String(e).split('\n').slice(0, 4).join(' ') })
+        for (const c of browser.contexts()) for (const pg of c.pages()) if (pg.__prueba === nombre) await pg.screenshot({ path: join(CAPTURAS, `falla-${nombre}.png`) }).catch(() => {})
+      }
     }
-  }
-} finally {
-  await browser.close()
-  vite.kill()
-}
+  }),
+)
+await browser.close()
+vite?.kill()
 
-for (const r of resultados) console.log(`${r.cumple ? 'OK  ' : 'FALLA'} ${r.nombre}${r.detalle && !r.cumple ? ' — ' + r.detalle : ''}`)
+for (const r of resultados) console.log(`${r.cumple ? 'OK   ' : 'FALLA'} ${r.prueba}: ${r.nombre}${r.cumple || !r.detalle ? '' : ' — ' + r.detalle}`)
 const fallas = resultados.filter((r) => !r.cumple).length
-console.log(`\n${resultados.length - fallas} de ${resultados.length} verificaciones bien. Capturas en pruebas/capturas/.`)
+console.log(`\n${resultados.length - fallas} de ${resultados.length} verificaciones bien. Capturas en client/pruebas/capturas/.`)
 process.exit(fallas ? 1 : 0)

@@ -72,7 +72,7 @@ function MarcoNegocio() {
             <ul className="secciones">
               {SECCIONES.filter((s) => s.roles.includes(n.rol)).map((s) => (
                 <li key={s.a}>
-                  <NavLink to={s.a} end={s.a === '/'}>
+                  <NavLink to={s.a} end={s.a === '/'} onClick={() => setAbiertoEn(null)}>
                     {s.texto}
                   </NavLink>
                 </li>
@@ -126,12 +126,12 @@ function AvisoPlan({ n }: { n: Negocio }) {
   const plan = n.rol === 'dueno' && <Link to="/negocio">Elegir un plan</Link>
   const dia = (instante: string) => fechaLarga(fechaISO(instante, n.zona))
   if (p.estado === 'en_prueba') {
-    const dias = Math.max(0, Math.ceil((new Date(p.prueba_hasta).getTime() - ahora) / 86_400_000))
-    // The trial ends at midnight: its last day is the one before.
-    const ultimo = dia(new Date(new Date(p.prueba_hasta).getTime() - 1000).toISOString())
+    // The trial ends at midnight: its last day is the one before. Days are counted on the calendar, not in hours.
+    const hasta = fechaISO(new Date(p.prueba_hasta).getTime() - 1000, n.zona)
+    const dias = Math.round((Date.parse(hasta) - Date.parse(fechaISO(ahora, n.zona))) / 86_400_000)
     return (
       <p className="aviso">
-        Estás probando Grizz con todo lo de Pro. {dias === 1 ? 'Hoy es el último día' : `Te quedan ${dias} días, hasta el ${ultimo}`}.
+        Estás probando Grizz con todo lo de Pro. {dias <= 0 ? 'Hoy es el último día' : dias === 1 ? 'Mañana es el último día' : `Te quedan ${dias} días, hasta el ${fechaLarga(hasta)}`}.
         {p.plan_elegido ? ' Ya elegiste un plan: lo activamos cuando recibamos el pago.' : plan}
       </p>
     )

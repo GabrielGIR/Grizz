@@ -97,10 +97,10 @@ export function Movimientos() {
           <thead>
             <tr>
               <th scope="col">Qué pasó</th>
-              <th scope="col">Cuándo</th>
-              <th scope="col">Quién</th>
+              <th scope="col" className="ancha">Cuándo</th>
+              <th scope="col" className="ancha">Quién</th>
               {conCosto && (
-                <th scope="col" className="num">
+                <th scope="col" className="num ancha">
                   Costo de cada uno
                 </th>
               )}
@@ -117,10 +117,13 @@ export function Movimientos() {
               const a = documento(m)
               return (
                 <tr key={m.id}>
-                  <th scope="row">{a ? <Link to={a}>{TIPOS[m.tipo]}</Link> : TIPOS[m.tipo]}</th>
-                  <td>{fechaHora(m.creado_en, n.zona)}</td>
-                  <td>{m.usuario}</td>
-                  {conCosto && <td className="num">{m.costo_unitario ? pesos(m.costo_unitario) : '—'}</td>}
+                  <th scope="row">
+                    {a ? <Link to={a}>{TIPOS[m.tipo]}</Link> : TIPOS[m.tipo]}
+                    <span className="nota sub angosta">{fechaHora(m.creado_en, n.zona)}</span>
+                  </th>
+                  <td className="ancha">{fechaHora(m.creado_en, n.zona)}</td>
+                  <td className="ancha">{m.usuario}</td>
+                  {conCosto && <td className="num ancha">{m.costo_unitario ? pesos(m.costo_unitario) : '—'}</td>}
                   <td className="num">{conSigno(m.cantidad)}</td>
                   <td className="num">{cantidad(m.saldo)}</td>
                 </tr>

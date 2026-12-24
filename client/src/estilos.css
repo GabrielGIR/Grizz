@@ -901,7 +901,7 @@ main {
   border-top: 1px solid var(--line);
 }
 
-.eje span:first-child {
+.eje span[data-cero] {
   border-top-color: var(--muted);
 }
 
@@ -933,7 +933,6 @@ main {
 .columna {
   position: relative;
   display: flex;
-  align-items: flex-end;
   justify-content: center;
   width: 100%;
   max-width: 72px;
@@ -945,10 +944,15 @@ main {
 }
 
 .columna-marca {
+  position: absolute;
   width: min(24px, 60%);
   border-radius: 4px 4px 0 0;
   background: var(--dato-claro);
   transition: background-color 0.15s ease;
+}
+
+.columna-marca[data-perdida] {
+  border-radius: 0 0 4px 4px;
 }
 
 .columna:hover .columna-marca,
@@ -1023,7 +1027,14 @@ main {
 }
 
 .desplazable {
+  /* Contains what is positioned inside, such as text for screen readers: without it, that widens the page. */
+  position: relative;
   overflow-x: auto;
+}
+
+/* On a phone a table keeps the columns that matter; the rest goes under the first one, or is one tap away. */
+.tabla .angosta {
+  display: none;
 }
 
 .tabla {
@@ -1401,14 +1412,15 @@ main {
 
 .comprobante-fondo {
   display: flex;
-  justify-content: center;
   padding: clamp(16px, 3vw, 40px);
   background: var(--surface);
   overflow-x: auto;
 }
 
+/* Centered by its margins: centered by the box, a sheet wider than the screen loses its left side. */
 .comprobante {
   flex: none;
+  margin-inline: auto;
   background: #fff;
   color: #141414;
   font: 400 13px / 1.4 var(--text);
@@ -1671,7 +1683,16 @@ main {
 .opciones label {
   display: flex;
   gap: 10px;
-  align-items: baseline;
+  align-items: flex-start;
+}
+
+.opcion input[type],
+.opciones input[type] {
+  margin-top: 0.2em;
+}
+
+.al-inicio {
+  justify-self: start;
 }
 
 .opciones .nota {
@@ -1685,6 +1706,30 @@ input[type='radio'] {
   height: 18px;
   margin: 0;
   accent-color: var(--ink);
+}
+
+/* What a new business does first. */
+.pasos {
+  display: grid;
+  gap: 2px;
+}
+
+.pasos li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+  padding: 20px clamp(16px, 2.2vw, 26px);
+  background: var(--sheet);
+}
+
+.pasos p {
+  max-width: 60ch;
+}
+
+.pasos .acciones {
+  margin: 0;
 }
 
 .recuadro {
@@ -1943,6 +1988,28 @@ input[type='radio'] {
 }
 
 @media (max-width: 560px) {
+  .tabla .ancha {
+    display: none;
+  }
+
+  .tabla .angosta {
+    display: block;
+  }
+
+  .tabla th,
+  .tabla td {
+    padding-inline: 8px;
+  }
+
+  .tabla tbody th {
+    min-width: 8em;
+  }
+
+  .unidad .seg {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+
   .columnas {
     --gutter: 52px;
   }

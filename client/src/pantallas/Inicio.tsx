@@ -1,10 +1,10 @@
 import { useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { useDashboard } from '../api/consultas'
 import type { S } from '../api/cliente'
 import { Estado } from '../componentes/Estado'
 import { Barras, Columnas, Segmentos } from '../componentes/Graficos'
-import { esNegativo, fechaLarga, MEDIOS, mayuscula, mesCorto, monto, nombreMes, porcentaje, sumarMes, variacion } from '../formato'
+import { esCero, esNegativo, fechaLarga, MEDIOS, mayuscula, mesCorto, montoEntero, nombreMes, porcentaje, sumarMes, variacion } from '../formato'
 import type { Expresado, Medio } from '../formato'
 import { useNegocio } from '../negocio'
 
@@ -26,9 +26,11 @@ function cambio(a: string, b: string): string | null {
 
 /** Axis ticks, short: $600 mil, $1,2 M, US$400. */
 function compacto(n: number, expresado: Expresado) {
-  const signo = expresado === 'oficial' || expresado === 'blue' ? 'US$' : '$'
+  const signo = (n < 0 ? '−' : '') + (expresado === 'oficial' || expresado === 'blue' ? 'US$' : '$')
+  const pesos = signo.endsWith('S$') === false
+  n = Math.abs(n)
   if (n >= 1_000_000) return signo + (n / 1_000_000).toLocaleString('es-AR', { maximumFractionDigits: 1 }) + ' M'
-  if (n >= 1_000 && signo === '$') return signo + (n / 1_000).toLocaleString('es-AR', { maximumFractionDigits: 0 }) + ' mil'
+  if (n >= 1_000 && pesos) return signo + (n / 1_000).toLocaleString('es-AR', { maximumFractionDigits: 0 }) + ' mil'
   return signo + n.toLocaleString('es-AR', { maximumFractionDigits: 0 })
 }
 
@@ -55,6 +57,9 @@ export function Inicio() {
   const d = q.data
   // While the next month loads, the previous stays dimmed but the control already names the one asked for.
   const visto = mes ?? d.mes
+  // A business that sold and spent nothing yet has no numbers to look at: it is told how to get them.
+  const r = d.resumen
+  if (d.en_curso && d.mes === d.primer_mes && esCero(r.ventas) && esCero(r.gastos) && !n.soloLectura) return <Primeros />
   const primero = d.mes <= d.primer_mes
 
   return (
@@ -113,7 +118,7 @@ export function Inicio() {
             clave: s.mes,
             etiqueta: mesCorto(s.mes),
             valor: Number(s.ganancia),
-            texto: monto(s.ganancia, d.expresado),
+            texto: montoEntero(s.ganancia, d.expresado),
             nota: s.pendiente ? 'sin el IPC del mes, todavía' : s.mes === d.mes && d.en_curso ? 'mes en curso' : undefined,
             destacada: s.mes === d.mes,
           }))}
@@ -131,7 +136,7 @@ export function Inicio() {
               nombre: c.nombre,
               valor: Number(c.margen ?? 0),
               texto: c.margen ? porcentaje(c.margen) : 'Sin ventas',
-              detalle: `Vendido ${monto(c.ventas, d.expresado)}, costo ${monto(c.costo, d.expresado)}`,
+              detalle: `Vendido ${montoEntero(c.ventas, d.expresado)}, costo ${montoEntero(c.costo, d.expresado)}`,
             }))}
             pie={<p className="nota">Lo que queda de cada venta después de pagar la mercadería, antes de los gastos.</p>}
           />
@@ -144,7 +149,7 @@ export function Inicio() {
               clave: m.medio,
               nombre: MEDIOS[m.medio as Medio],
               valor: Number(m.monto),
-              texto: monto(m.monto, d.expresado),
+              texto: montoEntero(m.monto, d.expresado),
             }))}
           />
         </section>
@@ -154,6 +159,49 @@ export function Inicio() {
         <h2 id="t-productos">Margen por producto</h2>
         <TablaProductos d={d} />
       </section>
+    </div>
+  )
+}
+
+/** The first steps, in the order they are needed: without a cost there is no profit to show. */
+function Primeros() {
+  const n = useNegocio()
+  const pasos = [
+    { titulo: 'Cargá tus productos', texto: 'De a uno, o todos juntos desde una planilla con su precio, su costo y cuántos tenés.', a: '/productos/nuevo', boton: 'Crear un producto', otro: { a: '/productos/importar', boton: 'Importar una planilla' } },
+    { titulo: 'Registrá lo que comprás', texto: 'Al cargar una compra sube el stock, y Grizz sabe cuánto te cuesta cada producto. Si importaste la planilla, ya está.', a: '/compras/nueva', boton: 'Cargar una compra' },
+    { titulo: 'Vendé', texto: 'Con el lector o buscando por nombre. Cada venta baja el stock y suma a la ganancia del mes.', a: '/vender', boton: 'Vender' },
+    { titulo: 'Anotá los gastos', texto: 'Alquiler, sueldos, luz, impuestos. Con eso, la ganancia que ves es la de verdad.', a: '/gastos', boton: 'Cargar los gastos' },
+  ]
+  return (
+    <div className="pagina">
+      <header className="pagina-cabeza">
+        <div>
+          <h1>{n.nombre}</h1>
+          <p className="nota">Acá vas a ver cuánto ganás cada mes. Para empezar:</p>
+        </div>
+      </header>
+      <ol className="pasos">
+        {pasos.map((p, i) => (
+          <li key={p.a}>
+            <div>
+              <h2>
+                {i + 1}. {p.titulo}
+              </h2>
+              <p className="nota">{p.texto}</p>
+            </div>
+            <div className="acciones">
+              <Link className={i === 0 ? 'btn' : 'btn btn-sec'} to={p.a}>
+                {p.boton}
+              </Link>
+              {p.otro && (
+                <Link className="btn btn-sec" to={p.otro.a}>
+                  {p.otro.boton}
+                </Link>
+              )}
+            </div>
+          </li>
+        ))}
+      </ol>
     </div>
   )
 }
@@ -176,7 +224,7 @@ function Encabezado({ d }: { d: S['Dashboard'] }) {
         {d.expresado !== 'pesos' && <span className="tenue">, {unidad(d)}</span>}
       </h2>
       <p className="cifra" data-negativa={esNegativo(r.ganancia) || undefined}>
-        {monto(r.ganancia, d.expresado)}
+        {montoEntero(r.ganancia, d.expresado)}
       </p>
       <p className="cifra-detalle">
         {r.margen ? `Es el ${porcentaje(r.margen)} de lo que vendiste.` : 'Todavía no hay ventas este mes.'}
@@ -189,6 +237,7 @@ function Encabezado({ d }: { d: S['Dashboard'] }) {
           {d.ipc.base && `, y los anteriores, en pesos de ${nombreMes(d.ipc.base)}`}.
         </p>
       )}
+      {d.sin_cotizacion && <p className="nota">Falta la cotización de algunos días: lo de esos días no está sumado.</p>}
       {d.expresado === 'reales' && !d.ipc.pendiente && d.ipc.base && (
         <p className="nota">Los meses anteriores están pasados a pesos de {nombreMes(d.ipc.base)} con el IPC del INDEC.</p>
       )}
@@ -212,7 +261,7 @@ function Cifras({ d }: { d: S['Dashboard'] }) {
         return (
           <li key={k}>
             <span className="kpi-etiqueta">{nombre}</span>
-            <span className="kpi-valor">{monto(r[k], d.expresado)}</span>
+            <span className="kpi-valor">{montoEntero(r[k], d.expresado)}</span>
             {c && <span className="kpi-cambio">{variacion(c)} frente a {mesCorto(sumarMes(d.mes, -1))}</span>}
           </li>
         )
@@ -227,16 +276,16 @@ function Partes({ d }: { d: S['Dashboard'] }) {
   if (esNegativo(r.ganancia))
     return (
       <p className="nota">
-        Este mes los costos y los gastos superaron a las ventas: perdiste {monto(r.ganancia.slice(1), d.expresado)}.
+        Este mes los costos y los gastos superaron a las ventas: perdiste {montoEntero(r.ganancia.slice(1), d.expresado)}.
       </p>
     )
   return (
     <Segmentos
       titulo="De lo que vendiste, cuánto fue costo, gastos y ganancia"
       partes={[
-        { nombre: 'Costo de lo vendido', valor: Number(r.costo), texto: monto(r.costo, d.expresado), tono: 'claro' },
-        { nombre: 'Gastos', valor: Number(r.gastos), texto: monto(r.gastos, d.expresado), tono: 'medio' },
-        { nombre: 'Ganancia', valor: Number(r.ganancia), texto: monto(r.ganancia, d.expresado), tono: 'tinta' },
+        { nombre: 'Costo de lo vendido', valor: Number(r.costo), texto: montoEntero(r.costo, d.expresado), tono: 'claro' },
+        { nombre: 'Gastos', valor: Number(r.gastos), texto: montoEntero(r.gastos, d.expresado), tono: 'medio' },
+        { nombre: 'Ganancia', valor: Number(r.ganancia), texto: montoEntero(r.ganancia, d.expresado), tono: 'tinta' },
       ]}
     />
   )
@@ -265,7 +314,7 @@ function TablaProductos({ d }: { d: S['Dashboard'] }) {
             <tr>
               <th scope="col">Producto</th>
               {columna('ventas', 'Vendido')}
-              <th scope="col" className="num">
+              <th scope="col" className="num ancha">
                 Costo
               </th>
               {columna('ganancia', 'Ganancia')}
@@ -279,9 +328,9 @@ function TablaProductos({ d }: { d: S['Dashboard'] }) {
                   {p.nombre}
                   {esNegativo(p.ganancia) && <span className="etiqueta">Se vende a pérdida</span>}
                 </th>
-                <td className="num">{monto(p.ventas, d.expresado)}</td>
-                <td className="num">{monto(p.costo, d.expresado)}</td>
-                <td className="num">{monto(p.ganancia, d.expresado)}</td>
+                <td className="num">{montoEntero(p.ventas, d.expresado)}</td>
+                <td className="num ancha">{montoEntero(p.costo, d.expresado)}</td>
+                <td className="num">{montoEntero(p.ganancia, d.expresado)}</td>
                 <td className="num">{p.margen ? porcentaje(p.margen) : '—'}</td>
               </tr>
             ))}
