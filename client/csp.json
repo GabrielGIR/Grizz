@@ -1,0 +1,10 @@
+{
+  "default-src": "'self'",
+  "connect-src": "'self' API AUTH0",
+  "frame-src": "AUTH0",
+  "img-src": "'self' data: blob:",
+  "object-src": "'none'",
+  "base-uri": "'none'",
+  "form-action": "'self'",
+  "frame-ancestors": "'none'"
+}

@@ -67,6 +67,10 @@ run "con_dominio_primero_pide_los_registros" {
     condition     = length(aws_apigatewayv2_domain_name.api) == 0 && output.url_de_la_api != "https://api.prueba.test"
     error_message = "usa el dominio antes de que esté verificado"
   }
+  assert {
+    condition     = strcontains(yamldecode(aws_amplify_app.app.custom_headers).customHeaders[0].headers[4].value, "connect-src 'self' https://api.prueba.test https://*.execute-api.sa-east-1.amazonaws.com https://prueba.us.auth0.com")
+    error_message = "la app no podría hablar con la API o con Auth0: ${aws_amplify_app.app.custom_headers}"
+  }
 }
 
 run "con_los_registros_cargados_usa_el_dominio" {

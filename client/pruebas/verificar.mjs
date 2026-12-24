@@ -245,7 +245,8 @@ const pruebas = {
     await v.page.emulateMedia({ media: 'print' })
     v.ok('al imprimir se ve solo el comprobante', !(await v.page.locator('.lateral').isVisible()))
     const pdf = await v.page.pdf({ path: join(CAPTURAS, 'ticket.pdf'), preferCSSPageSize: true })
-    v.ok('se genera el PDF del ticket', pdf.length > 1000)
+    const [, puntos] = pdf.toString('latin1').match(/\/MediaBox \[0 0 ([\d.]+)/) ?? []
+    v.ok('el PDF del ticket mide 80 mm de ancho', Math.abs((puntos / 72) * 25.4 - 80) < 1, `${puntos} puntos`)
     await v.page.emulateMedia({ media: 'screen' })
     v.ok('el comprobante no muestra costos', !/costo/i.test(await v.texto('main')))
 

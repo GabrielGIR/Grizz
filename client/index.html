@@ -8,17 +8,7 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="preload" href="/fuentes/switzer-400.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="/fuentes/switzer-500.woff2" as="font" type="font/woff2" crossorigin />
-    <script>
-      // Theme before first paint, shared with the landing's choice: the visitor's, else the system's.
-      ;(function () {
-        var t = null
-        try {
-          t = localStorage.getItem('grizz-tema')
-        } catch (e) {}
-        if (t !== 'claro' && t !== 'oscuro') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'oscuro' : 'claro'
-        document.documentElement.dataset.tema = t
-      })()
-    </script>
+    <script src="/tema.js"></script>
   </head>
   <body>
     <div id="root"></div>

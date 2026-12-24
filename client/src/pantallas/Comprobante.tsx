@@ -50,6 +50,16 @@ export function Comprobante() {
     if (formato === 'ticket' && hoja.current) setAlto(Math.ceil(hoja.current.offsetHeight * MM) + 8)
   }, [formato, q.data])
 
+  // A sheet built here and not a <style>: the page's security policy forbids inline ones (csp.json).
+  useLayoutEffect(() => {
+    const papel = new CSSStyleSheet()
+    papel.replaceSync(formato === 'ticket' ? `@page { size: 80mm ${Math.max(alto, 100)}mm; margin: 0 }` : '@page { size: A4; margin: 16mm }')
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, papel]
+    return () => {
+      document.adoptedStyleSheets = document.adoptedStyleSheets.filter((h) => h !== papel)
+    }
+  }, [formato, alto])
+
   // The print dialog proposes the page title as the PDF's file name.
   const numero = q.data?.numero
   useEffect(() => {
@@ -76,7 +86,6 @@ export function Comprobante() {
 
   return (
     <div className="pagina comprobante-pagina">
-      <style>{formato === 'ticket' ? `@page { size: 80mm ${Math.max(alto, 100)}mm; margin: 0 }` : '@page { size: A4; margin: 16mm }'}</style>
       <header className="pagina-cabeza no-imprimir">
         <div>
           <p className="nota">
