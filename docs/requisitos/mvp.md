@@ -279,4 +279,4 @@ Cada paso deja algo que se puede probar de punta a punta.
 
 ## 7. Pendientes fuera del código
 
-- **Legales**: términos y condiciones y política de privacidad (Ley 25.326). Grizz guarda datos personales de **sus usuarios** (email, nombre), no de los compradores. Los dumps se conservan 30 días después de un borrado ([guía de backups](../guias/backups.md)): la política de privacidad debe decirlo.
+- **Legales**: términos y condiciones, y completar la política de privacidad (Ley 25.326): hay un borrador en la landing, con sus [pendientes](../negocio/politica-privacidad.md). Grizz guarda datos personales de **sus usuarios** (email, nombre), no de los compradores. Los dumps se conservan alrededor de un mes después de un borrado ([guía de backups](../guias/backups.md)): la política ya lo dice.

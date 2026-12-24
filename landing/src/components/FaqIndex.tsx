@@ -16,6 +16,8 @@ const ITEMS = [
 export function FaqIndex() {
   const [selected, setSelected] = useState(0)
   const [wide, setWide] = useState(true)
+  // Until hydration every answer is open, so the page reads in full without JavaScript.
+  const [hydrated, setHydrated] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
   const buttons = useRef<(HTMLButtonElement | null)[]>([])
   const id = useId()
@@ -25,13 +27,15 @@ export function FaqIndex() {
     if (!el) return
     const measure = () => setWide(el.clientWidth >= 760)
     measure()
+    setHydrated(true)
     const observer = new ResizeObserver(measure)
     observer.observe(el)
     return () => observer.disconnect()
   }, [])
 
   const move = (e: KeyboardEvent, i: number) => {
-    const next = e.key === 'ArrowDown' ? i + 1 : e.key === 'ArrowUp' ? i - 1 : -1
+    const keys: Record<string, number> = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: ITEMS.length - 1 }
+    const next = keys[e.key] ?? -1
     if (next < 0 || next >= ITEMS.length) return
     e.preventDefault()
     buttons.current[next]?.focus()
@@ -48,7 +52,7 @@ export function FaqIndex() {
                 <span aria-hidden="true" className="dot" />
                 <span>{item.question}</span>
               </button>
-              <p id={id + '-a' + i} hidden={!open} className="faq-a">
+              <p id={id + '-a' + i} hidden={hydrated && !open} className="faq-a">
                 {item.answer}
               </p>
             </div>
@@ -58,11 +62,13 @@ export function FaqIndex() {
     )
   }
 
+  // Closing the open question in the accordion leaves none selected: as tabs, the first one stands in.
+  const current = Math.max(selected, 0)
   return (
     <div ref={ref} className="faq faq-wide">
       <div role="tablist" aria-orientation="vertical" aria-label="Preguntas">
         {ITEMS.map((item, i) => {
-          const on = i === selected
+          const on = i === current
           return (
             <button
               key={i}
@@ -87,10 +93,10 @@ export function FaqIndex() {
           )
         })}
       </div>
-      <div id={id + '-pane'} role="tabpanel" aria-labelledby={id + '-q' + selected} className="faq-pane">
-        {/* Every answer is in the HTML for search engines; the shown one fades in from CSS. */}
+      <div id={id + '-pane'} role="tabpanel" aria-labelledby={id + '-q' + current} className="faq-pane" tabIndex={0}>
+        {/* Every answer is in the HTML, and shown until hydration, for search engines and for no JavaScript; the shown one fades in from CSS. */}
         {ITEMS.map((item, i) => (
-          <p key={i} hidden={i !== selected}>
+          <p key={i} hidden={hydrated && i !== current}>
             {item.answer}
           </p>
         ))}

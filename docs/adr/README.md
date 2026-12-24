@@ -25,8 +25,8 @@ Vista de conjunto: [diseño del sistema](../arquitectura/diseno-del-sistema.md).
 | [0016](0016-identidad-usuarios-auth0.md) | Identidad con Auth0: claims, email verificado, una cuenta por email | modificada por 0029 y 0031 |
 | [0017](0017-observabilidad-y-operacion.md) | Observabilidad y operación del despliegue | modificada por 0028 y 0032 |
 | [0018](0018-datos-externos-cotizaciones-ipc.md) | Tareas programadas: cotizaciones del dólar, IPC y borrado de negocios | modificada por 0023, 0027, 0028, 0032 y 0033 |
-| [0019](0019-landing-react-vite.md) | Landing en React + Vite dentro del repo, no en Framer | modificada por 0020 |
-| [0020](0020-prerender-landing.md) | Prerender de la landing en el build | modificada por 0021 |
+| [0019](0019-landing-react-vite.md) | Landing en React + Vite dentro del repo, no en Framer | modificada por 0020 y 0034 |
+| [0020](0020-prerender-landing.md) | Prerender de la landing en el build | modificada por 0021 y 0034 |
 | [0021](0021-bosque-dibujado-tema-oscuro.md) | Bosque dibujado en el tema oscuro, en lugar de fotos | modificada por 0022 |
 | [0022](0022-paisaje-dibujado-ambos-temas.md) | Paisaje dibujado también en el tema claro, y transición entre temas | aceptada |
 | [0023](0023-estado-suscripcion-y-solo-lectura.md) | Estado de la suscripción calculado y salida del modo solo lectura | modificada por 0033 |
@@ -40,6 +40,7 @@ Vista de conjunto: [diseño del sistema](../arquitectura/diseno-del-sistema.md).
 | [0031](0031-decisiones-del-esqueleto.md) | Decisiones tomadas al construir el esqueleto de la API | modificada por 0033 |
 | [0032](0032-publicacion-y-operacion-en-aws.md) | Cómo se publica y se opera Grizz en AWS | aceptada |
 | [0033](0033-decisiones-al-construir-el-mvp.md) | Decisiones tomadas al construir el MVP: API, datos y app | aceptada |
+| [0034](0034-paginas-y-fuentes-propias-landing.md) | Landing con más de una página prerenderizada, y fuentes servidas por el sitio | aceptada |
 
 **Menciones que ya no rigen**: ADR-0001 nombra `clientes` y «caja», y ADR-0014 nombra `clientes`. Los clientes y la caja salieron del MVP ([requisitos](../requisitos/mvp.md#1-alcance), decidido el 15/12/2026). Esos ADR no se editan porque están aceptados: esas menciones no rigen.
 
