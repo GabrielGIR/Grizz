@@ -91,7 +91,7 @@ export function ProductoDetalle() {
       <section className="bloque" aria-labelledby="t-variantes">
         <h2 id="t-variantes">En {n.sucursal.nombre}</h2>
         <div className="desplazable">
-          <table className="tabla">
+          <table className="tabla fichas">
             <thead>
               <tr>
                 <th scope="col">{p.atributos.join(' · ') || 'Producto'}</th>
@@ -132,7 +132,7 @@ export function ProductoDetalle() {
                       {v.sku}
                       {v.codigo_barras && <span className="nota sub">{v.codigo_barras}</span>}
                     </td>
-                    <td className="num">
+                    <td className="num" data-que="Precio">
                       {s?.precio ? pesos(s.precio) : 'Sin precio'}
                       {edita && !v.archivada && (
                         <button type="button" className="link sub" onClick={() => setAbierto({ que: 'precio', v })}>
@@ -140,9 +140,11 @@ export function ProductoDetalle() {
                         </button>
                       )}
                     </td>
-                    <td className="num">{cantidad(s?.stock ?? '0')}</td>
+                    <td className="num" data-que="Stock">
+                      {cantidad(s?.stock ?? '0')}
+                    </td>
                     {alertas && (
-                      <td className="num">
+                      <td className="num" data-que="Mínimo">
                         {s?.minimo ? cantidad(s.minimo) : '—'}
                         {edita && !v.archivada && (
                           <button type="button" className="link sub" onClick={() => setAbierto({ que: 'minimo', v })}>

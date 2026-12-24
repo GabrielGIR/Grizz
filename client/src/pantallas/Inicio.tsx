@@ -298,8 +298,8 @@ function TablaProductos({ d }: { d: S['Dashboard'] }) {
   const [todos, setTodos] = useState(false)
   const filas = useMemo(() => [...d.por_producto].sort((a, b) => Number(b[orden] ?? 0) - Number(a[orden] ?? 0)), [d.por_producto, orden])
   const visibles = todos ? filas : filas.slice(0, 8)
-  const columna = (k: Orden, texto: string) => (
-    <th scope="col" className="num" aria-sort={orden === k ? 'descending' : undefined}>
+  const columna = (k: Orden, texto: string, ancha = false) => (
+    <th scope="col" className={ancha ? 'num ancha' : 'num'} aria-sort={orden === k ? 'descending' : undefined}>
       <button type="button" onClick={() => setOrden(k)}>
         {texto}
         <span aria-hidden="true">{orden === k ? ' ↓' : ''}</span>
@@ -318,7 +318,7 @@ function TablaProductos({ d }: { d: S['Dashboard'] }) {
                 Costo
               </th>
               {columna('ganancia', 'Ganancia')}
-              {columna('margen', 'Margen')}
+              {columna('margen', 'Margen', true)}
             </tr>
           </thead>
           <tbody>
@@ -327,11 +327,12 @@ function TablaProductos({ d }: { d: S['Dashboard'] }) {
                 <th scope="row">
                   {p.nombre}
                   {esNegativo(p.ganancia) && <span className="etiqueta">Se vende a pérdida</span>}
+                  {p.margen && <span className="nota sub angosta">Margen {porcentaje(p.margen)}</span>}
                 </th>
                 <td className="num">{montoEntero(p.ventas, d.expresado)}</td>
                 <td className="num ancha">{montoEntero(p.costo, d.expresado)}</td>
                 <td className="num">{montoEntero(p.ganancia, d.expresado)}</td>
-                <td className="num">{p.margen ? porcentaje(p.margen) : '—'}</td>
+                <td className="num ancha">{p.margen ? porcentaje(p.margen) : '—'}</td>
               </tr>
             ))}
           </tbody>

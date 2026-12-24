@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router'
 import { api, datos, h } from '../api/cliente'
+import type { S } from '../api/cliente'
 import { usePaginas } from '../api/consultas'
 import { Campo } from '../componentes/Formulario'
 import { Estado } from '../componentes/Estado'
@@ -70,9 +71,9 @@ export function Ventas() {
             <tr>
               <th scope="col">Venta</th>
               <th scope="col">Hora</th>
-              {todas && <th scope="col">Sucursal</th>}
+              {todas && <th scope="col" className="ancha">Sucursal</th>}
               <th scope="col" className="ancha">Vendió</th>
-              <th scope="col">Pagó con</th>
+              <th scope="col" className="ancha">Pagó con</th>
               <th scope="col" className="num">
                 Total
               </th>
@@ -85,11 +86,12 @@ export function Ventas() {
                   <Link to={`/ventas/${v.id}`}>{v.numero}</Link>
                   {v.anulado_en && <span className="etiqueta">Anulada</span>}
                   {!esCero(v.devuelto) && <span className="etiqueta etiqueta-neutra">Devolvió {pesos(v.devuelto)}</span>}
+                  <span className="nota sub angosta">{[pagoCon(v), todas && v.sucursal.nombre].filter(Boolean).join(' · ')}</span>
                 </th>
                 <td>{numero ? fechaHora(v.creado_en, n.zona) : fechaHora(v.creado_en, n.zona).slice(-5)}</td>
-                {todas && <td>{v.sucursal.nombre}</td>}
+                {todas && <td className="ancha">{v.sucursal.nombre}</td>}
                 <td className="ancha">{v.vendedor}</td>
-                <td>{v.medios.map((m) => MEDIOS[m]).join(', ')}</td>
+                <td className="ancha">{pagoCon(v)}</td>
                 <td className="num">{v.anulado_en ? <s>{pesos(v.total)}</s> : pesos(v.total)}</td>
               </tr>
             ))}
@@ -99,6 +101,8 @@ export function Ventas() {
     </div>
   )
 }
+
+const pagoCon = (v: S['VentaResumen']) => v.medios.map((m) => MEDIOS[m]).join(', ')
 
 function Dia({ fecha, sucursal }: { fecha: string; sucursal?: string }) {
   const n = useNegocio()
@@ -134,10 +138,10 @@ function Dia({ fecha, sucursal }: { fecha: string; sucursal?: string }) {
             <thead>
               <tr>
                 <th scope="col">Medio de pago</th>
-                <th scope="col" className="num">
+                <th scope="col" className="num ancha">
                   Vendido
                 </th>
-                <th scope="col" className="num">
+                <th scope="col" className="num ancha">
                   Devuelto
                 </th>
                 <th scope="col" className="num">
@@ -148,9 +152,16 @@ function Dia({ fecha, sucursal }: { fecha: string; sucursal?: string }) {
             <tbody>
               {d.por_medio.map((m) => (
                 <tr key={m.medio}>
-                  <th scope="row">{MEDIOS[m.medio]}</th>
-                  <td className="num">{pesos(m.vendido)}</td>
-                  <td className="num">{pesos(m.devuelto)}</td>
+                  <th scope="row">
+                    {MEDIOS[m.medio]}
+                    {!esCero(m.devuelto) && (
+                      <span className="nota sub angosta">
+                        Entraron {pesos(m.vendido)}, devolviste {pesos(m.devuelto)}
+                      </span>
+                    )}
+                  </th>
+                  <td className="num ancha">{pesos(m.vendido)}</td>
+                  <td className="num ancha">{pesos(m.devuelto)}</td>
                   <td className="num">{pesos(m.neto)}</td>
                 </tr>
               ))}

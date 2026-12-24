@@ -92,7 +92,7 @@ export function Stock() {
                 Precio
               </th>
               {conCosto && (
-                <th scope="col" className="num">
+                <th scope="col" className="num ancha">
                   Costo promedio
                 </th>
               )}
@@ -114,7 +114,7 @@ export function Stock() {
                 </td>
                 {alertas && <td className="num ancha">{s.minimo ? cantidad(s.minimo) : '—'}</td>}
                 <td className="num">{s.precio ? pesos(s.precio) : 'Sin precio'}</td>
-                {conCosto && <td className="num">{s.costo_promedio && Number(s.costo_promedio) > 0 ? pesos(s.costo_promedio) : '—'}</td>}
+                {conCosto && <td className="num ancha">{s.costo_promedio && Number(s.costo_promedio) > 0 ? pesos(s.costo_promedio) : '—'}</td>}
               </tr>
             ))}
           </tbody>

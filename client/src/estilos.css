@@ -1996,6 +1996,48 @@ input[type='radio'] {
     display: block;
   }
 
+  /* A row with several things to do in it does not fit: it becomes a card. */
+  .fichas thead {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+
+  .tabla.fichas,
+  .fichas tbody {
+    display: block;
+  }
+
+  .fichas tr {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    border-bottom: 1px solid var(--line);
+  }
+
+  .tabla.fichas :is(th, td) {
+    border: 0;
+    padding: 6px 0;
+    text-align: left;
+  }
+
+  .fichas tbody th {
+    grid-column: 1 / -1;
+  }
+
+  .fichas td:last-child {
+    grid-column: 1 / -1;
+  }
+
+  .fichas [data-que]::before {
+    content: attr(data-que);
+    display: block;
+    color: var(--muted);
+    font-size: 13px;
+  }
+
+  .fichas .link.sub {
+    margin-inline: 0;
+  }
+
   .tabla th,
   .tabla td {
     padding-inline: 8px;

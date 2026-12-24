@@ -64,7 +64,12 @@ async function abrir(browser, prueba, persona, { ancho = 1280, alto = 900, oscur
       await page.waitForLoadState('networkidle')
       await page.screenshot({ path: join(CAPTURAS, `${nombre}.png`), fullPage: true })
     },
-    entra: async (que) => ok(`${que}: no desborda a lo ancho`, (await page.evaluate(() => document.documentElement.scrollWidth)) <= ancho),
+    /** Neither the page nor a table goes past the screen: what is cut off is not seen. */
+    entra: async (que) => {
+      const cortadas = await page.evaluate(() => [...document.querySelectorAll('.desplazable')].filter((d) => d.scrollWidth > d.clientWidth + 1).length)
+      ok(`${que}: ninguna tabla queda cortada`, cortadas === 0)
+      ok(`${que}: no desborda a lo ancho`, (await page.evaluate(() => document.documentElement.scrollWidth)) <= ancho)
+    },
     /** Closes, and checks that nothing failed besides what the test provoked on purpose. */
     cerrar: async (...aProposito) => {
       const otros = errores.filter((e) => !aProposito.some((a) => e.startsWith(a)))

@@ -79,7 +79,7 @@ export function Gastos() {
               <thead>
                 <tr>
                   <th scope="col">Categoría</th>
-                  <th scope="col">Día</th>
+                  <th scope="col" className="ancha">Día</th>
                   <th scope="col" className="ancha">Detalle</th>
                   <th scope="col" className="ancha">Sucursal</th>
                   <th scope="col" className="num">
@@ -95,9 +95,9 @@ export function Gastos() {
                   <tr key={g.id} data-anulado={!!g.anulado_en || undefined}>
                     <th scope="row">
                       {g.categoria.nombre}
-                      <span className="nota sub angosta">{[detalle(g), donde(g)].filter(Boolean).join(' · ')}</span>
+                      <span className="nota sub angosta">{[fechaLarga(g.fecha), detalle(g), donde(g)].filter(Boolean).join(' · ')}</span>
                     </th>
-                    <td>{fechaLarga(g.fecha)}</td>
+                    <td className="ancha">{fechaLarga(g.fecha)}</td>
                     <td className="ancha">{detalle(g)}</td>
                     <td className="ancha">{donde(g)}</td>
                     <td className="num">{pesos(g.monto)}</td>
