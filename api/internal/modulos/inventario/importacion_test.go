@@ -282,6 +282,9 @@ func TestImportarALaVez(t *testing.T) {
 	}
 }
 
+// conCarreras dice si este test corre con el detector de carreras (-race).
+var conCarreras bool
+
 // Una planilla al límite tiene que entrar en los 25 segundos de la Lambda, que es
 // bastante más lenta que una compu (ADR-0028). Con ese catálogo cargado, buscar
 // tiene que seguir siendo inmediato.
@@ -308,7 +311,7 @@ func TestCatalogoGrande(t *testing.T) {
 		t.Fatalf("la importación: %+v, %v", informe, err)
 	}
 	t.Logf("5.000 filas (%d KB) en %s", planilla.Len()/1024, tardo)
-	if tardo > 8*time.Second {
+	if tardo > 8*time.Second && !conCarreras {
 		t.Errorf("tardó %s", tardo)
 	}
 	c.RevisarStock(t)
@@ -324,7 +327,7 @@ func TestCatalogoGrande(t *testing.T) {
 		}
 		tardo := time.Since(inicio)
 		t.Logf("%s: %s", nombre, tardo)
-		if tardo > time.Second {
+		if tardo > time.Second && !conCarreras {
 			t.Errorf("%s tardó %s", nombre, tardo)
 		}
 	}

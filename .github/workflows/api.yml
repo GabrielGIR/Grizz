@@ -27,6 +27,8 @@ jobs:
         with: { go-version-file: api/go.mod, cache-dependency-path: api/go.sum }
       # -count=1: sin resultados guardados. Go no nota los cambios en infra/.
       - run: go test -count=1 -race ./...
+      # Los límites de tiempo, sin el detector de carreras y sin nada más corriendo.
+      - run: go test -count=1 -v -run TestCatalogoGrande ./internal/modulos/inventario
 
   lint:
     runs-on: ubuntu-latest
