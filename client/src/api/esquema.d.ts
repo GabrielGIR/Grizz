@@ -1688,7 +1688,7 @@ export interface components {
         };
         ImportacionPedida: {
             id: components["schemas"]["Id"];
-            /** @description Donde entra el stock. */
+            /** @description Donde entra el stock. El precio vale en todas (RN-12). */
             sucursal_id: components["schemas"]["Id"];
             confirmar: boolean;
             /** @description El archivo, con la primera fila de títulos. Separado por comas o punto y coma. */
@@ -1895,6 +1895,7 @@ export interface components {
         };
         MesDeSerie: {
             mes: components["schemas"]["Mes"];
+            /** @description Lo vendido, sin restar las devoluciones: lo mismo que resumen.ventas. */
             ventas: components["schemas"]["Monto"];
             ganancia: components["schemas"]["Monto"];
             /** @description Con expresado=reales, un mes sin IPC publicado. */
@@ -2455,6 +2456,7 @@ export interface operations {
     listarCategorias: {
         parameters: {
             query?: {
+                /** @description Sumar las archivadas a las activas. */
                 archivadas?: boolean;
             };
             header: {
@@ -2536,6 +2538,7 @@ export interface operations {
     listarProveedores: {
         parameters: {
             query?: {
+                /** @description Sumar las archivadas a las activas. */
                 archivadas?: boolean;
             };
             header: {
@@ -2617,6 +2620,7 @@ export interface operations {
     listarGastoCategorias: {
         parameters: {
             query?: {
+                /** @description Sumar las archivadas a las activas. */
                 archivadas?: boolean;
             };
             header: {

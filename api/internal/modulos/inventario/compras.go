@@ -320,6 +320,12 @@ func agregarMercaderia(cantidades map[uuid.UUID]decimal.Decimal, varianteID uuid
 // algo archivado no se podría vaciar para cerrarla (RN-08).
 func (m *Manejador) revisarMercaderia(ctx context.Context, tx pgx.Tx, a acceso.Actor, sucursalID uuid.UUID, cantidades map[uuid.UUID]decimal.Decimal) error {
 	variantes := slices.SortedFunc(maps.Keys(cantidades), enOrden)
+	// Primero se bloquea y después se mira: archivar no ve una entrada que todavía
+	// no terminó, y quedaría archivado un producto con stock.
+	err := sqlcgen.New(tx).BloquearProductosDeVariantes(ctx, sqlcgen.BloquearProductosDeVariantesParams{NegocioID: a.NegocioID, Variantes: variantes})
+	if err != nil {
+		return fmt.Errorf("bloquear los productos: %w", err)
+	}
 	articulos, err := m.Articulos(ctx, tx, a.NegocioID, sucursalID, variantes)
 	if err != nil {
 		return err

@@ -396,6 +396,32 @@ func TestAnularCompraMientrasSeVende(t *testing.T) {
 	d.RevisarStock(t)
 }
 
+// Archivan un producto mientras entra su primera compra: o queda archivado sin
+// stock, o activo con stock. Nunca archivado con mercadería adentro.
+func TestArchivarMientrasEntraMercaderia(t *testing.T) {
+	d := nuevoDeposito(t)
+	for range 15 {
+		p := d.CrearProducto(t, "Guante")
+		archivar := true
+		var alArchivar, alComprar error
+		var espera sync.WaitGroup
+		espera.Go(func() {
+			_, alArchivar = d.m.CambiarProducto(auth.ConIdentidad(t.Context(), d.Dueno), contrato.CambiarProductoRequestObject{
+				Id: p.ID, Params: contrato.CambiarProductoParams{XNegocioId: d.ID}, Body: &contrato.ProductoCambios{Archivado: &archivar},
+			})
+		})
+		espera.Go(func() {
+			_, _, alComprar = d.comprar(t.Context(), d.Dueno, d.nuevaCompra(t, d.centro, comprado(p.Variantes[0], "1", "100")))
+		})
+		espera.Wait()
+		resultado := codigoDelProblema(alArchivar) + "|" + codigoDelProblema(alComprar)
+		if resultado != "todavia_hay_stock|" && resultado != "|variante_archivada" {
+			t.Fatalf("archivar|comprar dio %q", resultado)
+		}
+	}
+	d.RevisarStock(t)
+}
+
 // La anulan cuatro a la vez: se descuenta una sola vez, y nadie recibe un error.
 func TestAnularCompraVariosALaVez(t *testing.T) {
 	d := nuevoDeposito(t)

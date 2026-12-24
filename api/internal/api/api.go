@@ -38,7 +38,6 @@ type manejadores struct {
 	*deVentas
 	*deAnalisis
 	*deExportacion
-	resto
 }
 
 // Un struct no puede tener dos campos embebidos con el mismo nombre, y todos los
@@ -51,10 +50,6 @@ type (
 	deAnalisis    = analisis.Manejador
 	deExportacion = exportacion.Manejador
 )
-
-// TODO(mvp): sacarlo cuando estén todas las operaciones.
-type resto struct{ masHondo }
-type masHondo struct{ contrato.StrictServerInterface }
 
 var _ contrato.StrictServerInterface = manejadores{}
 

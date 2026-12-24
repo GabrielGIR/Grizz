@@ -1,9 +1,15 @@
 // Package dbtest levanta un Postgres real para los tests, con los mismos roles
-// y migraciones que el de verdad. Necesita Docker.
+// y migraciones que el de verdad.
+//
+// Lo levanta con Docker. Donde no hay, GRIZZ_PRUEBAS_PG es la conexión de
+// superusuario a la base grizz de un Postgres 17 ya preparado con
+// infra/local/01-preparar.sh: cada paquete trabaja en una copia propia.
 package dbtest
 
 import (
 	"context"
+	"fmt"
+	"os"
 	"path/filepath"
 	"runtime"
 	"sync"
@@ -11,6 +17,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/wait"
@@ -35,6 +42,9 @@ var levantar = sync.OnceValues(func() (*Base, error) {
 	ctx, cancelar := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancelar()
 
+	if url := os.Getenv("GRIZZ_PRUEBAS_PG"); url != "" {
+		return copiar(ctx, url)
+	}
 	contenedor, err := testcontainers.Run(ctx, "postgres:17-alpine",
 		testcontainers.WithEnv(map[string]string{"POSTGRES_PASSWORD": "local"}),
 		testcontainers.WithExposedPorts("5432/tcp"),
@@ -63,11 +73,40 @@ var levantar = sync.OnceValues(func() (*Base, error) {
 		return nil, err
 	}
 
-	urlAdmin := "postgres://app_migraciones:local@" + direccion + "/grizz"
+	return abrir(ctx, direccion+"/grizz")
+})
+
+// copiar crea una base igual a la de esa conexión y devuelve la copia. Hay que
+// estar parado en otra: Postgres no copia una base en uso.
+func copiar(ctx context.Context, url string) (*Base, error) {
+	cfg, err := pgx.ParseConfig(url)
+	if err != nil {
+		return nil, err
+	}
+	original := cfg.Database
+	cfg.Database = "postgres"
+	con, err := pgx.ConnectConfig(ctx, cfg)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = con.Close(ctx) }()
+	copia := fmt.Sprintf("%s_%d", original, os.Getpid())
+	// CREATE DATABASE no acepta parámetros.
+	_, err = con.Exec(ctx, "CREATE DATABASE "+pgx.Identifier{copia}.Sanitize()+" TEMPLATE "+pgx.Identifier{original}.Sanitize()+" OWNER app_migraciones")
+	if err != nil {
+		return nil, err
+	}
+	return abrir(ctx, fmt.Sprintf("%s:%d/%s", cfg.Host, cfg.Port, copia))
+}
+
+// abrir aplica las migraciones y se conecta con los dos roles.
+func abrir(ctx context.Context, direccion string) (*Base, error) {
+	urlAdmin := "postgres://app_migraciones:local@" + direccion
 	if _, err := migraciones.Aplicar(ctx, urlAdmin); err != nil {
 		return nil, err
 	}
-	b := &Base{URL: "postgres://app_api:local@" + direccion + "/grizz"}
+	b := &Base{URL: "postgres://app_api:local@" + direccion}
+	var err error
 	if b.Admin, err = pgxpool.New(ctx, urlAdmin); err != nil {
 		return nil, err
 	}
@@ -75,7 +114,7 @@ var levantar = sync.OnceValues(func() (*Base, error) {
 		return nil, err
 	}
 	return b, nil
-})
+}
 
 // Nueva devuelve la base de los tests. Todos los de un paquete comparten la
 // misma, así que cada uno crea sus propios negocios. El contenedor se borra

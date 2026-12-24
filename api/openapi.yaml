@@ -359,7 +359,7 @@ paths:
         Todos los roles.
       parameters:
         - { $ref: "#/components/parameters/NegocioId" }
-        - { name: archivadas, in: query, schema: { type: boolean, default: false } }
+        - { name: archivadas, in: query, description: "Sumar las archivadas a las activas.", schema: { type: boolean, default: false } }
       responses:
         "200":
           description: Por nombre.
@@ -415,7 +415,7 @@ paths:
         Encargado y dueño.
       parameters:
         - { $ref: "#/components/parameters/NegocioId" }
-        - { name: archivadas, in: query, schema: { type: boolean, default: false } }
+        - { name: archivadas, in: query, description: "Sumar las archivadas a las activas.", schema: { type: boolean, default: false } }
       responses:
         "200":
           description: Por nombre.
@@ -471,7 +471,7 @@ paths:
         Solo el dueño.
       parameters:
         - { $ref: "#/components/parameters/NegocioId" }
-        - { name: archivadas, in: query, schema: { type: boolean, default: false } }
+        - { name: archivadas, in: query, description: "Sumar las archivadas a las activas.", schema: { type: boolean, default: false } }
       responses:
         "200":
           description: Por nombre.
@@ -1346,7 +1346,7 @@ components:
     Porcentaje:
       type: string
       description: Sin el signo %.
-      pattern: '^-?\d{1,6}(\.\d{1,2})?$'
+      pattern: '^-?\d{1,12}(\.\d{1,2})?$'
       example: "12.7"
       x-go-type: decimal.Decimal
       x-go-type-import: { path: github.com/shopspring/decimal }
@@ -1936,7 +1936,7 @@ components:
       required: [id, sucursal_id, confirmar, csv]
       properties:
         id: { $ref: "#/components/schemas/Id" }
-        sucursal_id: { allOf: [{ $ref: "#/components/schemas/Id" }], description: "Donde entra el stock." }
+        sucursal_id: { allOf: [{ $ref: "#/components/schemas/Id" }], description: "Donde entra el stock. El precio vale en todas (RN-12)." }
         confirmar: { type: boolean }
         csv: { type: string, minLength: 1, maxLength: 2000000, description: "El archivo, con la primera fila de títulos. Separado por comas o punto y coma." }
     ErrorDeFila:
@@ -2153,7 +2153,7 @@ components:
       required: [mes, ventas, ganancia, pendiente]
       properties:
         mes: { $ref: "#/components/schemas/Mes" }
-        ventas: { $ref: "#/components/schemas/Monto" }
+        ventas: { allOf: [{ $ref: "#/components/schemas/Monto" }], description: "Lo vendido, sin restar las devoluciones: lo mismo que resumen.ventas." }
         ganancia: { $ref: "#/components/schemas/Monto" }
         pendiente: { type: boolean, description: "Con expresado=reales, un mes sin IPC publicado." }
     MontoPorMedio:

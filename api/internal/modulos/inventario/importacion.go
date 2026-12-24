@@ -129,9 +129,17 @@ func guardarImportacion(ctx context.Context, tx pgx.Tx, a acceso.Actor, b contra
 	if err := guardarVariantes(ctx, tx, a, nueva.Variantes); err != nil {
 		return err
 	}
-	precios := make([]contrato.PrecioNuevo, 0, len(nueva.Variantes))
-	for _, v := range nueva.Variantes {
-		precios = append(precios, contrato.PrecioNuevo{SucursalId: b.SucursalId, VarianteId: v.ID, Precio: v.Precio})
+	// El stock entra en una sucursal, pero el precio vale en todas, como al crear
+	// un producto a mano (RN-12).
+	sucursales, err := q.SucursalesActivas(ctx, a.NegocioID)
+	if err != nil {
+		return fmt.Errorf("listar las sucursales: %w", err)
+	}
+	precios := make([]contrato.PrecioNuevo, 0, len(nueva.Variantes)*len(sucursales))
+	for _, s := range sucursales {
+		for _, v := range nueva.Variantes {
+			precios = append(precios, contrato.PrecioNuevo{SucursalId: s, VarianteId: v.ID, Precio: v.Precio})
+		}
 	}
 	if _, err := guardarPrecios(ctx, tx, a, precios); err != nil {
 		return err

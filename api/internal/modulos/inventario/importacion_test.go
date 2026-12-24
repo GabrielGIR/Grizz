@@ -77,7 +77,7 @@ func TestImportar(t *testing.T) {
 		if !informe.Confirmada || informe.Filas != 3 || informe.Productos != 2 || strings.Join(informe.CategoriasNuevas, ",") != "Lubricantes" {
 			t.Errorf("%s: %+v", vez, informe)
 		}
-		if quedo := c.cuanto(t); quedo != "2 2 3 3 3 2 1" {
+		if quedo := c.cuanto(t); quedo != "2 2 3 6 3 2 1" {
 			t.Errorf("%s: quedaron %s", vez, quedo)
 		}
 	}
@@ -257,7 +257,7 @@ func TestImportarALaVez(t *testing.T) {
 	for _, err := range fallas {
 		c.espera(t, err, "")
 	}
-	if quedo := c.cuanto(t); quedo != "1 1 1 1 1 1 1" {
+	if quedo := c.cuanto(t); quedo != "1 1 1 2 1 1 1" {
 		t.Errorf("quedaron %s", quedo)
 	}
 
@@ -277,7 +277,7 @@ func TestImportarALaVez(t *testing.T) {
 		c.espera(t, fallas[1], "")
 	}
 	c.espera(t, fallas[0], "funcion_no_incluida")
-	if quedo := c.cuanto(t); quedo != "1 1 1 1 1 1 1" {
+	if quedo := c.cuanto(t); quedo != "1 1 1 2 1 1 1" {
 		t.Errorf("quedaron %s", quedo)
 	}
 }
@@ -343,10 +343,11 @@ func TestCatalogoGrande(t *testing.T) {
 		})
 	}
 
-	// 5.000 precios entran justo en una vista previa. Con otra sucursal son más.
+	// 5.000 precios entran justo en una vista previa. Con las dos sucursales son más.
+	donde := &c.centro
 	simular := func() ([]contrato.PrecioSimulado, error) {
 		r, err := c.m.SimularAumento(c.como(t, c.Dueno), contrato.SimularAumentoRequestObject{
-			Params: contrato.SimularAumentoParams{XNegocioId: c.ID}, Body: &contrato.AumentoPedido{Porcentaje: numeroDePrueba("10")},
+			Params: contrato.SimularAumentoParams{XNegocioId: c.ID}, Body: &contrato.AumentoPedido{Porcentaje: numeroDePrueba("10"), SucursalId: donde},
 		})
 		if err != nil {
 			return nil, err
@@ -368,7 +369,7 @@ func TestCatalogoGrande(t *testing.T) {
 		t.Errorf("se cambiaron %d precios, %v", n, err)
 	}
 	t.Logf("cambiar 5.000 precios: %s", time.Since(inicio))
-	c.PonerPrecio(t, c.norte, simulados[0].VarianteId, "1")
+	donde = nil
 	_, err = simular()
 	c.espera(t, err, "demasiados_precios")
 }

@@ -322,7 +322,7 @@ func TestListarProductos(t *testing.T) {
 		pedido  contrato.ListarProductosParams
 		nombres string
 	}{
-		"todos, por nombre":         {contrato.ListarProductosParams{}, "aceite 100% sintético|casco Abierto|Casco abierto|Cámara"},
+		"todos, por nombre":         {contrato.ListarProductosParams{}, "aceite 100% sintético|Cámara|casco Abierto|Casco abierto"},
 		"sin acentos":               {buscar("CAMARA"), "Cámara"},
 		"con acentos de más":        {buscar("cascó"), "casco Abierto|Casco abierto"},
 		"dos palabras":              {buscar("abierto casco"), "casco Abierto|Casco abierto"},
@@ -334,7 +334,7 @@ func TestListarProductos(t *testing.T) {
 		"ni la barra":               {buscar(`\`), ""},
 		"por categoría":             {contrato.ListarProductosParams{CategoriaId: &aceites}, "aceite 100% sintético"},
 		"los archivados":            {contrato.ListarProductosParams{Archivados: &si}, "Viejo"},
-		"solo espacios es sin nada": {buscar("  "), "aceite 100% sintético|casco Abierto|Casco abierto|Cámara"},
+		"solo espacios es sin nada": {buscar("  "), "aceite 100% sintético|Cámara|casco Abierto|Casco abierto"},
 	}
 	for nombre, caso := range casos {
 		t.Run(nombre, func(t *testing.T) {

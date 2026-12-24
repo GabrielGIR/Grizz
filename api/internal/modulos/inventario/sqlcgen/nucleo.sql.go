@@ -73,6 +73,27 @@ func (q *Queries) ArticulosParaVender(ctx context.Context, arg ArticulosParaVend
 	return items, nil
 }
 
+const bloquearProductosDeVariantes = `-- name: BloquearProductosDeVariantes :exec
+SELECT FROM productos p
+WHERE p.negocio_id = $1
+  AND p.id IN (SELECT v.producto_id FROM variantes v WHERE v.negocio_id = $1 AND v.id = ANY($2::uuid[]))
+ORDER BY p.id
+FOR SHARE
+`
+
+type BloquearProductosDeVariantesParams struct {
+	NegocioID uuid.UUID
+	Variantes []uuid.UUID
+}
+
+// FOR SHARE: hasta que entre la mercadería, nadie puede archivar el producto ni
+// una de sus variantes, que bloquean esta misma fila. En orden, para que dos
+// documentos no se esperen entre sí.
+func (q *Queries) BloquearProductosDeVariantes(ctx context.Context, arg BloquearProductosDeVariantesParams) error {
+	_, err := q.db.Exec(ctx, bloquearProductosDeVariantes, arg.NegocioID, arg.Variantes)
+	return err
+}
+
 const copiarPrecios = `-- name: CopiarPrecios :exec
 INSERT INTO precios (negocio_id, sucursal_id, variante_id, precio)
 SELECT p.negocio_id, $1::uuid, p.variante_id, p.precio
