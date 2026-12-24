@@ -3,11 +3,11 @@ import { useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { api, datos, h } from '../api/cliente'
 import type { S } from '../api/cliente'
-import { useCambio } from '../api/consultas'
+import { useAlta, useCambio } from '../api/consultas'
 import { Estado } from '../componentes/Estado'
 import { Etiquetas } from '../componentes/Etiquetas'
 import { Acciones, Campo, Dialogo, PedirMotivo } from '../componentes/Formulario'
-import { esCero, fechaLarga, leerMonto, mayuscula, nombreMes, pesos, sumarMes, uuidv7 } from '../formato'
+import { esCero, fechaLarga, leerMonto, mayuscula, nombreMes, pesos, sumarMes } from '../formato'
 import { useHoy, useNegocio } from '../negocio'
 
 // The month's expenses (CU-17): what is not merchandise. They come off the profit of the month they are dated in.
@@ -67,7 +67,7 @@ export function Gastos() {
 
       {q.isPending ? (
         <Estado tipo="cargando" />
-      ) : q.isError ? (
+      ) : !q.data ? (
         <Estado tipo="error" error={q.error} reintentar={() => q.refetch()} />
       ) : q.data.gastos.length === 0 ? (
         <Estado tipo="vacio" titulo={`No hay gastos cargados en ${nombreMes(mes)}.`} texto="Alquiler, sueldos, luz, impuestos: todo lo que no es mercadería. Sin ellos, la ganancia sale más alta de lo que es." />
@@ -137,9 +137,8 @@ export function Gastos() {
 function GastoNuevo({ hoy, cerrar, listo }: { hoy: string; cerrar: () => void; listo: (fecha: string) => void }) {
   const n = useNegocio()
   const categorias = useCategoriasDeGasto(n.id)
-  const [id] = useState(uuidv7)
   const [monto, setMonto] = useState('')
-  const envio = useCambio(n.id, (body: S['GastoNuevo']) => datos(api.POST('/v1/gastos', { params: h(n.id), body })), ['gastos', 'dashboard'], { reintenta: true })
+  const envio = useAlta(n.id, (body: S['GastoNuevo']) => datos(api.POST('/v1/gastos', { params: h(n.id), body })), ['gastos', 'dashboard'])
   const leido = leerMonto(monto)
   return (
     <Dialogo titulo="Cargar un gasto" cerrar={cerrar}>
@@ -151,7 +150,6 @@ function GastoNuevo({ hoy, cerrar, listo }: { hoy: string; cerrar: () => void; l
           const fecha = String(f.get('fecha'))
           envio.mutate(
             {
-              id,
               fecha,
               categoria_id: String(f.get('categoria')),
               monto: leido!,
@@ -177,7 +175,6 @@ function GastoNuevo({ hoy, cerrar, listo }: { hoy: string; cerrar: () => void; l
               className="campo"
               inputMode="decimal"
               required
-              autoFocus
               placeholder="350.000"
               aria-invalid={(!!monto && !leido) || undefined}
               value={monto}

@@ -1,8 +1,9 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link } from 'react-router'
-import { api, datos } from '../api/cliente'
+import { api, datos, reintentar } from '../api/cliente'
 import type { S } from '../api/cliente'
+import { useIdDeAlta } from '../api/consultas'
 import { Acciones, Campo } from '../componentes/Formulario'
 import { useSesion } from '../sesion'
 
@@ -14,8 +15,10 @@ export function CrearNegocio() {
   const [nombre, setNombre] = useState('')
   const [sucursal, setSucursal] = useState('')
   const [iva, setIva] = useState<S['CondicionIva']>('monotributo')
+  const { mandar } = useIdDeAlta()
   const crear = useMutation({
-    mutationFn: () => datos(api.POST('/v1/negocios', { body: { nombre: nombre.trim(), condicion_iva: iva, sucursal: sucursal.trim() || undefined } })),
+    mutationFn: () => mandar((id) => datos(api.POST('/v1/negocios', { body: { id, nombre: nombre.trim(), condicion_iva: iva, sucursal: sucursal.trim() || undefined } }))),
+    retry: reintentar,
     onSuccess: () => cliente.invalidateQueries({ queryKey: ['yo'] }),
   })
   return (

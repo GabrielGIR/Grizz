@@ -228,6 +228,11 @@ h2 {
   color: var(--ink);
 }
 
+.medios .btn[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--ground);
+}
+
 .btn-chico {
   min-height: 36px;
   padding: 8px 12px;
@@ -538,6 +543,28 @@ p.negocio-sucursal {
   border-bottom: 1px solid var(--line);
   background: var(--sheet);
   font-size: var(--small);
+}
+
+.sesion-vencida {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 12px var(--pad);
+  border-bottom: 1px solid var(--line);
+  background: var(--sheet);
+}
+
+.ya-registrado {
+  display: grid;
+  gap: 12px;
+}
+
+.recuadro .btn-sec {
+  background: var(--ground);
 }
 
 .aviso-fuerte {
@@ -1268,12 +1295,16 @@ main {
 
 .precio-manual {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
+  min-width: 0;
 }
 
 .precio-manual .campo {
+  flex: 0 1 110px;
   width: 110px;
+  min-width: 0;
   min-height: 36px;
   font-variant-numeric: tabular-nums;
 }

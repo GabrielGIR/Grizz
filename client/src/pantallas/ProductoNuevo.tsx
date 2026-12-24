@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { api, datos, h } from '../api/cliente'
 import type { S } from '../api/cliente'
-import { useCambio } from '../api/consultas'
+import { useAlta } from '../api/consultas'
 import { DatosProducto } from '../componentes/DatosProducto'
 import type { Datos } from '../componentes/DatosProducto'
 import { Acciones, Campo } from '../componentes/Formulario'
@@ -34,7 +34,7 @@ export function ProductoNuevo() {
   const [atributos, setAtributos] = useState<Atributo[]>([])
   const [precio, setPrecio] = useState('')
   const [filas, setFilas] = useState<Record<string, Fila>>({})
-  const envio = useCambio(n.id, (body: S['ProductoNuevo']) => datos(api.POST('/v1/productos', { params: h(n.id), body })), ['productos', 'variantes', 'stock'])
+  const envio = useAlta(n.id, (body: S['ProductoNuevo']) => datos(api.POST('/v1/productos', { params: h(n.id), body })), ['productos', 'variantes', 'stock'])
 
   const usados = atributos.filter((a) => a.nombre.trim() && valoresDe(a).length)
   const incompleto = usados.length < atributos.length

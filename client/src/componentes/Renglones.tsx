@@ -1,4 +1,4 @@
-import { cantidad, esCero, leerCantidad, leerCosto, multiplicar, pesos, restarCantidad } from '../formato'
+import { cantidad, esCero, leerCantidad, leerCosto, multiplicar, pesos, restarCantidad, sumarCantidad } from '../formato'
 import type { S } from '../api/cliente'
 import { BuscarVariante, describir } from './BuscarVariante'
 
@@ -28,19 +28,21 @@ export function Renglones({
   negocio: string
   sucursal: string
   renglones: Renglon[]
-  cambiar: (r: Renglon[]) => void
+  /** Takes what to do with the lines, not how they end up: two scans may answer at once, and none may undo the other. */
+  cambiar: (con: (rs: Renglon[]) => Renglon[]) => void
   conCosto?: boolean
   /** The goods leave this branch: warn when there are not that many. */
   sale?: boolean
 }) {
-  const poner = (id: string, campo: 'cantidad' | 'costo', valor: string) => cambiar(renglones.map((r) => (r.variante.id === id ? { ...r, [campo]: valor } : r)))
+  const poner = (id: string, campo: 'cantidad' | 'costo', valor: string) => cambiar((rs) => rs.map((r) => (r.variante.id === id ? { ...r, [campo]: valor } : r)))
 
-  function agregar(v: S['VarianteVenta']) {
-    const ya = renglones.find((r) => r.variante.id === v.id)
-    // Scanning the same box again counts one more.
-    if (ya) return poner(v.id, 'cantidad', String(Number(leerCantidad(ya.cantidad) ?? 0) + 1).replace('.', ','))
-    cambiar([...renglones, { variante: v, cantidad: '1', costo: '' }])
-  }
+  // Scanning the same box again counts one more.
+  const agregar = (v: S['VarianteVenta']) =>
+    cambiar((rs) =>
+      rs.some((r) => r.variante.id === v.id)
+        ? rs.map((r) => (r.variante.id === v.id ? { ...r, variante: v, cantidad: sumarCantidad(leerCantidad(r.cantidad) ?? '0', '1').replace('.', ',') } : r))
+        : [...rs, { variante: v, cantidad: '1', costo: '' }],
+    )
 
   return (
     <div className="renglones">
@@ -103,7 +105,7 @@ export function Renglones({
                     )}
                     {conCosto && <td className="num">{c && costo ? pesos(multiplicar(c, costo)) : '—'}</td>}
                     <td className="num">
-                      <button type="button" className="btn-icono" aria-label={`Quitar ${nombre}`} onClick={() => cambiar(renglones.filter((x) => x !== r))}>
+                      <button type="button" className="btn-icono" aria-label={`Quitar ${nombre}`} onClick={() => cambiar((rs) => rs.filter((x) => x.variante.id !== r.variante.id))}>
                         ×
                       </button>
                     </td>

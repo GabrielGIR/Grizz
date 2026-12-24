@@ -43,7 +43,7 @@ export function Promociones() {
       <Aviso error={cambiar.error} />
       {q.isPending ? (
         <Estado tipo="cargando" />
-      ) : q.isError ? (
+      ) : !q.data ? (
         <Estado tipo="error" error={q.error} reintentar={() => q.refetch()} />
       ) : (
         <>
@@ -169,7 +169,7 @@ function PromocionNueva({ hoy, cerrar }: { hoy: string; cerrar: () => void }) {
           ))}
         </div>
         <Campo etiqueta="Nombre" ayuda="Es el que ve quien vende, y sale en el comprobante.">
-          <input className="campo" name="nombre" required maxLength={80} autoFocus />
+          <input className="campo" name="nombre" required maxLength={80} />
         </Campo>
         {tipo === 'cantidad' ? (
           <>

@@ -2,10 +2,10 @@ import { useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { api, datos, h } from '../api/cliente'
 import type { S } from '../api/cliente'
-import { useCambio, useVenta } from '../api/consultas'
+import { MOVIDO, useAlta, useCambio, useVenta } from '../api/consultas'
 import { Estado } from '../componentes/Estado'
 import { Acciones, Campo, Dialogo, PedirMotivo } from '../componentes/Formulario'
-import { cantidad, esCero, fechaHora, leerCantidad, MEDIOS, pesos, uuidv7 } from '../formato'
+import { cantidad, esCero, fechaHora, leerCantidad, MEDIOS, pesos, restarCantidad } from '../formato'
 import type { Medio } from '../formato'
 import { puede, useNegocio } from '../negocio'
 
@@ -20,14 +20,14 @@ export function VentaDetalle() {
   const anular = useCambio(
     n.id,
     (motivo: string) => datos(api.POST('/v1/ventas/{id}/anular', { params: { ...h(n.id), path: { id } }, body: { motivo } })),
-    'movido',
+    MOVIDO,
   )
 
   if (q.isPending) return <Estado tipo="cargando" texto="Buscando la venta…" />
-  if (q.isError) return <Estado tipo="error" error={q.error} reintentar={() => q.refetch()} />
+  if (!q.data) return <Estado tipo="error" error={q.error} reintentar={() => q.refetch()} />
   const v = q.data
   const conCosto = v.lineas.some((l) => l.costo_unitario !== undefined)
-  const quedaAlgo = v.lineas.some((l) => pendiente(l) > 0)
+  const quedaAlgo = v.lineas.some((l) => !esCero(pendiente(l)))
   const gestiona = puede.gestionar(n.rol) && !n.soloLectura && !v.anulado_en
 
   return (
@@ -170,19 +170,17 @@ export function VentaDetalle() {
   )
 }
 
-const pendiente = (l: S['VentaLinea']) => Number(l.cantidad) - Number(l.devuelto)
+/** What was not returned yet, exact: 1.3 − 0.9 is not 0.40000000000000013. */
+const pendiente = (l: S['VentaLinea']) => restarCantidad(l.cantidad, l.devuelto)
 
 function Devolver({ venta: v, cerrar, listo }: { venta: S['Venta']; cerrar: () => void; listo: () => void }) {
   const n = useNegocio()
-  // The id is born with the form: sending it twice registers one return (ADR-0015).
-  const [id] = useState(uuidv7)
   const [cantidades, setCantidades] = useState<Record<string, string>>({})
   const [medio, setMedio] = useState<Medio>(v.pagos[0]?.medio ?? 'efectivo')
-  const envio = useCambio(
+  const envio = useAlta(
     n.id,
     (body: S['DevolucionNueva']) => datos(api.POST('/v1/ventas/{id}/devoluciones', { params: { ...h(n.id), path: { id: v.id } }, body })),
-    'movido',
-    { reintenta: true },
+    MOVIDO,
   )
   const escritas = Object.entries(cantidades).filter(([, c]) => c.trim() && c.trim() !== '0')
   const lineas = escritas.flatMap(([venta_linea_id, c]) => {
@@ -195,14 +193,14 @@ function Devolver({ venta: v, cerrar, listo }: { venta: S['Venta']; cerrar: () =
         className="formulario"
         onSubmit={(e) => {
           e.preventDefault()
-          envio.mutate({ id, medio_reintegro: medio, lineas }, { onSuccess: listo })
+          envio.mutate({ medio_reintegro: medio, lineas }, { onSuccess: listo })
         }}
       >
         <p className="nota">Poné cuánto trajo de vuelta de cada producto. Vuelve al stock, y se reintegra lo que pagó por eso.</p>
         {v.lineas
-          .filter((l) => pendiente(l) > 0)
+          .filter((l) => !esCero(pendiente(l)))
           .map((l) => (
-            <Campo key={l.id} etiqueta={l.descripcion} ayuda={`Puede devolver hasta ${cantidad(String(pendiente(l)))}.`}>
+            <Campo key={l.id} etiqueta={l.descripcion} ayuda={`Puede devolver hasta ${cantidad(pendiente(l))}.`}>
               <input
                 className="campo"
                 inputMode="decimal"

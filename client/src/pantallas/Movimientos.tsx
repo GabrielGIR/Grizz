@@ -132,7 +132,7 @@ export function Movimientos() {
           </tbody>
         </table>
       </Lista>
-      {ajustar && v && <AjusteNuevo variante={{ id: v.id, nombre, stock: aca?.stock ?? '0' }} cerrar={() => setAjustar(false)} />}
+      {ajustar && v && <AjusteNuevo variante={{ id: v.id, producto: producto!, nombre }} cerrar={() => setAjustar(false)} />}
     </div>
   )
 }

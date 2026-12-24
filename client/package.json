@@ -9,7 +9,8 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint --deny-warnings",
     "preview": "vite preview",
-    "verificar": "node pruebas/verificar.mjs"
+    "verificar": "node pruebas/verificar.mjs",
+    "verificar:auth0": "node pruebas/auth0.mjs"
   },
   "dependencies": {
     "@auth0/auth0-spa-js": "2.32.0",

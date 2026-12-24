@@ -53,8 +53,16 @@ export function Dialogo({ titulo, cerrar, ancho, children }: { titulo: string; c
   const id = useId()
   useEffect(() => {
     const d = ref.current!
+    const antes = document.activeElement as HTMLElement | null
     d.showModal()
-    return () => d.close()
+    // The browser starts on the first thing that takes the focus, the button that closes: the first field serves better.
+    d.querySelector<HTMLElement>('input:not([disabled]), select:not([disabled]), textarea:not([disabled])')?.focus()
+    return () => {
+      d.close()
+      // Back to where it was opened from; if voiding or saving took that button away, to the page.
+      if (antes?.isConnected && antes !== document.body) antes.focus()
+      else document.getElementById('contenido')?.focus()
+    }
   }, [])
   return createPortal(
     <dialog
@@ -115,7 +123,7 @@ export function PedirMotivo({ titulo, texto, boton, envio, enviar, cerrar }: { t
       >
         <p>{texto}</p>
         <Campo etiqueta="Motivo">
-          <input className="campo" required maxLength={200} autoFocus value={motivo} onChange={(e) => setMotivo(e.target.value)} />
+          <input className="campo" required maxLength={200} value={motivo} onChange={(e) => setMotivo(e.target.value)} />
         </Campo>
         <Acciones envio={envio} texto={boton} enviando="Anulando…" cancelar={cerrar} listo={!!motivo.trim()} />
       </form>

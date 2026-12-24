@@ -2,7 +2,7 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { api, datos, descargar, h } from '../api/cliente'
 import type { S } from '../api/cliente'
-import { useCambio } from '../api/consultas'
+import { useAlta, useCambio } from '../api/consultas'
 import { Acciones, Aviso, Campo, Confirmar, Dialogo } from '../componentes/Formulario'
 import { fechaISO, fechaLarga, mayuscula, nombreMes, PLANES, sumarMes } from '../formato'
 import { useHoy, useNegocio } from '../negocio'
@@ -218,7 +218,7 @@ function Sucursales() {
 
 function SucursalNueva({ cerrar }: { cerrar: () => void }) {
   const n = useNegocio()
-  const envio = useCambio(n.id, (body: S['SucursalNueva']) => datos(api.POST('/v1/sucursales', { params: h(n.id), body })), DE_PLAN)
+  const envio = useAlta(n.id, (body: S['SucursalNueva']) => datos(api.POST('/v1/sucursales', { params: h(n.id), body })), DE_PLAN)
   return (
     <Dialogo titulo="Abrir otra sucursal" cerrar={cerrar}>
       <form
@@ -230,7 +230,7 @@ function SucursalNueva({ cerrar }: { cerrar: () => void }) {
         }}
       >
         <Campo etiqueta="Nombre">
-          <input className="campo" name="nombre" required maxLength={80} autoFocus />
+          <input className="campo" name="nombre" required maxLength={80} />
         </Campo>
         <Campo etiqueta="Precios" ayuda="Después cada sucursal cambia los suyos.">
           <select name="precios">
@@ -262,7 +262,7 @@ function Renombrar({ sucursal: s, cerrar }: { sucursal: S['Sucursal']; cerrar: (
         }}
       >
         <Campo etiqueta="Nombre">
-          <input className="campo" required maxLength={80} autoFocus value={nombre} onChange={(e) => setNombre(e.target.value)} />
+          <input className="campo" required maxLength={80} value={nombre} onChange={(e) => setNombre(e.target.value)} />
         </Campo>
         <Acciones envio={envio} texto="Guardar" cancelar={cerrar} listo={!!nombre.trim()} />
       </form>

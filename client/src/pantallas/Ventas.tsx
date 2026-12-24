@@ -111,7 +111,7 @@ function Dia({ fecha, sucursal }: { fecha: string; sucursal?: string }) {
     queryFn: () => datos(api.GET('/v1/reportes/dia', { params: { ...h(n.id), query: { fecha, sucursal_id: sucursal } } })),
   })
   if (q.isPending) return <Estado tipo="cargando" texto="Sumando el día…" />
-  if (q.isError) return <Estado tipo="error" error={q.error} reintentar={() => q.refetch()} />
+  if (!q.data) return <Estado tipo="error" error={q.error} reintentar={() => q.refetch()} />
   const d = q.data
   return (
     <section className="bloque" aria-labelledby="t-dia">

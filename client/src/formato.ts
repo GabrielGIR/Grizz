@@ -73,7 +73,7 @@ export function leerMonto(texto: string): string | null {
   let t = texto.replace(/[\s$]/g, '').replace(/^US/, '')
   if (!t) return null
   if (t.includes(',')) t = t.replace(/\./g, '').replace(',', '.')
-  else if (/^\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, '')
+  else if (/^[1-9]\d{0,2}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, '')
   if (!/^\d{1,12}(\.\d{1,2})?$/.test(t)) return null
   return t
 }
@@ -106,7 +106,7 @@ export function sumar(a: string, b: string): string {
 /** What a person types as a unit cost: like an amount, with up to four decimals (what a supplier's per-unit price needs). */
 export function leerCosto(texto: string): string | null {
   const [entero, decimales = ''] = texto.replace(/[\s$]/g, '').split(',')
-  const e = decimales || /^\d{1,3}(\.\d{3})+$/.test(entero) ? entero.replace(/\./g, '') : entero
+  const e = decimales || /^[1-9]\d{0,2}(\.\d{3})+$/.test(entero) ? entero.replace(/\./g, '') : entero
   const t = decimales ? `${e}.${decimales}` : e
   return /^\d{1,10}(\.\d{1,4})?$/.test(t) ? t : null
 }
@@ -128,6 +128,12 @@ export function restarCantidad(a: string, b: string): string {
   const d = enteroDe(a, 3) - enteroDe(b, 3)
   const abs = d < 0n ? -d : d
   return `${d < 0n ? '-' : ''}${abs / 1000n}.${String(abs % 1000n).padStart(3, '0')}`
+}
+
+/** a + b, two quantities, exact and as short as it gets: 0.118 + 1 → 1.118. */
+export function sumarCantidad(a: string, b: string): string {
+  const t = enteroDe(a, 3) + enteroDe(b, 3)
+  return `${t / 1000n}.${String(t % 1000n).padStart(3, '0')}`.replace(/\.?0+$/, '')
 }
 
 /** A quantity that came in or went out: +10, −2. */

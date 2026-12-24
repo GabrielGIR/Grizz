@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { api, datos, h } from '../api/cliente'
-import { useCambio } from '../api/consultas'
+import { MOVIDO, useCambio } from '../api/consultas'
 import { Estado } from '../componentes/Estado'
 import { PedirMotivo } from '../componentes/Formulario'
 import { cantidad, fechaHora, multiplicar, pesos } from '../formato'
@@ -18,10 +18,10 @@ export function CompraDetalle() {
   const anular = useCambio(
     n.id,
     (motivo: string) => datos(api.POST('/v1/compras/{id}/anular', { params: { ...h(n.id), path: { id } }, body: { motivo } })),
-    'movido',
+    MOVIDO,
   )
   if (q.isPending) return <Estado tipo="cargando" texto="Buscando la compra…" />
-  if (q.isError) return <Estado tipo="error" error={q.error} reintentar={() => q.refetch()} />
+  if (!q.data) return <Estado tipo="error" error={q.error} reintentar={() => q.refetch()} />
   const c = q.data
   const conCosto = c.total !== undefined
 

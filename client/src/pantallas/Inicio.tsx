@@ -53,7 +53,7 @@ export function Inicio() {
 
   if (q.isPending) return <Estado tipo="cargando" texto="Calculando el mes…" />
   // A month with no data is not fixed by asking again: back to the current one.
-  if (q.isError) return <Estado tipo="error" error={q.error} reintentar={() => (mes ? ir({ mes: '' }) : q.refetch())} />
+  if (!q.data) return <Estado tipo="error" error={q.error} reintentar={() => (mes ? ir({ mes: '' }) : q.refetch())} />
   const d = q.data
   // While the next month loads, the previous stays dimmed but the control already names the one asked for.
   const visto = mes ?? d.mes

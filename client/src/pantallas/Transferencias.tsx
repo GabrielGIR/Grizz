@@ -1,14 +1,14 @@
 import { useState } from 'react'
 import { api, datos, h } from '../api/cliente'
 import type { S } from '../api/cliente'
-import { useCambio, usePaginas } from '../api/consultas'
+import { MOVIDO, useAlta, usePaginas } from '../api/consultas'
 import { Estado } from '../componentes/Estado'
 import { Acciones, Campo, Dialogo } from '../componentes/Formulario'
 import { Lista } from '../componentes/Lista'
 import { PestanasStock } from '../componentes/PestanasStock'
 import { leerRenglones, Renglones } from '../componentes/Renglones'
 import type { Renglon } from '../componentes/Renglones'
-import { cantidad, fechaHora, uuidv7 } from '../formato'
+import { cantidad, fechaHora } from '../formato'
 import { useNegocio } from '../negocio'
 
 /** What went from one branch to another (CU-10). It leaves one and enters the other at once, at its cost. */
@@ -77,10 +77,9 @@ export function Transferencias() {
 
 function Nueva({ destinos, cerrar }: { destinos: S['Sucursal'][]; cerrar: () => void }) {
   const n = useNegocio()
-  const [id] = useState(uuidv7)
   const [destino, setDestino] = useState(destinos[0].id)
   const [renglones, setRenglones] = useState<Renglon[]>([])
-  const envio = useCambio(n.id, (body: S['TransferenciaNueva']) => datos(api.POST('/v1/transferencias', { params: h(n.id), body })), 'movido', { reintenta: true })
+  const envio = useAlta(n.id, (body: S['TransferenciaNueva']) => datos(api.POST('/v1/transferencias', { params: h(n.id), body })), MOVIDO)
   const lineas = leerRenglones(renglones, false)
   return (
     <Dialogo titulo="Mandar a otra sucursal" cerrar={cerrar} ancho>
@@ -89,7 +88,7 @@ function Nueva({ destinos, cerrar }: { destinos: S['Sucursal'][]; cerrar: () => 
         onSubmit={(e) => {
           e.preventDefault()
           envio.mutate(
-            { id, origen_id: n.sucursal.id, destino_id: destino, lineas: lineas!.map(({ variante_id, cantidad }) => ({ variante_id, cantidad })) },
+            { origen_id: n.sucursal.id, destino_id: destino, lineas: lineas!.map(({ variante_id, cantidad }) => ({ variante_id, cantidad })) },
             { onSuccess: cerrar },
           )
         }}

@@ -79,6 +79,17 @@ async function abrir(browser, prueba, persona, { ancho = 1280, alto = 900, oscur
   }
 }
 
+/** A UUID v7, as the app makes them. */
+const uuidv7 = () => {
+  const b = crypto.getRandomValues(new Uint8Array(16))
+  const t = BigInt(Date.now())
+  for (let i = 0; i < 6; i++) b[i] = Number((t >> BigInt(40 - 8 * i)) & 0xffn)
+  b[6] = (b[6] & 0x0f) | 0x70
+  b[8] = (b[8] & 0x3f) | 0x80
+  const h = Buffer.from(b).toString('hex')
+  return [h.slice(0, 8), h.slice(8, 12), h.slice(12, 16), h.slice(16, 20), h.slice(20)].join('-')
+}
+
 const numero = (texto) => Number(texto.replace(/[^\d,−-]/g, '').replace('−', '-').replace(',', '.'))
 
 /** Puts a product on the ticket, as a scanner does. */
@@ -89,6 +100,35 @@ async function escanear(v, codigo) {
   await buscar.press('Enter')
   await v.page.locator('.linea').nth(antes).waitFor()
 }
+
+/** The API as one of those people, for what someone else does meanwhile. */
+async function comoOtra(persona, sucursal = 'Centro') {
+  const [email, nombre] = PERSONAS[persona]
+  const { token } = await (await fetch(API + '/local/token', { method: 'POST', body: JSON.stringify({ email, nombre }) })).json()
+  let negocio
+  const pedir = async (metodo, ruta, body) => {
+    const r = await fetch(API + ruta, { method: metodo, headers: { Authorization: 'Bearer ' + token, ...(negocio && { 'X-Negocio-Id': negocio }), 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) })
+    if (!r.ok) throw new Error(`${r.status} ${metodo} ${ruta}: ${await r.text()}`)
+    return r.json()
+  }
+  negocio = (await pedir('GET', '/v1/me')).membresias[0].negocio.id
+  const donde = (await pedir('GET', '/v1/sucursales')).find((s) => s.nombre === sucursal).id
+  const buscar = async (codigo) => (await pedir('GET', `/v1/variantes?sucursal_id=${donde}&buscar=${codigo}`))[0]
+  return { pedir, donde, buscar, stock: async (codigo) => Number((await buscar(codigo)).stock) }
+}
+
+/** The browser stops hearing the API's answers to this, though the API does receive and do it. */
+const perderRespuestas = (v, ruta, cuantas) => {
+  let quedan = cuantas
+  return v.page.route('**' + ruta, async (r) => {
+    if (r.request().method() !== 'POST' || quedan-- <= 0) return r.fallback()
+    await r.fetch()
+    await r.abort('connectionreset')
+  })
+}
+
+const activo = (v) => v.page.evaluate(() => document.activeElement?.getAttribute('aria-label') || document.activeElement?.id || document.activeElement?.textContent || '')
+const listoParaCobrar = (v) => v.page.locator('.btn-cobrar[aria-disabled="false"]').waitFor()
 
 /** Pays with one method the whole ticket and charges it. Returns the receipt number. */
 async function cobrar(v, medio = 'Efectivo') {
@@ -276,8 +316,10 @@ const pruebas = {
     await v.boton('Efectivo').click()
     await v.page.locator('.btn-cobrar[aria-disabled="false"]').waitFor()
     await v.page.locator('.promo-medio select').selectOption({ label: '10 % en efectivo' })
-    await v.page.getByText(/de más/).waitFor()
+    await v.page.locator('.totales', { hasText: 'Promoción por medio de pago' }).waitFor()
+    await v.page.locator('.btn-cobrar[aria-disabled="false"]').waitFor()
     v.ok('10 % pagando todo en efectivo', numero(await v.texto('.totales .total dd')) === uno * 3 * 0.9, await v.texto('.totales'))
+    v.ok('el pago que nadie tocó sigue al total', numero(await v.page.locator('.pagos-lista input').inputValue()) === uno * 3 * 0.9)
 
     await v.boton('Cambiar').click()
     const precio = v.page.locator('.precio-manual input')
@@ -460,6 +502,233 @@ const pruebas = {
     const fila = v.page.locator('tr', { hasText: 'Prueba de gasto' }).first()
     await fila.waitFor()
     v.ok('el gasto queda con sus centavos', (await fila.innerText()).includes('$12.345,50'), await fila.innerText())
+    await v.cerrar()
+  },
+
+  /** What happens at a counter that is open all day, with a scanner and a connection that comes and goes. */
+  async mostrador(browser) {
+    const v = await abrir(browser, 'mostrador', 'luz')
+    const otra = await comoOtra('marta')
+    const codigo = 'ACE-4T'
+    // The screen was opened eleven minutes ago: an id made then would be refused.
+    await v.page.clock.install({ time: Date.now() - 11 * 60_000 })
+    await v.ir('/vender')
+    await v.page.locator('.resultados li').first().waitFor()
+    await v.page.clock.fastForward(11 * 60_000)
+    await escanear(v, codigo)
+    await cobrar(v)
+    v.ok('cobra con la pantalla abierta hace más de diez minutos', true)
+
+    // The next scan comes before anyone presses "Nueva venta".
+    await v.page.keyboard.type(codigo, { delay: 5 })
+    await v.page.keyboard.press('Enter')
+    await v.page.locator('.linea').first().waitFor()
+    v.ok('un escaneo sobre «Cobraste» abre la venta que sigue, con ese producto', (await v.page.locator('.linea').count()) === 1)
+
+    await v.page.keyboard.type('NO-EXISTE', { delay: 5 })
+    await v.page.keyboard.press('Enter')
+    await v.page.getByRole('alert').getByText('No se encontró «NO-EXISTE».').waitFor()
+    await escanear(v, 'CAM-18')
+    v.ok('un código desconocido se avisa, y el que sigue lo reemplaza', (await v.page.locator('.linea').count()) === 2)
+
+    await v.boton('Efectivo').click()
+    await listoParaCobrar(v)
+    await v.page.keyboard.type(codigo, { delay: 5 })
+    await v.page.keyboard.press('Enter')
+    await v.page.locator('.linea').first().locator('.cantidad input').and(v.page.locator('[value="2"]')).waitFor()
+    await listoParaCobrar(v)
+    const total = async () => numero(await v.texto('.totales .total dd'))
+    v.ok('después de elegir cómo paga se puede seguir escaneando, y el pago acompaña', numero(await v.page.locator('.pagos-lista input').inputValue()) === (await total()))
+
+    await v.page.getByRole('button', { name: /^Quitar Cámara/ }).click()
+    v.ok('al quitar un producto, el foco vuelve al buscador', (await activo(v)) === 'buscar', await activo(v))
+    await v.page.reload()
+    await listoParaCobrar(v)
+    v.ok('recargar la página no pierde la venta a medio cargar', (await v.page.locator('.linea').count()) === 1 && (await v.page.locator('.pagos-lista li').count()) === 1)
+
+    // Someone raises the price while the ticket is on screen.
+    const antes = await total()
+    const p = await otra.buscar(codigo)
+    await otra.pedir('PUT', '/v1/precios', { precios: [{ variante_id: p.id, sucursal_id: otra.donde, precio: String(Number(p.precio) + 100) }] })
+    await v.page.locator('.btn-cobrar').click()
+    await v.page.locator('.ticket [role=alert]').waitFor()
+    await v.page.locator('.totales .total dd', { hasNotText: antes.toLocaleString('es-AR') }).waitFor()
+    await listoParaCobrar(v)
+    v.ok('si cambió un precio lo dice y muestra el total nuevo', (await total()) === antes + 200, `${antes} → ${await total()}`)
+    await v.page.locator('.btn-cobrar').click()
+    await v.titulo(/Cobraste/)
+    v.ok('y se cobra sin volver a cargar nada', true)
+    await v.cerrar('409 POST /v1/ventas')
+  },
+
+  async conexion(browser) {
+    const v = await abrir(browser, 'conexion', 'nahuel')
+    const otra = await comoOtra('marta', 'Norte')
+    await v.page.clock.install({ time: Date.now() - 60_000 })
+    const codigo = 'LAM-H4'
+    await v.ir('/vender')
+    await escanear(v, codigo)
+    await v.boton('Efectivo').click()
+    await listoParaCobrar(v)
+
+    const habia = await otra.stock(codigo)
+    await v.ctx.setOffline(true)
+    await v.page.locator('.btn-cobrar').click()
+    await v.page.locator('.ticket [role=alert]').waitFor()
+    // The app comes back to the front, and what it refreshes on its own fails too.
+    await v.page.clock.fastForward(60_000)
+    await v.page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')))
+    await v.page.getByText('No hay conexión con Grizz: lo que ves').waitFor()
+    v.ok('un refresco que falla lo dice, y no se lleva la venta', (await v.page.locator('.linea').count()) === 1)
+
+    await v.ctx.setOffline(false)
+    await espera(1500)
+    v.ok('lo que falló sin internet no sale solo cuando vuelve', (await otra.stock(codigo)) === habia, `${habia} → ${await otra.stock(codigo)}`)
+    await v.page.getByText('No hay conexión con Grizz: lo que ves').waitFor({ state: 'detached' })
+    await listoParaCobrar(v)
+    await v.page.locator('.btn-cobrar').click()
+    await v.titulo(/Cobraste/)
+    v.ok('se cobra al volver a probar, una sola vez', (await otra.stock(codigo)) === habia - 1)
+
+    await v.boton('Nueva venta').click()
+    await perderRespuestas(v, '/v1/ventas', 1)
+    await escanear(v, codigo)
+    await cobrar(v)
+    v.ok('si se pierde la respuesta, el reintento no cobra dos veces', (await otra.stock(codigo)) === habia - 2, `${habia} → ${await otra.stock(codigo)}`)
+
+    await v.page.unrouteAll()
+    await perderRespuestas(v, '/v1/ventas', 3)
+    await v.boton('Nueva venta').click()
+    await escanear(v, codigo)
+    await v.boton('Efectivo').click()
+    await listoParaCobrar(v)
+    await v.page.locator('.btn-cobrar').click()
+    await v.page.getByText(/puede haberse registrado igual/).waitFor()
+    await escanear(v, 'CAM-18')
+    await listoParaCobrar(v)
+    await v.page.locator('.btn-cobrar').click()
+    await v.page.getByText(/El intento anterior sí se había registrado: es la venta \d{4}-\d{8}, por/).waitFor()
+    await v.captura('venta-ya-registrada')
+    v.ok('si se cambió algo entre los dos intentos, dice cuál se registró', (await otra.stock(codigo)) === habia - 3)
+    await v.boton('Es otra venta: seguir con esta').click()
+    await listoParaCobrar(v)
+    await v.page.locator('.btn-cobrar').click()
+    await v.titulo(/Cobraste/)
+    v.ok('y se puede cobrar como otra venta', (await otra.stock(codigo)) === habia - 4)
+
+    // The API stops accepting the session.
+    await v.boton('Nueva venta').click()
+    await escanear(v, codigo)
+    await v.page.route('**/v1/**', (r) => r.fulfill({ status: 401, contentType: 'application/problem+json', body: '{"codigo":"token_invalido","title":"Sin sesión"}' }))
+    await v.boton('Uno más').click()
+    await v.page.getByText(/Tu sesión venció/).waitFor()
+    v.ok('la sesión vencida se dice, sin llevarse la venta', (await v.page.locator('.linea').count()) === 1)
+    await v.captura('sesion-vencida')
+    await v.page.unrouteAll()
+    await v.boton('Entrar de nuevo').click()
+    await v.campo('Email').fill(PERSONAS.nahuel[0])
+    await v.campo('Nombre').fill(PERSONAS.nahuel[1])
+    await v.boton('Entrar').click()
+    await v.page.locator('.linea').first().waitFor()
+    v.ok('al entrar de nuevo, la venta sigue ahí', (await v.page.locator('.linea').count()) === 1)
+    await v.cerrar('422 POST /v1/ventas', '401 ')
+  },
+
+  async regalo(browser) {
+    const v = await abrir(browser, 'regalo', 'marta', { ancho: 320, alto: 700 })
+    await v.ir('/vender')
+    await escanear(v, 'BUJ-C7')
+    await v.boton('Cambiar').click()
+    await v.entra('un precio a mano, en la pantalla más angosta')
+    await v.page.locator('.precio-manual input').fill('0')
+    await v.page.locator('.btn-cobrar', { hasText: 'Registrar sin cobrar' }).waitFor()
+    await listoParaCobrar(v)
+    await v.page.locator('.btn-cobrar').click()
+    await v.titulo('Cobraste $0')
+    v.ok('una venta de $0 se registra sin elegir cómo paga', true)
+    await v.cerrar()
+  },
+
+  async conteo(browser) {
+    const v = await abrir(browser, 'conteo', 'nahuel')
+    const otra = await comoOtra('marta', 'Norte')
+    const p = await otra.buscar('KIT-150')
+    await v.ir(`/stock/movimientos/${p.id}?producto=${p.producto_id}`)
+    const abre = v.boton('Ajustar el stock')
+    await abre.click()
+    const dialogo = v.page.getByRole('dialog')
+    v.ok('un diálogo empieza en su primer campo', await dialogo.getByLabel('Qué pasó').evaluate((e) => e === document.activeElement), await activo(v))
+    await v.page.keyboard.press('Escape')
+    v.ok('y al cerrarlo el foco vuelve a donde estaba', await abre.evaluate((e) => e === document.activeElement), await activo(v))
+
+    await abre.click()
+    const hay = await otra.stock(p.sku)
+    await dialogo.getByText(`hay ${hay}.`).waitFor()
+    await dialogo.getByLabel('Cuántos contaste').fill(String(hay))
+    await dialogo.getByText('Coincide: no hay').waitFor()
+    // One goes out while they are counting.
+    await otra.pedir('POST', '/v1/ajustes', { id: uuidv7(), sucursal_id: otra.donde, variante_id: p.id, cantidad: '-1', motivo: 'rotura', detalle: '' })
+    await dialogo.getByLabel('Cuántos contaste').fill(String(hay + 3))
+    await dialogo.getByRole('button', { name: 'Ajustar', exact: true }).click()
+    await dialogo.getByRole('alert').getByText(/mientras contabas/i).waitFor()
+    await dialogo.getByText(`hay ${hay - 1}.`).waitFor()
+    v.ok('si se movió mientras contaban no ajusta, y muestra cuántos hay ahora', (await otra.stock(p.sku)) === hay - 1 && (await dialogo.getByLabel('Cuántos contaste').inputValue()) === '')
+    await v.captura('ajuste-cambio')
+    await dialogo.getByLabel('Cuántos contaste').fill(String(hay + 2))
+    await dialogo.getByRole('button', { name: 'Ajustar', exact: true }).click()
+    await dialogo.waitFor({ state: 'detached' })
+    v.ok('contado de nuevo, queda lo que se contó', (await otra.stock(p.sku)) === hay + 2)
+    await v.cerrar('409 POST /v1/ajustes')
+  },
+
+  async compra(browser) {
+    const v = await abrir(browser, 'compra', 'nahuel')
+    await v.ir('/compras')
+    await v.page.getByRole('link', { name: 'Cargar una compra' }).click()
+    const buscar = v.campo('Agregar un producto')
+    // Two codes in a row, faster than the API answers, and the first one twice.
+    for (const c of ['BUJ-C7', 'LAM-H4', 'BUJ-C7']) {
+      await buscar.pressSequentially(c, { delay: 2 })
+      await buscar.press('Enter')
+      await v.page.waitForFunction(() => document.querySelector('.buscar-variante input').value === '')
+    }
+    const filas = v.page.locator('.renglones tbody tr')
+    await filas.nth(1).waitFor()
+    v.ok('un lector rápido no pierde renglones, y repetir suma uno', (await filas.count()) === 2 && (await filas.first().locator('input').first().inputValue()) === '2')
+    await filas.first().locator('input').nth(1).fill('4.321')
+
+    const menu = async (persona) => {
+      await v.boton('Salir').click()
+      await v.campo('Email').fill(PERSONAS[persona][0])
+      await v.campo('Nombre').fill(PERSONAS[persona][1])
+      await v.boton('Entrar').click()
+      await v.page.getByRole('link', { name: 'Compras', exact: true }).click()
+      await v.page.getByRole('link', { name: 'Cargar una compra' }).click()
+      await buscar.waitFor()
+    }
+    await menu('marta')
+    v.ok('en la misma compu, otra persona no ve la compra a medio cargar', (await filas.count()) === 0)
+    await menu('nahuel')
+    v.ok('y al volver, quien la empezó la encuentra', (await filas.count()) === 2 && (await filas.first().locator('input').nth(1).inputValue()) === '4.321')
+
+    await filas.nth(1).locator('input').nth(1).fill('2.000')
+    await perderRespuestas(v, '/v1/compras', 3)
+    await v.boton('Registrar la compra').click()
+    await v.page.getByText(/puede haberse registrado igual/).waitFor()
+    await v.page.unrouteAll()
+    await v.page.reload()
+    await filas.nth(1).waitFor()
+    await v.boton('Registrar la compra').click()
+    await v.titulo(/^Compra /)
+    const compra = await v.texto('h1')
+    await v.ir('/compras')
+    await v.page.locator('tbody tr').first().waitFor()
+    const numeros = await v.page.locator('tbody th a').allInnerTexts()
+    v.ok('sin respuesta, recargar y volver a mandar registra una sola', numeros[0] === compra.replace('Compra ', '') && new Set(numeros).size === numeros.length, `${numeros.slice(0, 3)} / ${compra}`)
+    await v.page.getByRole('link', { name: 'Cargar una compra' }).click()
+    await buscar.waitFor()
+    v.ok('y el borrador queda vacío', (await filas.count()) === 0)
+    v.ok('la pestaña dice en qué sección está', (await v.page.title()) === 'Compras · Grizz', await v.page.title())
     await v.cerrar()
   },
 

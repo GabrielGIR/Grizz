@@ -54,6 +54,7 @@ jobs:
           npx playwright install --with-deps chromium
           npm run build
           npm run verificar
+          npm run verificar:auth0
       - name: Que los números sigan cerrando después de usarla
         run: |
           docker compose exec -T base psql "postgres://app_migraciones:local@localhost/grizz" \

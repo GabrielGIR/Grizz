@@ -65,9 +65,10 @@ export function Comprobante() {
   useEffect(() => {
     if (!numero) return
     const antes = document.title
-    document.title = `Comprobante ${numero}`
+    const propio = `Comprobante ${numero}`
+    document.title = propio
     return () => {
-      document.title = antes
+      if (document.title === propio) document.title = antes
     }
   }, [numero])
 
@@ -81,7 +82,7 @@ export function Comprobante() {
   }
 
   if (q.isPending) return <Estado tipo="cargando" texto="Buscando la venta…" />
-  if (q.isError) return <Estado tipo="error" error={q.error} reintentar={() => q.refetch()} />
+  if (!q.data) return <Estado tipo="error" error={q.error} reintentar={() => q.refetch()} />
   const v = q.data
 
   return (

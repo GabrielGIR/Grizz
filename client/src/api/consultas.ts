@@ -1,5 +1,8 @@
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { api, datos, h, reintentar } from './cliente'
+import { useRef, useState } from 'react'
+import { uuidv7 } from '../formato'
+import { recordado, recordar } from '../memoria'
+import { api, datos, ErrorApi, h, reintentar, sinRespuesta } from './cliente'
 import type { S } from './cliente'
 
 // What more than one screen asks for. What a single screen needs lives next to it.
@@ -67,6 +70,8 @@ export const useVistaPrevia = (negocio: string, borrador: S['BorradorVenta']) =>
     gcTime: 0,
     placeholderData: keepPreviousData,
     retry: false,
+    // Without it nothing can be charged: it keeps trying until the connection is back.
+    refetchInterval: (q) => (sinRespuesta(q.state.error) ? 3000 : false),
   })
 
 export const useVenta = (negocio: string, id: string) =>
@@ -76,20 +81,99 @@ export const useVenta = (negocio: string, id: string) =>
   })
 
 /** Everything that a sale, a purchase or an adjustment changes: stock on every list, and the month's numbers. */
-const MOVIDO = ['variantes', 'productos', 'producto', 'stock', 'movimientos', 'ventas', 'compras', 'ajustes', 'transferencias', 'dashboard', 'dia']
+export const MOVIDO = ['variantes', 'productos', 'producto', 'stock', 'movimientos', 'venta', 'ventas', 'compra', 'compras', 'ajustes', 'transferencias', 'dashboard', 'dia']
+
+/** Asks again for those lists of a business. Resolves when the ones on screen arrived. */
+function useInvalidar(negocio: string) {
+  const cliente = useQueryClient()
+  return (claves: string[]) => Promise.all(claves.map((k) => cliente.invalidateQueries({ queryKey: [k, negocio] }))).then(() => undefined)
+}
 
 /**
- * A change sent to the API. `cambia` are the lists it makes old; 'movido' stands for all that moving stock touches.
- * Sending it twice is safe for what carries its own id (ADR-0015), so a lost connection retries.
+ * A change to something that already exists. `cambia` are the lists it makes old, asked again also when it fails:
+ * if the API refused it, what was on screen may be why.
  */
-export function useCambio<Pedido, Respuesta>(negocio: string, enviar: (p: Pedido) => Promise<Respuesta>, cambia: string[] | 'movido', { reintenta = false } = {}) {
-  const cliente = useQueryClient()
-  return useMutation({
-    mutationFn: enviar,
-    retry: reintenta ? reintentar : false,
-    onSuccess: () => Promise.all((cambia === 'movido' ? MOVIDO : cambia).map((k) => cliente.invalidateQueries({ queryKey: [k, negocio] }))).then(() => undefined),
-  })
+export function useCambio<Pedido, Respuesta>(negocio: string, enviar: (p: Pedido) => Promise<Respuesta>, cambia: string[]) {
+  const invalidar = useInvalidar(negocio)
+  return useMutation({ mutationFn: enviar, onSuccess: () => invalidar(cambia), onError: () => void invalidar(cambia) })
 }
+
+const SIN_RESPUESTA =
+  'Grizz no respondió, y puede haberse registrado igual. Revisá internet y probá de nuevo desde acá: no se carga dos veces.'
+
+/**
+ * Sends something new, whose id this app names so that a retry never registers it twice (ADR-0015).
+ *
+ * The id is born when it is first sent, not when the screen opens: the API refuses one from more than ten minutes ago,
+ * and a counter stays open all day. It is kept until the API says that it was registered, because until then nobody
+ * knows if the last attempt was. If it grew old waiting, the API's answer proves that it was not: it takes a new one.
+ *
+ * With `clave`, the id outlives the screen, next to the draft saved under that name.
+ */
+export function useIdDeAlta(clave?: string) {
+  const [inicial] = useState(() => (clave ? recordado<string>(clave + '-id') : null))
+  const id = useRef(inicial)
+  const poner = (nuevo: string | null) => {
+    id.current = nuevo
+    if (clave) recordar(clave + '-id', nuevo)
+  }
+  return {
+    async mandar<R>(enviar: (id: string) => Promise<R>): Promise<R> {
+      const intento = () => {
+        if (!id.current) poner(uuidv7())
+        return enviar(id.current!)
+      }
+      try {
+        return await intento().catch((e) => {
+          if (!(e instanceof ErrorApi) || e.codigo !== 'reloj_corrido') throw e
+          poner(null)
+          return intento()
+        })
+      } catch (e) {
+        const error = sinRespuesta(e) ? new ErrorApi((e as ErrorApi).status, { detail: SIN_RESPUESTA }) : e
+        if (error instanceof ErrorApi) error.documento = id.current ?? undefined
+        throw error
+      }
+    },
+    /** What comes next is something else. */
+    olvidar: () => poner(null),
+  }
+}
+
+/**
+ * Registers something new. It is said as soon as the API answers: waiting for the lists would leave a sale already
+ * charged on "Cobrando…". With `clave`, the draft saved under that name is thrown away, even if the person already left the screen.
+ */
+export function useAlta<Pedido extends { id?: string }, Respuesta>(
+  negocio: string,
+  enviar: (p: Pedido) => Promise<Respuesta>,
+  cambia: string[],
+  { clave, siFalla = [] }: { clave?: string; siFalla?: string[] } = {},
+) {
+  const invalidar = useInvalidar(negocio)
+  const { mandar, olvidar } = useIdDeAlta(clave)
+  const cambio = useMutation({
+    mutationFn: (pedido: Omit<Pedido, 'id'>) => mandar((id) => enviar({ ...pedido, id } as Pedido)),
+    retry: reintentar,
+    onSuccess: () => {
+      olvidar()
+      if (clave) recordar(clave, null)
+      void invalidar(cambia)
+    },
+    onError: () => void invalidar([...cambia, ...siFalla]),
+  })
+  return {
+    ...cambio,
+    /** Forgets the attempt that was not resolved: the next one is another document. */
+    empezarOtra: () => {
+      olvidar()
+      cambio.reset()
+    },
+  }
+}
+
+/** The document that an earlier attempt did register, when this one was refused because it says something else. */
+export const yaRegistrado = (e: unknown) => (e instanceof ErrorApi && e.codigo === 'id_con_otro_contenido' ? e.documento : undefined)
 
 /** A list served in pages: every page so far, flattened, and how to ask for the next. */
 export function usePaginas<T>(clave: unknown[], pagina: (despues: string | undefined) => Promise<{ items: T[]; siguiente: string | null }>) {
@@ -101,19 +185,4 @@ export function usePaginas<T>(clave: unknown[], pagina: (despues: string | undef
     placeholderData: keepPreviousData,
   })
   return { ...q, items: q.data?.pages.flatMap((p) => p.items) ?? [] }
-}
-
-export function useRegistrarVenta(negocio: string) {
-  const cliente = useQueryClient()
-  const cambio = useCambio(negocio, (venta: S['VentaNueva']) => datos(api.POST('/v1/ventas', { params: h(negocio), body: venta })), 'movido', { reintenta: true })
-  return {
-    ...cambio,
-    registrar: (venta: S['VentaNueva'], lista: (v: S['Venta']) => void) =>
-      cambio.mutate(venta, {
-        onSuccess: (v) => {
-          cliente.setQueryData(['venta', negocio, v.id], v)
-          lista(v)
-        },
-      }),
-  }
 }

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router'
 import { api, datos, h } from '../api/cliente'
 import type { S } from '../api/cliente'
-import { useCambio } from '../api/consultas'
+import { MOVIDO, useAlta, useCambio } from '../api/consultas'
 import { Aviso, Campo } from '../componentes/Formulario'
 import { uuidv7 } from '../formato'
 import { useNegocio } from '../negocio'
@@ -38,29 +38,30 @@ async function leerArchivo(archivo: File) {
   }
 }
 
-type Planilla = { id: string; nombre: string; csv: string }
+type Planilla = { nombre: string; csv: string }
 
 export function Importar() {
   const n = useNegocio()
   const [sucursal, setSucursal] = useState(n.sucursal.id)
   const [planilla, setPlanilla] = useState<Planilla | null>(null)
   const [mal, setMal] = useState<string | null>(null)
-  const enviar = ({ id, csv, confirmar }: S['ImportacionPedida']) => datos(api.POST('/v1/importaciones', { params: h(n.id), body: { id, csv, confirmar, sucursal_id: sucursal } }))
-  const revisar = useCambio(n.id, enviar, [])
-  const importar = useCambio(n.id, enviar, 'movido', { reintenta: true })
+  const enviar = (body: S['ImportacionPedida']) => datos(api.POST('/v1/importaciones', { params: h(n.id), body }))
+  // Checking registers nothing: each time is another.
+  const revisar = useCambio(n.id, (csv: string) => enviar({ id: uuidv7(), csv, confirmar: false, sucursal_id: sucursal }), [])
+  const importar = useAlta(n.id, enviar, [...MOVIDO, 'categorias'])
 
   async function elegir(archivo: File | undefined) {
     setPlanilla(null)
     setMal(null)
     revisar.reset()
-    importar.reset()
+    importar.empezarOtra()
     if (!archivo) return
     if (/\.(xlsx?|ods)$/i.test(archivo.name)) return setMal('Ese archivo es una planilla de Excel. Guardala como CSV (Archivo, Guardar como, «CSV UTF-8») y elegí ese archivo.')
     if (archivo.size > 2_000_000) return setMal('El archivo pesa más de 2 MB. Dividilo en varios.')
-    const p = { id: uuidv7(), nombre: archivo.name, csv: await leerArchivo(archivo) }
+    const p = { nombre: archivo.name, csv: await leerArchivo(archivo) }
     if (!p.csv.trim()) return setMal('El archivo está vacío.')
     setPlanilla(p)
-    revisar.mutate({ id: p.id, csv: p.csv, confirmar: false, sucursal_id: sucursal })
+    revisar.mutate(p.csv)
   }
 
   const informe = revisar.data
@@ -174,7 +175,7 @@ export function Importar() {
             {informe.categorias_nuevas.length > 0 && <p>Se crean estas categorías: {informe.categorias_nuevas.join(', ')}.</p>}
             <Aviso error={importar.error} />
             <div className="acciones">
-              <button type="button" className="btn" disabled={importar.isPending} onClick={() => importar.mutate({ id: planilla.id, csv: planilla.csv, confirmar: true, sucursal_id: sucursal })}>
+              <button type="button" className="btn" disabled={importar.isPending} onClick={() => importar.mutate({ csv: planilla.csv, confirmar: true, sucursal_id: sucursal })}>
                 {importar.isPending ? 'Importando…' : 'Importar'}
               </button>
             </div>

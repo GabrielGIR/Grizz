@@ -2,14 +2,17 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent, RefObject } from 'react'
 import { Link } from 'react-router'
-import { ErrorApi } from '../api/cliente'
+import { api, datos, ErrorApi, esNegativa, h } from '../api/cliente'
 import type { S } from '../api/cliente'
-import { consultaVariantes, usePromociones, useRegistrarVenta, useVariantes, useVistaPrevia } from '../api/consultas'
-import { describir } from '../componentes/BuscarVariante'
+import { consultaVariantes, MOVIDO, useAlta, usePromociones, useVariantes, useVistaPrevia, yaRegistrado } from '../api/consultas'
+import { describir, exacta, VARIOS } from '../componentes/BuscarVariante'
 import { useCalmo } from '../componentes/calmo'
 import { Estado, mensaje } from '../componentes/Estado'
+import { useEscaneo, useTecladoVaA, volverA } from '../componentes/lector'
+import { YaRegistrado } from '../componentes/YaRegistrado'
 import { cantidad, esCero, esNegativo, leerCantidad, leerMonto, MEDIOS, paraEditar, pesos, sumar, uuidv7 } from '../formato'
 import type { Medio } from '../formato'
+import { recordado, recordar } from '../memoria'
 import { puede, useNegocio } from '../negocio'
 
 // The counter (CU-12): find, add, choose promotions, take one or more payments, charge.
@@ -32,16 +35,50 @@ const montoDe = (p: Pago) => {
   return m && !esCero(m) ? m : null
 }
 
+/** What is on the counter, as it is kept in this tab. `sigue` is the payment that takes whatever is missing. */
+type Mostrador = { lineas: Linea[]; pagos: Pago[]; promoMedio: string; sigue: string | null }
+
 export function Vender() {
   const n = useNegocio()
-  const [id, setId] = useState(uuidv7)
-  const [lineas, setLineas] = useState<Linea[]>([])
-  const [pagos, setPagos] = useState<Pago[]>([])
-  const [promoMedio, setPromoMedio] = useState<string>('')
+  // RN-28: a lapsed account reads and exports, but does not sell. The API refuses even the preview (402), so no counter.
+  if (n.soloLectura)
+    return (
+      <div className="pagina vender">
+        <header className="pagina-cabeza">
+          <h1>Vender</h1>
+          <p className="nota">Sucursal {n.sucursal.nombre}</p>
+        </header>
+        <Estado
+          tipo="vacio"
+          titulo="La cuenta está en solo lectura: no se pueden cargar ventas."
+          texto={n.rol === 'dueno' ? 'Elegí un plan para volver a vender. Tus números y tus ventas siguen a la vista.' : 'Cuando el dueño elija un plan, vas a poder vender de nuevo.'}
+        />
+      </div>
+    )
+  // A new branch is another counter, with its own stock and prices: what was on this one waits for when they come back.
+  const clave = `grizz-venta-${n.id}-${n.sucursal.id}-${n.usuario.id}`
+  return <EnMostrador key={clave} clave={clave} />
+}
+
+function EnMostrador({ clave }: { clave: string }) {
+  const n = useNegocio()
+  const [guardado] = useState(() => recordado<Mostrador>(clave))
+  const [lineas, setLineas] = useState<Linea[]>(guardado?.lineas ?? [])
+  const [pagos, setPagos] = useState<Pago[]>(guardado?.pagos ?? [])
+  const [promoMedio, setPromoMedio] = useState(guardado?.promoMedio ?? '')
+  const [sigue, setSigue] = useState<string | null>(guardado?.sigue ?? null)
   const [hecha, setHecha] = useState<S['Venta'] | null>(null)
-  const registrar = useRegistrarVenta(n.id)
+  const [escaneado, setEscaneado] = useState('')
+  /** The ticket as it was last sent. */
+  const [enviado, setEnviado] = useState<S['BorradorVenta'] | null>(null)
+  const registrar = useAlta(n.id, (body: S['VentaNueva']) => datos(api.POST('/v1/ventas', { params: h(n.id), body })), MOVIDO, {
+    clave,
+    siFalla: ['vista-previa', 'promociones', 'permisos'],
+  })
   const promos = usePromociones(n.id, n.sucursal.id)
   const buscador = useRef<HTMLInputElement>(null)
+  // A glance at another screen, or a reload, does not undo a long ticket.
+  useEffect(() => recordar(clave, lineas.length || pagos.length ? { lineas, pagos, promoMedio, sigue } : null), [clave, lineas, pagos, promoMedio, sigue])
 
   // What the server is asked: only what was typed well. A field typed badly is marked and left out until fixed.
   const borrador: S['BorradorVenta'] = useMemo(
@@ -73,16 +110,7 @@ export function Vender() {
   const quieto = JSON.stringify(pedido) === JSON.stringify(borrador)
   const aldia = !!vista && !previa.isPlaceholderData && !previa.isFetching && quieto
   // A preview the server refused (a rule the screen did not catch) is said, not left "calculating".
-  const rechazo = lineas.length > 0 && quieto && previa.isError && !previa.isFetching ? mensaje(previa.error) : null
-
-  // A new branch is another counter: what was on it does not carry over.
-  const sucursal = n.sucursal.id
-  const [sucursalPrevia, setSucursalPrevia] = useState(sucursal)
-  if (sucursal !== sucursalPrevia) {
-    setSucursalPrevia(sucursal)
-    setLineas([])
-    setPagos([])
-  }
+  const rechazo = lineas.length > 0 && quieto && previa.isError ? mensaje(previa.error) : null
 
   function agregar(v: S['VarianteVenta']) {
     setLineas((ls) => {
@@ -93,42 +121,48 @@ export function Vender() {
       }
       return [...ls, { clave: uuidv7(), variante: v, cantidad: '1' }]
     })
-    buscador.current?.focus()
+    volverA(buscador)
   }
 
   const cambiarLinea = (clave: string, cambio: Partial<Linea>) => setLineas((ls) => ls.map((l) => (l.clave === clave ? { ...l, ...cambio } : l)))
-  const quitarLinea = (clave: string) => setLineas((ls) => ls.filter((l) => l.clave !== clave))
+  // The button that was pressed goes away with its line: the focus goes back to the search, not nowhere.
+  const quitarLinea = (clave: string) => {
+    setLineas((ls) => ls.filter((l) => l.clave !== clave))
+    volverA(buscador)
+  }
 
-  // A new payment takes what is still missing: the whole total if it is the first. It waits for the preview to catch up
-  // with the last keystroke, so a payment typed a moment before is already counted.
-  const [completar, setCompletar] = useState<string | null>(null)
-  if (completar && aldia && vista) {
-    setCompletar(null)
-    const resto = !esNegativo(vista.falta) && !esCero(vista.falta) ? paraEditar(vista.falta) : ''
-    setPagos((ps) => ps.map((p) => (p.clave === completar ? { ...p, monto: resto } : p)))
+  // The last payment takes what is missing, and keeps taking it until someone types an amount in it: with a single one,
+  // adding a product or a discount after choosing "Efectivo" leaves nothing to correct. It waits for the preview to
+  // catch up with the last keystroke, so a payment typed a moment before is already counted.
+  if (sigue && aldia && vista && !esCero(vista.falta)) {
+    const resto = sumar(leerMonto(pagos.find((p) => p.clave === sigue)?.monto ?? '') ?? '0', vista.falta)
+    const monto = esNegativo(resto) || esCero(resto) ? '' : paraEditar(resto)
+    if (pagos.some((p) => p.clave === sigue && p.monto !== monto)) setPagos((ps) => ps.map((p) => (p.clave === sigue ? { ...p, monto } : p)))
   }
 
   function agregarPago(medio: Medio) {
     const clave = uuidv7()
     setPagos((ps) => [...ps, { clave, medio, monto: '' }])
-    setCompletar(clave)
+    setSigue(clave)
   }
   const cambiarPago = (clave: string, monto: string) => {
-    if (clave === completar) setCompletar(null)
+    if (clave === sigue) setSigue(null)
     setPagos((ps) => ps.map((p) => (p.clave === clave ? { ...p, monto } : p)))
   }
-  const quitarPago = (clave: string) => setPagos((ps) => ps.filter((p) => p.clave !== clave))
+  const quitarPago = (clave: string) => {
+    if (clave === sigue) setSigue(null)
+    setPagos((ps) => ps.filter((p) => p.clave !== clave))
+  }
 
-  function nueva() {
-    setId(uuidv7())
+  function vaciar() {
     setLineas([])
     setPagos([])
     setPromoMedio('')
-    setCompletar(null)
-    setHecha(null)
-    registrar.reset()
-    setTimeout(() => buscador.current?.focus())
+    setSigue(null)
   }
+
+  // Everything given away: there is nothing to pay, but the sale is registered and the stock goes out.
+  const gratis = !!vista && esCero(vista.total)
 
   // Why charging is not possible yet, in words; null when it is.
   const motivo = (() => {
@@ -138,8 +172,10 @@ export function Vender() {
     if (!aldia || !vista) return 'Calculando…'
     if (vista.lineas.some((l) => !l.alcanza)) return 'Hay productos sin stock suficiente en esta sucursal.'
     if (vista.lineas.some((l) => l.promocion_incompleta)) return 'Faltan unidades para completar una promoción.'
-    if (!borrador.pagos.length) return 'Elegí cómo paga.'
-    if (borrador.pagos.length < pagos.length) return 'Revisá los montos de los pagos.'
+    if (!pagos.length && !gratis) return 'Elegí cómo paga.'
+    const vacio = pagos.find((p) => !p.monto.trim() || esCero(leerMonto(p.monto) ?? '1'))
+    if (vacio && !(gratis && pagos.length === 1)) return `Poné cuánto paga con ${MEDIOS[vacio.medio]}, o sacalo.`
+    if (pagos.some((p) => !montoDe(p) && p !== vacio)) return 'Revisá los montos de los pagos.'
     if (promoMedio && !vista.promocion_medio_aplica) return 'La promoción por medio de pago no corresponde a estos pagos.'
     if (esNegativo(vista.falta)) return `Los pagos suman ${pesos(vista.falta.slice(1))} de más.`
     if (!esCero(vista.falta)) return `Faltan ${pesos(vista.falta)}.`
@@ -148,28 +184,33 @@ export function Vender() {
 
   function cobrar() {
     if (motivo || !vista) return
-    registrar.registrar({ ...borrador, id, total: vista.total }, setHecha)
+    const conQue = gratis ? [{ medio: pagos[0]?.medio ?? 'efectivo', monto: '0' }] : borrador.pagos
+    setEnviado(borrador)
+    registrar.mutate(
+      { ...borrador, pagos: conQue, total: vista.total },
+      {
+        onSuccess: (v) => {
+          vaciar()
+          setHecha(v)
+        },
+      },
+    )
   }
 
-  if (hecha) return <Hecha venta={hecha} nueva={nueva} />
-
-  // RN-28: a lapsed account reads and exports, but does not sell. The API refuses even the preview (402), so no counter.
-  if (n.soloLectura)
+  if (hecha)
     return (
-      <div className="pagina vender">
-        <header className="pagina-cabeza">
-          <h1>Vender</h1>
-          <p className="nota">Sucursal {n.sucursal.nombre}</p>
-        </header>
-        <Estado
-          tipo="vacio"
-          titulo="La cuenta está en solo lectura: no se pueden cargar ventas."
-          texto={n.rol === 'dueno' ? 'Elegí un plan para volver a vender. Tus números y tus ventas siguen a la vista.' : 'Cuando el dueño elija un plan, vas a poder vender de nuevo.'}
-        />
-      </div>
+      <Hecha
+        venta={hecha}
+        nueva={(codigo) => {
+          setEscaneado(codigo ?? '')
+          setHecha(null)
+        }}
+      />
     )
 
-  const error = registrar.error
+  // Why it was refused stops being true once the ticket changes; what got no answer, or was already charged, does not.
+  const anterior = yaRegistrado(registrar.error)
+  const error = anterior || (esNegativa(registrar.error) && enviado !== borrador) ? null : registrar.error
   const conProblema = error instanceof ErrorApi ? error.variante : undefined
 
   return (
@@ -179,7 +220,7 @@ export function Vender() {
         <p className="nota">Sucursal {n.sucursal.nombre}</p>
       </header>
       <div className="vender-cuerpo">
-        <Buscador key={n.sucursal.id} negocio={n.id} sucursal={n.sucursal.id} entrada={buscador} agregar={agregar} />
+        <Buscador key={n.sucursal.id} negocio={n.id} sucursal={n.sucursal.id} entrada={buscador} agregar={agregar} inicial={escaneado} />
 
         <section className="ticket" aria-labelledby="t-ticket">
           <h2 id="t-ticket" className="sr-only">
@@ -238,10 +279,25 @@ export function Vender() {
               {mensaje(error)}
             </p>
           )}
-          <button type="button" className="btn btn-cobrar" aria-disabled={!!motivo || registrar.isPending} onClick={cobrar}>
-            {registrar.isPending ? 'Cobrando…' : vista && !motivo ? `Cobrar ${pesos(vista.total)}` : 'Cobrar'}
-          </button>
-          {motivo && lineas.length > 0 && <p className="nota motivo">{motivo}</p>}
+          {anterior ? (
+            <YaRegistrado
+              que="venta"
+              id={anterior}
+              otra={registrar.empezarOtra}
+              deCero={() => {
+                registrar.empezarOtra()
+                vaciar()
+                volverA(buscador)
+              }}
+            />
+          ) : (
+            <>
+              <button type="button" className="btn btn-cobrar" aria-disabled={!!motivo || registrar.isPending} onClick={() => !registrar.isPending && cobrar()}>
+                {registrar.isPending ? 'Cobrando…' : gratis && !motivo ? 'Registrar sin cobrar' : vista && !motivo ? `Cobrar ${pesos(vista.total)}` : 'Cobrar'}
+              </button>
+              {motivo && lineas.length > 0 && <p className="nota motivo">{motivo}</p>}
+            </>
+          )}
         </section>
       </div>
     </div>
@@ -253,13 +309,17 @@ function Buscador({
   sucursal,
   entrada,
   agregar,
+  inicial,
 }: {
   negocio: string
   sucursal: string
   entrada: RefObject<HTMLInputElement | null>
   agregar: (v: S['VarianteVenta']) => void
+  /** A code scanned before this screen was there to take it. */
+  inicial: string
 }) {
-  const [texto, setTexto] = useState('')
+  const [texto, setTexto] = useState(inicial)
+  const [aviso, setAviso] = useState('')
   const buscar = useCalmo(texto.trim(), 150)
   const q = useVariantes(negocio, sucursal, buscar)
   const items = q.data ?? []
@@ -270,6 +330,13 @@ function Buscador({
     if (!vendible(v)) return
     agregar(v)
     setTexto('')
+    setAviso('')
+  }
+
+  /** Said aloud, and with the text selected: the next scan replaces it instead of adding to it. */
+  function avisar(t: string, texto: string) {
+    setAviso(texto)
+    if (entrada.current?.value.trim() === t) entrada.current.select()
   }
 
   function teclas(e: KeyboardEvent<HTMLInputElement>) {
@@ -287,24 +354,34 @@ function Buscador({
   // otherwise the only result does. If the list on screen is not this text's yet, it asks the server first.
   async function alEnter(t: string) {
     if (!t) return
-    const exacta = (vs: S['VarianteVenta'][]) => vs.find((v) => v.codigo_barras === t || v.sku?.toLowerCase() === t.toLowerCase())
-    const visible = exacta(items)
-    if (visible) return elegir(visible)
+    const visible = exacta(items, t)
+    if (visible && vendible(visible)) return elegir(visible)
     const alDia = buscar === t && !q.isPlaceholderData && !q.isFetching
     let vs = items
     if (!alDia) {
       try {
         vs = await cliente.fetchQuery(consultaVariantes(negocio, sucursal, t))
-      } catch {
-        return // The list shows the error once the search catches up.
+      } catch (e) {
+        return avisar(t, mensaje(e))
       }
     }
-    const v = exacta(vs) ?? (vs.length === 1 ? vs[0] : undefined)
+    const v = exacta(vs, t) ?? (vs.length === 1 ? vs[0] : undefined)
     if (v && vendible(v)) {
       agregar(v)
       setTexto((ahora) => (ahora.trim() === t ? '' : ahora))
-    }
+    } else if (v) avisar(t, `${describir(v)} no tiene ${v.precio === null ? 'precio' : 'stock'} en esta sucursal.`)
+    else avisar(t, vs.length ? VARIOS : `No se encontró «${t}».`)
   }
+
+  useTecladoVaA(entrada)
+  const pendiente = useRef(inicial)
+  useEffect(() => {
+    const codigo = pendiente.current
+    pendiente.current = ''
+    if (codigo) void alEnter(codigo)
+    // Only what was scanned before opening, once.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   function moverse(e: KeyboardEvent<HTMLUListElement>) {
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
@@ -329,15 +406,23 @@ function Buscador({
         autoComplete="off"
         autoFocus
         value={texto}
-        onChange={(e) => setTexto(e.target.value)}
+        onChange={(e) => {
+          setTexto(e.target.value)
+          setAviso('')
+        }}
         onKeyDown={teclas}
         aria-describedby="buscar-ayuda"
       />
       <p id="buscar-ayuda" className="nota">
         {buscar ? (q.isFetching ? 'Buscando…' : `${items.length === 0 ? 'Nada coincide con' : 'Resultados para'} «${buscar}».`) : 'Los más vendidos.'} Enter agrega, las flechas recorren.
       </p>
-      {q.isError ? (
-        <p className="error">{mensaje(q.error)}</p>
+      {aviso && (
+        <p className="error" role="alert">
+          {aviso}
+        </p>
+      )}
+      {q.isError && !q.data ? (
+        !aviso && <p className="error">{mensaje(q.error)}</p>
       ) : (
         <ul className="resultados" ref={lista} onKeyDown={moverse} data-actualizando={q.isPlaceholderData || undefined}>
           {items.map((v) => {
@@ -492,12 +577,18 @@ function Pagos({
 }) {
   const deMedio = (vista?.promociones_medio ?? []).map((id) => promos.find((p) => p.id === id)).filter((p) => !!p)
   const elegida = deMedio.find((p) => p.id === promoMedio)
+  const alternar = (m: Medio) => {
+    const puesto = pagos.find((p) => p.medio === m)
+    if (puesto) quitar(puesto.clave)
+    else agregar(m)
+  }
   return (
     <fieldset className="pagos">
       <legend>Cómo paga</legend>
       <div className="medios">
         {(Object.keys(MEDIOS) as Medio[]).map((m) => (
-          <button key={m} type="button" className="btn btn-sec btn-chico" onClick={() => agregar(m)} disabled={pagos.some((p) => p.medio === m)}>
+          // On or off, and not disabled once chosen: a disabled button loses the focus.
+          <button key={m} type="button" className="btn btn-sec btn-chico" aria-pressed={pagos.some((p) => p.medio === m)} onClick={() => alternar(m)}>
             {MEDIOS[m]}
           </button>
         ))}
@@ -561,9 +652,11 @@ function Pagos({
   )
 }
 
-function Hecha({ venta, nueva }: { venta: S['Venta']; nueva: () => void }) {
+function Hecha({ venta, nueva }: { venta: S['Venta']; nueva: (codigo?: string) => void }) {
   const boton = useRef<HTMLButtonElement>(null)
   useEffect(() => boton.current?.focus(), [])
+  // The next customer's first product may be scanned before anyone presses "Nueva venta".
+  useEscaneo(nueva)
   return (
     <div className="pagina">
       <section className="hecha" role="status">
@@ -574,7 +667,7 @@ function Hecha({ venta, nueva }: { venta: S['Venta']; nueva: () => void }) {
           {venta.promocion_medio && ` · ${venta.promocion_medio}`}
         </p>
         <div className="acciones">
-          <button ref={boton} type="button" className="btn" onClick={nueva}>
+          <button ref={boton} type="button" className="btn" onClick={() => nueva()}>
             Nueva venta
           </button>
           <Link className="btn btn-sec" to={`/ventas/${venta.id}/comprobante`}>

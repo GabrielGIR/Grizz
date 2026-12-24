@@ -3,42 +3,27 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { api, datos, h } from '../api/cliente'
 import type { S } from '../api/cliente'
-import { useCambio, useProveedores } from '../api/consultas'
+import { MOVIDO, useAlta, useProveedores, yaRegistrado } from '../api/consultas'
 import { Etiquetas } from '../componentes/Etiquetas'
 import { Acciones, Campo } from '../componentes/Formulario'
 import { leerRenglones, Renglones } from '../componentes/Renglones'
 import type { Renglon } from '../componentes/Renglones'
-import { multiplicar, pesos, sumar, uuidv7 } from '../formato'
+import { YaRegistrado } from '../componentes/YaRegistrado'
+import { multiplicar, pesos, sumar } from '../formato'
+import { recordado, recordar } from '../memoria'
 import { useNegocio } from '../negocio'
 
 // Loading a purchase (CU-08). A long one takes a while to type: it stays in this tab until it is registered, so
-// leaving to create a missing product, or a reload, loses nothing. Its id stays with it, so a retry never loads it twice.
+// leaving to create a missing product, or a reload, loses nothing.
 
-type Borrador = { id: string; proveedor: string; renglones: Renglon[] }
+type Borrador = { proveedor: string; renglones: Renglon[] }
 
-const nuevo = (): Borrador => ({ id: uuidv7(), proveedor: '', renglones: [] })
-
-function guardado(clave: string): Borrador {
-  try {
-    return (JSON.parse(sessionStorage.getItem(clave) ?? 'null') as Borrador | null) ?? nuevo()
-  } catch {
-    return nuevo()
-  }
-}
-
-function guardar(clave: string, b: Borrador | null) {
-  try {
-    if (b?.renglones.length) sessionStorage.setItem(clave, JSON.stringify(b))
-    else sessionStorage.removeItem(clave)
-  } catch {
-    // Without storage it lasts until leaving the screen.
-  }
-}
+const VACIO: Borrador = { proveedor: '', renglones: [] }
 
 export function CompraNueva() {
-  const { id, sucursal } = useNegocio()
+  const { id, sucursal, usuario } = useNegocio()
   // Another branch is another purchase.
-  return <Cargar key={id + sucursal.id} clave={`grizz-compra-${id}-${sucursal.id}`} />
+  return <Cargar key={id + sucursal.id} clave={`grizz-compra-${id}-${sucursal.id}-${usuario.id}`} />
 }
 
 function Cargar({ clave }: { clave: string }) {
@@ -46,10 +31,11 @@ function Cargar({ clave }: { clave: string }) {
   const ir = useNavigate()
   const cliente = useQueryClient()
   const proveedores = useProveedores(n.id)
-  const [borrador, setBorrador] = useState(() => guardado(clave))
+  const [borrador, setBorrador] = useState(() => recordado<Borrador>(clave) ?? VACIO)
   const [editarProveedores, setEditarProveedores] = useState(false)
-  useEffect(() => guardar(clave, borrador), [clave, borrador])
-  const envio = useCambio(n.id, (body: S['CompraNueva']) => datos(api.POST('/v1/compras', { params: h(n.id), body })), 'movido', { reintenta: true })
+  useEffect(() => recordar(clave, borrador.renglones.length ? borrador : null), [clave, borrador])
+  const envio = useAlta(n.id, (body: S['CompraNueva']) => datos(api.POST('/v1/compras', { params: h(n.id), body })), MOVIDO, { clave })
+  const anterior = yaRegistrado(envio.error)
   const lineas = leerRenglones(borrador.renglones, true)
   const total = lineas?.reduce((t, l) => sumar(t, multiplicar(l.cantidad, l.costo_unitario)), '0')
 
@@ -69,10 +55,9 @@ function Cargar({ clave }: { clave: string }) {
         onSubmit={(e) => {
           e.preventDefault()
           envio.mutate(
-            { id: borrador.id, sucursal_id: n.sucursal.id, proveedor_id: borrador.proveedor || null, lineas: lineas! },
+            { sucursal_id: n.sucursal.id, proveedor_id: borrador.proveedor || null, lineas: lineas! },
             {
               onSuccess: (c) => {
-                guardar(clave, null)
                 cliente.setQueryData(['compra', n.id, c.id], c)
                 ir(`/compras/${c.id}`, { replace: true })
               },
@@ -95,7 +80,7 @@ function Cargar({ clave }: { clave: string }) {
             Agregar un proveedor
           </button>
         </div>
-        <Renglones negocio={n.id} sucursal={n.sucursal.id} conCosto renglones={borrador.renglones} cambiar={(renglones) => setBorrador({ ...borrador, renglones })} />
+        <Renglones negocio={n.id} sucursal={n.sucursal.id} conCosto renglones={borrador.renglones} cambiar={(con) => setBorrador((b) => ({ ...b, renglones: con(b.renglones) }))} />
         <p className="nota">
           ¿Es un producto nuevo? <Link to="/productos/nuevo">Crealo</Link> y volvé: lo que cargaste acá no se pierde.
           {n.rol === 'dueno' ? ' Poné el costo como lo pagaste, sin el IVA si sos responsable inscripto.' : ' Poné el costo de la factura.'}
@@ -108,7 +93,19 @@ function Cargar({ clave }: { clave: string }) {
             </div>
           </dl>
         )}
-        <Acciones envio={envio} texto="Registrar la compra" enviando="Registrando…" listo={!!lineas} />
+        {anterior ? (
+          <YaRegistrado
+            que="compra"
+            id={anterior}
+            otra={envio.empezarOtra}
+            deCero={() => {
+              envio.empezarOtra()
+              setBorrador(VACIO)
+            }}
+          />
+        ) : (
+          <Acciones envio={envio} texto="Registrar la compra" enviando="Registrando…" listo={!!lineas} />
+        )}
       </form>
       {editarProveedores && <Etiquetas titulo="Proveedores" que="proveedores" cerrar={() => setEditarProveedores(false)} />}
     </div>

@@ -10,8 +10,9 @@ const proxy = { '/v1': API, '/local': API }
 
 // What the browser lets the page do. infra/prod/app.tf sends the same rules in production, with the real addresses in
 // place of API and AUTH0; the preview sends them too, so pruebas/verificar.mjs catches anything they would break.
+const auth0 = process.env.VITE_AUTH0_DOMAIN ? 'https://' + process.env.VITE_AUTH0_DOMAIN : ''
 const politica = Object.entries(csp)
-  .map(([regla, valor]) => `${regla} ${valor.replace(/ ?\b(API|AUTH0)\b/g, '') || "'none'"}`)
+  .map(([regla, valor]) => `${regla} ${valor.replace(/\bAPI\b/, '').replace(/\bAUTH0\b/, auth0).trim() || "'none'"}`)
   .join('; ')
 
 export default defineConfig({

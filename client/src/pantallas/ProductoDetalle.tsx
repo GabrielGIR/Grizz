@@ -45,7 +45,7 @@ export function ProductoDetalle() {
   )
 
   if (q.isPending) return <Estado tipo="cargando" />
-  if (q.isError) return <Estado tipo="error" error={q.error} reintentar={() => q.refetch()} />
+  if (!q.data) return <Estado tipo="error" error={q.error} reintentar={() => q.refetch()} />
   const p = q.data
   const edita = puede.gestionar(n.rol) && !n.soloLectura
   const alertas = n.tiene('alertas_stock')
@@ -235,7 +235,7 @@ function CamposVariante({ atributos, valores, codigos }: { atributos: string[]; 
     <>
       {atributos.map((a, i) => (
         <Campo key={i} etiqueta={a}>
-          <input className="campo" name={`valor${i}`} required maxLength={60} autoFocus={i === 0} defaultValue={valores?.[i]} />
+          <input className="campo" name={`valor${i}`} required maxLength={60} defaultValue={valores?.[i]} />
         </Campo>
       ))}
       <div className="campos">
@@ -323,7 +323,7 @@ function Precio({ p, v, nombre, cerrar }: { p: S['Producto']; v: S['Variante']; 
         }}
       >
         <Campo etiqueta="Precio nuevo" ayuda={`Final, con IVA incluido.${aca?.precio ? ` Hoy está a ${pesos(aca.precio)}.` : ''}`}>
-          <input className="campo" inputMode="decimal" required autoFocus placeholder="$" value={precio} onFocus={(e) => e.target.select()} onChange={(e) => setPrecio(e.target.value)} />
+          <input className="campo" inputMode="decimal" required placeholder="$" value={precio} onFocus={(e) => e.target.select()} onChange={(e) => setPrecio(e.target.value)} />
         </Campo>
         {otras.length > 0 && (
           <label className="opcion">
@@ -357,7 +357,7 @@ function Minimo({ v, nombre, cerrar }: { v: S['Variante']; nombre: string; cerra
         }}
       >
         <Campo etiqueta={`Avisarme cuando en ${n.sucursal.nombre} queden`} ayuda="Aparece en Stock, marcado. Vacío es sin aviso.">
-          <input className="campo" inputMode="decimal" autoFocus value={texto} onChange={(e) => setTexto(e.target.value)} />
+          <input className="campo" inputMode="decimal" value={texto} onChange={(e) => setTexto(e.target.value)} />
         </Campo>
         <Acciones envio={envio} texto="Guardar" cancelar={cerrar} listo={!texto.trim() || !!leido} />
       </form>

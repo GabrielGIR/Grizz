@@ -45,7 +45,7 @@ export function Etiquetas({ titulo, que, cerrar }: { titulo: string; que: Que; c
         </form>
         <Aviso error={crear.error ?? cambiar.error} />
         {q.isPending && <Estado tipo="cargando" />}
-        {q.isError && <Estado tipo="error" error={q.error} reintentar={() => q.refetch()} />}
+        {q.isError && !q.data && <Estado tipo="error" error={q.error} reintentar={() => q.refetch()} />}
         <ul className="etiquetas">
           {q.data?.map((e) =>
             editando?.id === e.id ? (

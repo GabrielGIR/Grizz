@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useLayoutEffect, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router'
 import { fechaISO, fechaLarga, ROLES } from '../formato'
 import { NegocioProvider, puede, SECCIONES, useNegocio } from '../negocio'
@@ -22,6 +22,12 @@ function MarcoNegocio() {
   // The phone menu stays open only on the screen it was opened on: going elsewhere closes it.
   const [abiertoEn, setAbiertoEn] = useState<string | null>(null)
   const abierto = abiertoEn === pathname
+  // The tab says where one is: with several open, "Grizz" on all of them says nothing.
+  const seccion = SECCIONES.find((s) => s.a !== '/' && (pathname + '/').startsWith(s.a + '/'))?.texto ?? (pathname === '/' ? 'Inicio' : null)
+  useLayoutEffect(() => {
+    document.title = seccion ? `${seccion} · Grizz` : 'Grizz'
+    return () => void (document.title = 'Grizz')
+  }, [seccion])
 
   return (
     <div className="marco">
@@ -84,6 +90,14 @@ function MarcoNegocio() {
       </header>
       <div className="area">
         <AvisoPlan n={n} />
+        {n.sinConexion && (
+          <p className="aviso" role="status">
+            No hay conexión con Grizz: lo que ves puede estar desactualizado.
+            <button type="button" className="link" onClick={n.sinConexion}>
+              Probar de nuevo
+            </button>
+          </p>
+        )}
         <main id="contenido" tabIndex={-1}>
           {/* Another business is another app: nothing half typed carries over. */}
           <Outlet key={n.id} />

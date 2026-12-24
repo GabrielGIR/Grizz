@@ -30,7 +30,7 @@ export function Equipo() {
   const completo = limites.usuarios > 0 && uso.usuarios >= limites.usuarios
 
   if (miembros.isPending) return <Estado tipo="cargando" />
-  if (miembros.isError) return <Estado tipo="error" error={miembros.error} reintentar={() => miembros.refetch()} />
+  if (!miembros.data) return <Estado tipo="error" error={miembros.error} reintentar={() => miembros.refetch()} />
 
   return (
     <div className="pagina">

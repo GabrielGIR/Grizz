@@ -1,13 +1,13 @@
 import { createContext, useCallback, useContext, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
-import { usePermisos, useSucursales, useYo } from './api/consultas'
+import { ErrorApi, esNegativa } from './api/cliente'
 import type { S } from './api/cliente'
+import { usePermisos, useSucursales, useYo } from './api/consultas'
 import { Estado } from './componentes/Estado'
 import { fechaISO } from './formato'
 import { CrearNegocio } from './pantallas/CrearNegocio'
 
 // The business the person works in, their role and its plan: what every screen asks before drawing.
-
 
 export type Negocio = {
   id: string
@@ -26,6 +26,8 @@ export type Negocio = {
   /** The plan lapsed or the owner asked to leave: read and export only (RN-28, RN-30). */
   soloLectura: boolean
   tiene: (f: S['Funcion']) => boolean
+  /** The last refresh failed: what is on screen may be old. Asks again. */
+  sinConexion: (() => void) | null
 }
 
 const Contexto = createContext<Negocio | null>(null)
@@ -62,7 +64,10 @@ export function NegocioProvider({ children }: { children: ReactNode }) {
   const permisos = usePermisos(id)
   const sucursales = useSucursales(id)
 
-  const valor = useMemo((): Negocio | null => {
+  const error = yo.error ?? permisos.error ?? sucursales.error
+  const reintentar = () => void [yo, permisos, sucursales].forEach((q) => q.refetch())
+
+  const valor = useMemo((): Omit<Negocio, 'sinConexion'> | null => {
     if (!yo.data || !membresia || !permisos.data || !sucursales.data?.length) return null
     const propia = permisos.data.sucursal_id
     const sucursal =
@@ -85,11 +90,14 @@ export function NegocioProvider({ children }: { children: ReactNode }) {
     }
   }, [yo.data, membresia, permisos.data, sucursales.data, elegida, elegirSucursal, elegirNegocio])
 
-  const error = yo.error ?? permisos.error ?? sucursales.error
-  if (error) return <Estado tipo="error" error={error} reintentar={() => [yo, permisos, sucursales].forEach((q) => q.refetch())} />
+  // These are asked again on their own every time the app comes back to the front. If that fails, the screen stays as it
+  // was: taking it away would lose what was half typed. Only a refusal, such as no longer working here, closes it.
+  if (error && (!valor || esNegativa(error))) return <Estado tipo="error" error={error} reintentar={reintentar} />
+  // An expired session has its own warning, over any screen.
+  const vencida = error instanceof ErrorApi && error.status === 401
   if (yo.data && !membresia) return <CrearNegocio />
   if (!valor) return <Estado tipo="cargando" />
-  return <Contexto.Provider value={valor}>{children}</Contexto.Provider>
+  return <Contexto.Provider value={{ ...valor, sinConexion: error && !vencida ? reintentar : null }}>{children}</Contexto.Provider>
 }
 
 export function useNegocio() {
