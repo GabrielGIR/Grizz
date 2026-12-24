@@ -336,6 +336,7 @@ const pruebas = {
     await precio.fill('5000')
     await v.page.locator('.linea', { hasText: '$15.000' }).waitFor()
     v.ok('la dueña puede poner un precio a mano', true)
+    v.ok('dice por qué la promoción elegida no descuenta', await v.page.getByText('No descuenta nada: lo que hay ya tiene').waitFor().then(() => true, () => false))
     await v.captura('vender-promocion')
 
     await v.ir('/promociones')

@@ -651,6 +651,9 @@ function Pagos({
           {elegida && vista && !vista.promocion_medio_aplica && (
             <span className="error">Aplica solo si se paga todo con {MEDIOS[elegida.medio_pago as Medio]}.</span>
           )}
+          {elegida && vista?.promocion_medio_aplica && esCero(vista.descuento_medio_pago) && !esCero(vista.subtotal) && (
+            <span className="nota">No descuenta nada: lo que hay ya tiene otra promoción o un precio puesto a mano.</span>
+          )}
         </label>
       )}
     </fieldset>
