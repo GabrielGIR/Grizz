@@ -16,9 +16,9 @@ En `mvp` está hecho también lo que en el reparto le tocaba a Gabriel, porque l
 
 **`main-skaodj` no se junta con `mvp`**: las dos crean las mismas tablas y chocarían. Queda como rama de práctica. Lo nuevo que quieras sumar al producto sale de `mvp`, y ahí las tareas siguen siendo reales. Buenas para empezar, de más fácil a más difícil:
 
-1. Que cada persona pueda cambiar **su nombre** en la app. Hoy quien se registra con contraseña figura con su email.
-2. Avisar cuando al plan **pago** le quedan pocos días. El de la prueba ya avisa: está en `AvisoPlan`, en `client/src/componentes/Marco.tsx`.
-3. Dejar que el dueño **dé de baja a un empleado con la cuenta vencida** (está en la lista de abajo).
+1. Avisar cuando al plan **pago** le quedan pocos días. El de la prueba ya avisa: está en `AvisoPlan`, en `client/src/componentes/Marco.tsx`.
+2. Dejar que el dueño **dé de baja a un empleado con la cuenta vencida** (está en la lista de abajo).
+3. Que cada persona pueda cambiar **su nombre** en la app. Hoy quien se registra con contraseña figura con su email. El detalle: al entrar, el nombre se actualiza con el de Auth0, y no tiene que pisar el que la persona eligió.
 
 ### Cómo se junta con `main`
 
