@@ -3,7 +3,7 @@
 > Qué hace el producto en su primera versión. Surge de la entrevista de requisitos del 15/12/2026.
 > El **cómo** está en el [diseño del sistema](../arquitectura/diseno-del-sistema.md) y en los [ADR](../adr/README.md); los planes y precios, en la [estrategia de precios](../negocio/estrategia-precios.md).
 > Los puntos que estaban marcados (confirmado el 23/12/2026) eran detalles que no se discutieron y se resolvieron por defecto.
-> Actualizado el 21/12/2026 con las decisiones de la [revisión del backend](../revisiones/2026-12-21-revision-backend.md) (D-1 a D-7).
+> Actualizado el 21/12/2026 con las decisiones de la [revisión del backend](../revisiones/2026-12-21-revision-backend.md) (D-1 a D-7), y el 24/12/2026 con lo que se definió al construirlo ([ADR-0033](../adr/0033-decisiones-al-construir-el-mvp.md)). Lo marcado con ❓ se resolvió por defecto y falta que Gabriel lo confirme: están juntos en el [plan de trabajo](../plan-de-trabajo.md#para-confirmar).
 
 ---
 
@@ -78,8 +78,8 @@ Una persona puede pertenecer a varios negocios (por ejemplo, dueña de uno y emp
 - **RN-05** Cada producto tiene una **categoría** (lista del negocio), una **unidad** (`unidad`, `kg`, `litro`, `metro`), una **descripción libre** (para datos que no son variantes, como "compatible con Honda CB190") y una **alícuota de IVA** (21% por defecto; 10,5%, 27% o exento), que solo se usa si el negocio es Responsable Inscripto (RN-32). La **unidad no se cambia** después de crear el producto: cambiaría el significado de lo ya vendido.
 - **RN-06** El SKU y el código de barras son opcionales y únicos dentro del negocio.
 - **RN-07** Una venta se **rechaza** si el stock registrado no alcanza. Se corrige con un ajuste ([ADR-0007](../adr/0007-stock-movimientos-saldo.md)).
-- **RN-08** Una sucursal **con stock** o **con miembros activos** no se puede archivar: primero se transfiere o se ajusta a cero, y se da de baja a sus miembros. Al archivarla se revocan sus invitaciones pendientes. Excepción: al pasar a un plan más chico (RN-29), la sucursal se archiva con su stock, que vuelve si se desarchiva ([ADR-0023](../adr/0023-estado-suscripcion-y-solo-lectura.md)).
-- **RN-09** Una compra con salidas posteriores de esa mercadería no se puede anular ([ADR-0013](../adr/0013-anulacion-compras-y-concurrencia-stock.md)).
+- **RN-08** Una sucursal **con stock** o **con miembros activos** no se puede archivar: primero se transfiere o se ajusta a cero, y se da de baja a sus miembros. Al archivarla se revocan sus invitaciones pendientes. Excepción: al pasar a un plan más chico (RN-29), la sucursal se archiva con su stock, que vuelve si se desarchiva ([ADR-0023](../adr/0023-estado-suscripcion-y-solo-lectura.md)). Un producto **con stock en una sucursal abierta** tampoco se archiva. Lo que vuelve al stock por una devolución o una anulación se desarchiva solo.
+- **RN-09** Una compra con movimientos posteriores de esa mercadería (ventas, transferencias o ajustes) no se puede anular ([ADR-0013](../adr/0013-anulacion-compras-y-concurrencia-stock.md)).
 - **RN-10** El costo de lo vendido es el **costo promedio ponderado** vigente al vender ([ADR-0008](../adr/0008-costo-promedio-ponderado.md)).
 
 **Ventas, promociones y devoluciones**
@@ -111,8 +111,8 @@ Una persona puede pertenecer a varios negocios (por ejemplo, dueña de uno y emp
 - **RN-25** Invitación por **link**: lo genera el dueño con un rol y una sucursal fijos; vale **7 días** y **un solo uso**; el dueño puede revocarlo.
 - **RN-26** El límite de usuarios del plan **no cuenta al dueño** y se verifica **al aceptar** la invitación. Un miembro dado de baja puede volver con una invitación nueva.
 - **RN-33** **Sucursales contratadas**: cada negocio tiene un número de sucursales contratadas, que fija el administrador al activar el plan (las incluidas más las extras pagas). Para sumar una, el dueño la pide desde la app, la paga por fuera y el administrador sube el número. Durante la prueba, una sola.
-- **RN-27** Prueba de 30 días con funciones de Pro, **sin tarjeta** y **una por persona** (decidido el 22/12/2026): solo el primer negocio que crea un usuario como dueño la tiene. El día de creación **no se cuenta**: un negocio creado el 1 de junio la tiene hasta el 1 de julio a las 23:59, en su zona horaria (decidido el 23/12/2026). Un segundo negocio del mismo usuario arranca sin prueba, en solo lectura hasta que elige un plan. Contratar un plan termina la prueba ([guía de permisos](../guias/permisos-por-plan.md)).
-- **RN-28** Sin plan vigente, la cuenta queda **vencida**: solo lectura y exportación. El estado se calcula con las fechas de la prueba y del plan, no se guarda ([ADR-0023](../adr/0023-estado-suscripcion-y-solo-lectura.md)). A los **150 días** se avisa al dueño **por email** y en la app ([ADR-0029](../adr/0029-emails-ses-aviso-de-borrado.md)); a los **180 días** se borran todos los datos del negocio.
+- **RN-27** Prueba de 30 días con funciones de Pro, **sin tarjeta** y **una por persona** (decidido el 22/12/2026): solo el primer negocio que crea un usuario como dueño la tiene. El día de creación **no se cuenta**: un negocio creado el 1 de junio la tiene hasta el 1 de julio a las 23:59, en su zona horaria (decidido el 23/12/2026). Un segundo negocio del mismo usuario arranca sin prueba, en solo lectura hasta que elige un plan. Contratar un plan termina la prueba ([guía de permisos](../guias/permisos-por-plan.md)). Quien pide la baja y espera los 30 días hasta que se borra todo puede volver a tener una ❓: no queda registro de esa persona.
+- **RN-28** Sin plan vigente, la cuenta queda **vencida**: solo lectura y exportación. El estado se calcula con las fechas de la prueba y del plan, no se guarda ([ADR-0023](../adr/0023-estado-suscripcion-y-solo-lectura.md)). A los **150 días** se avisa al dueño **por email** y en la app ([ADR-0029](../adr/0029-emails-ses-aviso-de-borrado.md)); a los **180 días** se borran todos los datos del negocio. **No se borra a quien ya eligió un plan** y espera que se lo activen ❓.
 - **RN-29** **Bajar de plan**, también con la cuenta vencida o al terminar la prueba: el dueño elige el plan y, en el mismo paso, **qué sucursales archiva y a qué miembros da de baja** (decidido el 21/12/2026). Si lo que queda no entra en el plan nuevo, se rechaza con la lista de lo que sobra y no cambia nada.
 - **RN-30** **Baja pedida por el dueño**: la cuenta pasa a solo lectura y se borra a los **30 días**; el dueño puede arrepentirse en ese plazo.
 - **RN-31** El dueño puede **exportar todos sus datos** (CSV) siempre, en cualquier plan y estado. La exportación a Excel con formato es de Pro.
@@ -163,7 +163,9 @@ Formato: quién, qué hace y cuándo se considera cumplido. Los códigos de erro
 
 **CU-07 Carga inicial por CSV** — dueño
 - Descarga la plantilla, sube el archivo (hasta 2 MB y 5.000 filas), elige la sucursal y ve un **informe de errores por fila** antes de confirmar.
-- **Pendiente**: el límite de filas y columnas del CSV gratis (Básico) frente al de Pro. Está anotado en el vault y falta copiarlo acá (D-6 de la [revisión](../revisiones/2026-12-21-revision-backend.md)).
+- La **primera importación confirmada es gratis**; las demás son de Pro ❓. El tope de filas es el mismo para todos. **Falta copiar del vault** el límite que se había pensado para Básico (D-6 de la [revisión](../revisiones/2026-12-21-revision-backend.md)).
+- El precio rige en todas las sucursales; el stock entra solo en la elegida. Los productos se crean: no sirve para actualizar los que ya están.
+- ✔️ Un precio o un costo que se puede leer de dos formas (`1.234`) es un error, no una suposición.
 - Columnas: `producto, categoria, unidad, descripcion, atributo1, valor1, atributo2, valor2, atributo3, valor3, sku, codigo_barras, precio, costo, cantidad`.
 - ✔️ Con algún error, no se importa nada. El costo es obligatorio ([ADR-0008](../adr/0008-costo-promedio-ponderado.md)).
 
@@ -174,6 +176,8 @@ Formato: quién, qué hace y cuándo se considera cumplido. Los códigos de erro
 
 **CU-09 Registrar un ajuste** — encargado, dueño
 - Positivo o negativo, con motivo (merma, rotura, conteo, otro). El ajuste positivo entra **al costo promedio vigente**, sin pedir costo: así nadie cambia el promedio con un número inventado (decidido el 22/12/2026). Si no hay promedio (stock en cero y nunca hubo costo), solo el dueño puede ajustar, y con costo. Para mercadería con un costo nuevo está la compra (CU-08).
+- ✔️ Un conteo dice contra qué stock se hizo. Si mientras contaban se vendió algo, se rechaza con `409` y no se ajusta nada.
+- Un ajuste no se anula ❓: se corrige con otro en sentido contrario. Lo mismo una transferencia.
 
 **CU-10 Transferir entre sucursales** — encargado (desde su sucursal), dueño
 - ✔️ Sale de A y entra en B en la misma operación; sin stock suficiente en A, `409`.
@@ -229,14 +233,14 @@ Formato: quién, qué hace y cuándo se considera cumplido. Los códigos de erro
 
 **CU-22 Plan y suscripción** — dueño; activación por el administrador
 - Ve su plan, estado, límites y uso (`GET /v1/me/permisos`).
-- Elige un plan y paga por fuera (transferencia o link de Mercado Pago); el **administrador** lo activa con un comando, que fija el plan y su vencimiento.
+- Elige un plan y paga por fuera (transferencia o link de Mercado Pago). La elección queda **pendiente** y a la vista hasta que el **administrador** la activa con un comando, que fija el plan y su vencimiento. Puede cambiarla mientras tanto: vale la última.
 - ✔️ Vencida la prueba o el plan: escrituras con `402`, salvo exportar, elegir plan (con sus ajustes), revocar invitaciones y pedir o cancelar la baja (RN-28).
 - ✔️ Bajar de plan: el dueño marca qué sucursales archiva y a quién da de baja; si lo que queda no entra, `409` con la lista de lo que sobra (RN-29).
 
 **CU-23 Exportar datos** — dueño
-- CSV de todos los datos del negocio, en cualquier estado (RN-31). (Pro) Reportes en Excel.
+- CSV de todos los datos del negocio, en cualquier estado (RN-31): un `.zip` con un archivo por tabla, con `;` y coma decimal, como los abre un Excel en español. (Pro) Reportes en Excel, en pesos y sin lo anulado.
 - ✔️ Una celda que empieza con `=`, `+`, `-`, `@`, tabulación o retorno de carro se exporta con un `'` adelante, para que Excel no la ejecute como fórmula (OWASP, *CSV Injection*). Vale para el CSV y para el Excel.
-- La forma de exportar un negocio grande está sin decidir (C-5 de la [revisión](../revisiones/2026-12-21-revision-backend.md)).
+- Si el `.zip` pasa de 4,5 MB, la app dice que lo pida: el administrador lo saca con `grizz-admin exportar`, sin límite (C-5 de la [revisión](../revisiones/2026-12-21-revision-backend.md)).
 
 **CU-24 Dar de baja la cuenta** — dueño
 - Pide la baja, la cuenta queda en solo lectura y se borra a los 30 días; puede cancelarla antes (RN-30).
@@ -264,6 +268,15 @@ Cada paso deja algo que se puede probar de punta a punta.
 
 ---
 
-## 6. Pendientes fuera del backend
+## 6. Estado
+
+| Pasos | Estado |
+|-------|--------|
+| 1 a 11 | Hechos en la rama `mvp`: API y app, los 24 casos de uso |
+| 12 | Escrito y probado con un AWS simulado. Falta aplicarlo con las cuentas de verdad: [guía para publicar](../guias/publicar.md) |
+
+---
+
+## 7. Pendientes fuera del código
 
 - **Legales**: términos y condiciones y política de privacidad (Ley 25.326). Grizz guarda datos personales de **sus usuarios** (email, nombre), no de los compradores. Los dumps se conservan 30 días después de un borrado ([guía de backups](../guias/backups.md)): la política de privacidad debe decirlo.

@@ -8,17 +8,25 @@ SaaS de análisis para comercios de Argentina: con lo que el negocio ya registra
 
 | Parte | Carpeta | Estado |
 |-------|---------|--------|
-| Documentación (requisitos, arquitectura, ADRs, guías) | [`docs/`](docs/) | Lista |
+| API (Go + `net/http`, Postgres) | [`api/`](api/) | Los 24 casos de uso del MVP |
+| App web (React + Vite) | [`client/`](client/) | Todas las pantallas del MVP |
 | Landing (React + Vite, prerenderizada) | [`landing/`](landing/) | Lista |
-| API (Go + `net/http`, Postgres/Neon) | [`api/`](api/) | En construcción |
-| App web (React + Vite) | `client/` | Sin empezar |
-| Infraestructura | [`infra/`](infra/) | Roles de la base y Postgres local; Terraform y AWS, sin empezar |
+| Infraestructura (Terraform, GitHub Actions) | [`infra/`](infra/) | Escrita. Falta aplicarla con las cuentas de verdad |
+| Documentación | [`docs/`](docs/) | Al día |
+
+## Verlo andando
+
+Con Docker, Go y Node, sin crear ninguna cuenta: [guía de desarrollo local](docs/guias/desarrollo-local.md). Trae un comercio de ejemplo con cinco meses de ventas.
 
 ## Por dónde empezar
 
-- Qué hace el MVP: [docs/requisitos/mvp.md](docs/requisitos/mvp.md)
-- Cómo está diseñado: [docs/arquitectura/diseno-del-sistema.md](docs/arquitectura/diseno-del-sistema.md)
-- Quién hace qué, y en qué orden: [docs/plan-de-trabajo.md](docs/plan-de-trabajo.md)
-- Cómo funciona el código de la API: [docs/guias/esqueleto.md](docs/guias/esqueleto.md)
-- Por qué se decidió cada cosa: [docs/adr/](docs/adr/README.md)
-- Producto, usuarios y marca: [PRODUCT.md](PRODUCT.md)
+| Quiero | Leer |
+|--------|------|
+| Saber qué hace | [Requisitos del MVP](docs/requisitos/mvp.md) |
+| Saber cómo está diseñado | [Diseño del sistema](docs/arquitectura/diseno-del-sistema.md) |
+| Entender el código de la API | [Guía de la API](docs/guias/esqueleto.md) |
+| Entender el código de la app | [Guía de la app](docs/guias/app-web.md) |
+| Ponerlo en internet | [Guía para publicar](docs/guias/publicar.md) |
+| Saber por qué se decidió algo | [Decisiones (ADR)](docs/adr/README.md) |
+| Saber quién hace qué, y qué falta confirmar | [Plan de trabajo](docs/plan-de-trabajo.md) |
+| Conocer el producto y la marca | [PRODUCT.md](PRODUCT.md) |

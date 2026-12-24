@@ -33,7 +33,9 @@ export class ErrorApi extends Error {
   /** The id this was sent with, when it was something new. */
   documento?: string
   constructor(status: number, problema?: Partial<S['Problema']>) {
-    super(problema?.detail ?? problema?.title ?? (status === 0 ? 'No hay conexión con Grizz. Revisá internet y probá de nuevo.' : 'Algo salió mal. Probá de nuevo.'))
+    const texto = problema?.detail ?? problema?.title ?? (status === 0 ? 'No hay conexión con Grizz. Revisá internet y probá de nuevo.' : 'Algo salió mal. Probá de nuevo.')
+    // Ours to solve: with this, support finds it in the logs (docs/guias/publicar.md).
+    super(status === 500 && problema?.request_id ? `${texto} (código ${problema.request_id.slice(0, 8)})` : texto)
     this.status = status
     this.codigo = problema?.codigo ?? ''
     this.variante = problema?.variante_id

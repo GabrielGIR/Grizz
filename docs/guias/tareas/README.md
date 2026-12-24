@@ -2,6 +2,8 @@
 
 Una guía por cada tarea tuya del [plan de trabajo](../../plan-de-trabajo.md). Hacelas en orden.
 
+> **Hacelas en la rama `main-skaodj`**, donde siguen esperándote con su test. En `mvp` ya están resueltas: te sirve para comparar **después** de haberlo intentado, no antes.
+
 | # | Tarea | Qué aprendés | Necesita |
 |---|-------|--------------|----------|
 | 1 | [`GET /healthz`](01-healthz.md) | Handlers y rutas | Go |

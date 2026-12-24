@@ -21,7 +21,7 @@ Qué protege cada cosa en este proyecto:
 - **Contra errores de la aplicación** (bug que corrompe saldos): la restauración a un momento exacto de Neon (ventana corta) y los dumps diarios.
 - **Contra un error humano** (borrar el proyecto de Neon, `terraform destroy`): los dumps en S3, **en otra cuenta o región**.
 - **Contra un incidente del proveedor**: los dumps en S3, fuera de Neon.
-- **Lo que no está en la base**: las contraseñas viven en Auth0 y no se respaldan. Si se perdiera el tenant, la configuración se recrea con Terraform y los usuarios vuelven a registrarse con el mismo email. Sus datos y membresías siguen en la base, pero los `sub` de Auth0 cambian: hace falta un script que reasigne `usuarios.auth0_sub` por email (si no, [ADR-0016](../adr/0016-identidad-usuarios-auth0.md) los rechaza por email duplicado). Riesgo aceptado: es un escenario raro.
+- **Lo que no está en la base**: las contraseñas viven en Auth0 y no se respaldan. Si se perdiera el tenant, la configuración se recrea con la [guía para publicar](publicar.md#2-auth0-quién-entra) y los usuarios vuelven a registrarse con el mismo email. Sus datos y membresías siguen en la base, pero los `sub` de Auth0 cambian: hace falta un script que reasigne `usuarios.auth0_sub` por email (si no, [ADR-0016](../adr/0016-identidad-usuarios-auth0.md) los rechaza por email duplicado). Riesgo aceptado: es un escenario raro.
 
 ---
 
@@ -101,13 +101,13 @@ Un CSV o Excel por negocio, que el usuario descarga.
 |---|--------|---------------|
 | 1 | **`pg_dump` y RLS**: con RLS forzado ([guía de RLS](rls.md)), incluso el dueño está sujeto a las políticas. `pg_dump` por defecto falla si RLS filtraría filas, y con `--enable-row-security` exportaría solo una parte | Rol dedicado `app_backup` con `BYPASSRLS` y el rol predefinido `pg_read_all_data` (solo lectura), creado por SQL en `infra/sql/roles.sql` ([ADR-0014](../adr/0014-roles-y-endurecimiento-rls.md)) |
 | 2 | Usar el endpoint con **pooler** | Usar la URL **directa** (sin `-pooler`) |
-| 3 | Versión de `pg_dump` menor que la del servidor | Cliente de la misma versión mayor que Neon (17, ver [diseño del sistema](../arquitectura/diseno-del-sistema.md), sección 9). Si se cambia la versión de Neon, actualizar los dos workflows |
+| 3 | Versión de `pg_dump` menor que la del servidor | Cliente de la misma versión mayor que Neon (17, ver [diseño del sistema](../arquitectura/diseno-del-sistema.md), sección 9). Si se cambia la versión de Neon, actualizar `backup.yml` y `restauracion.yml` |
 | 4 | Backups en la **misma** cuenta, región y credenciales que producción | Bucket en otra región, con **Object Lock en modo compliance**: ni un administrador ni un `terraform destroy` pueden borrar un dump antes de 30 días. El rol de CI solo puede **escribir** (`s3:PutObject`) |
 | 5 | Nunca probar la restauración | Job mensual automático (sección 4.3) |
 | 6 | GitHub desactiva los workflows programados de repos públicos sin actividad durante 60 días. Si se apaga el backup, se apaga también el test de restauración: ninguno de los dos avisa | El backup publica la métrica `BackupOk` en CloudWatch; una alarma avisa por email si falta 26 h ([ADR-0017](../adr/0017-observabilidad-y-operacion.md)) |
 | 7 | Datos personales en los backups: email y nombre de los usuarios, y nombres de proveedores que sean personas | Cifrado, acceso mínimo y retención acotada (30 días). En Argentina rige la Ley 25.326 de Protección de Datos Personales. Grizz no guarda datos de compradores |
-| 8 | Cron en UTC | `0 6 * * *` = 03:00 en Argentina (UTC−3) |
-| 9 | Restaurar en un Postgres que no tiene los roles de producción (`app_api`, `app_backup`, `app_datos`) | `pg_restore --no-owner --no-privileges`: sin eso, los `GRANT` fallan |
+| 8 | Cron en UTC, y a la hora en punto GitHub se atrasa | `17 6 * * *` = 03:17 en Argentina (UTC−3) |
+| 9 | Restaurar en un Postgres que no tiene los roles de producción (`app_api`, `app_backup`, `app_datos`) | Para **controlar** el backup, `pg_restore --no-owner --no-privileges`. Para **reemplazar** la base, al revés: crear antes los roles y restaurar con los permisos (sección 4.4) |
 
 ---
 
@@ -115,67 +115,72 @@ Un CSV o Excel por negocio, que el usuario descarga.
 
 ### 4.1 Bucket S3
 
-- En **otra región** (por ejemplo `us-east-1`; la base está en `sa-east-1`).
-- **Bloqueo de acceso público**, cifrado del lado del servidor (SSE-S3 o SSE-KMS) y **versionado**.
-- **Regla de ciclo de vida**: se borra a los 30 días.
-- **S3 Object Lock** en modo *compliance* por 30 días (trampa 4). Se activa al crear el bucket; no se puede desactivar.
-- Todo definido en Terraform ([ADR-0012](../adr/0012-terraform.md)).
+Lo crea `infra/bootstrap` ([ADR-0032](../adr/0032-publicacion-y-operacion-en-aws.md)):
 
-### 4.2 Backup diario (GitHub Actions)
+- En `us-east-1`. La base está en `sa-east-1`.
+- Privado, cifrado y con versiones.
+- **Object Lock** en modo *compliance* por 30 días (trampa 4). Se activa al crear el bucket y no se puede sacar.
+- Cada backup se borra a los 31 días, y su versión anterior, un día después.
 
-```yaml
-name: backup-diario
-on:
-  schedule:
-    - cron: "0 6 * * *"   # 03:00 Argentina
-  workflow_dispatch:
+### 4.2 Backup diario
 
-permissions:
-  id-token: write          # OIDC hacia AWS, sin claves fijas
-  contents: read
+[`backup.yml`](../../.github/workflows/backup.yml), todas las noches a las 03:17. También se puede lanzar a mano desde Actions.
 
-jobs:
-  backup:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Instalar pg_dump 17
-        run: |
-          sudo apt-get install -y postgresql-common
-          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
-          sudo apt-get install -y postgresql-client-17
+1. Instala `pg_dump` 17, la misma versión que la base.
+2. Copia la base con el rol `app_backup`, que puede leer todo y no puede escribir nada.
+3. La sube a S3 con un rol de AWS que **solo puede escribir**: ni con esa credencial robada se lee o se borra un backup.
+4. Publica la métrica `BackupOk`. Si falta durante 26 horas, llega un email.
 
-      - uses: aws-actions/configure-aws-credentials@v4
-        with:
-          role-to-assume: ${{ secrets.AWS_ROLE_BACKUP }}   # solo s3:PutObject en el bucket
-          aws-region: us-east-1
-
-      - name: Dump
-        env:
-          DATABASE_URL: ${{ secrets.NEON_BACKUP_URL }}     # endpoint directo, rol app_backup
-        run: /usr/lib/postgresql/17/bin/pg_dump "$DATABASE_URL" --format=custom --no-owner --file=backup.dump
-
-      - name: Subir a S3
-        run: aws s3 cp backup.dump "s3://${{ vars.BUCKET_BACKUPS }}/diario/$(date -u +%F).dump"
-
-      - name: Avisar que el backup terminó   # la alarma salta si esta métrica falta 26 h
-        run: aws cloudwatch put-metric-data --region sa-east-1 --namespace Grizz --metric-name BackupOk --value 1
-```
-
-El rol `AWS_ROLE_BACKUP` necesita también `cloudwatch:PutMetricData`.
+El orden de los últimos dos importa: la métrica sale solo si la copia ya está guardada.
 
 ### 4.3 Test mensual de restauración
 
-Un segundo workflow (`cron: "0 7 1 * *"`) que:
+[`restauracion.yml`](../../.github/workflows/restauracion.yml), el día 1. Baja el último backup, lo restaura en un Postgres 17 vacío y corre [`controles.sql`](../../infra/sql/controles.sql):
 
-1. Descarga el dump más reciente (con un rol de solo lectura del bucket).
-2. Levanta un `postgres:17` como *service container* y corre `pg_restore --no-owner --no-privileges` (trampa 9).
-3. Ejecuta controles:
-   - Las tablas principales tienen filas.
-   - **Invariante de stock**: `SUM(movimientos_stock.cantidad) = stock.cantidad` para todo (negocio, sucursal, variante) ([ADR-0007](../adr/0007-stock-movimientos-saldo.md)).
-   - Toda venta no anulada tiene líneas y su total coincide con la suma de las líneas.
-4. Si algo falla, el workflow falla y GitHub te avisa por mail.
+- El stock de cada variante es la suma de sus movimientos.
+- El total de cada venta es la suma de sus líneas, y también la de sus pagos.
+- Nadie devolvió más de lo que compró.
+- Los números de comprobante van corridos, sin saltos.
+- Cada negocio tiene su dueño.
 
-Así medís también el **RTO real**: cuánto tarda la restauración.
+Los mismos controles corren en el CI después de usar la app en el navegador. Si algo no cierra, el workflow falla y GitHub te avisa por email. El paso dice cuánto tardó: ese es tu **RTO real**.
+
+### 4.4 Restaurar de verdad
+
+**Primero, ¿hace falta?** Si el problema pasó hace menos de 6 horas, es más rápido y se pierde menos volver atrás desde Neon: *Branches → main → Restore*.
+
+Si no, así se reemplaza la base. Está ensayado en una compu: la base restaurada queda con los mismos permisos, y la API anda contra ella sin tocar nada.
+
+1. **Frená la API**, para que nadie cargue ventas en la base que vas a descartar. Con esto rechaza todo:
+   ```powershell
+   aws lambda put-function-concurrency --region sa-east-1 --function-name grizz-api --reserved-concurrent-executions 0
+   ```
+2. **Bajá el backup**, con tu usuario de AWS:
+   ```powershell
+   aws s3 ls --region us-east-1 s3://grizz-backups-TU_CUENTA/diario/
+   aws s3 cp --region us-east-1 s3://grizz-backups-TU_CUENTA/diario/2027-01-15.dump backup.dump
+   ```
+3. **Creá una base nueva** siguiendo la [guía para publicar](publicar.md#1-neon-la-base-de-datos), pasos 1.1 a 1.3. **No corras `migrar`**: las tablas vienen en el backup.
+4. **Restaurá**, como `app_migraciones` y con la dirección directa:
+   ```powershell
+   docker compose cp backup.dump base:/tmp/backup.dump
+   docker compose exec base pg_restore --dbname="LA_BASE_DATOS_ADMIN_URL_NUEVA" --no-owner --exit-on-error /tmp/backup.dump
+   ```
+   Sin `--no-privileges`: los permisos de la API están en el backup.
+5. **Controlá** que cierre. Tiene que dar todo en 0:
+   ```powershell
+   docker compose cp infra/sql/controles.sql base:/tmp/controles.sql
+   docker compose exec base psql "LA_BASE_DATOS_ADMIN_URL_NUEVA" -v ON_ERROR_STOP=1 -f /tmp/controles.sql
+   ```
+   Y corré las comprobaciones de roles del paso 1.4.
+6. **Cambiá las direcciones**: los dos parámetros de SSM con `--overwrite`, y los dos secretos de GitHub.
+7. **Volvé a abrir** y publicá, para que la API lea la dirección nueva:
+   ```powershell
+   aws lambda delete-function-concurrency --region sa-east-1 --function-name grizz-api
+   ```
+8. **Avisá** a los clientes desde qué hora se perdió lo cargado.
+
+No borres la base vieja hasta estar seguro. Puede servir para rescatar lo de las últimas horas.
 
 ---
 

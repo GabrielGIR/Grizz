@@ -1,7 +1,8 @@
 # Guía de estudio: cómo funciona el esqueleto de la API
 
 > Qué hay en `api/`, cómo se conecta y por qué se hizo así. Pensada para leerla **con el código abierto al lado**.
-> Para levantarla: [`api/README.md`](../../api/README.md). Tus tareas: [guías de tareas](tareas/README.md).
+> Para levantarla: [desarrollo local](desarrollo-local.md). Tus tareas: [guías de tareas](tareas/README.md).
+> Las secciones 1 a 4 explican la base, que es la misma en `main-skaodj` y en `mvp`. La 5 recorre lo que se agregó en `mvp`.
 
 ---
 
@@ -32,13 +33,16 @@ La respuesta vuelve por el mismo camino, al revés. Por eso el log se escribe al
 
 ```
 internal/
-  plataforma/   lo técnico: serviría para cualquier otro proyecto
-  nucleo/       lo que es Grizz: usuarios, planes, ventas
-  contrato/     generado desde openapi.yaml, no se edita
-  api/          junta todo lo de /v1
+  plataforma/       lo técnico: serviría para cualquier otro proyecto
+  nucleo/           lo que tiene cualquier negocio: equipo, ventas, gastos, análisis
+  modulos/          lo propio de un rubro. Hoy, inventario: productos, stock y compras
+  exportacion/      el .zip con todos los datos de un negocio
+  administracion/   lo que hace grizz-admin
+  contrato/         generado desde openapi.yaml, no se edita
+  api/              junta todo lo de /v1
 ```
 
-**La regla**: `plataforma` no puede importar `nucleo`. Si pudiera, un cambio en ventas podría romper la conexión a la base. No depende de acordarse: lo controla `depguard` en el CI.
+**La regla**: `plataforma` no puede importar `nucleo`, y `nucleo` no puede importar `modulos`. Si pudieran, un cambio en ventas podría romper la conexión a la base, y no se podría sumar una peluquería sin arrastrar el stock. No depende de acordarse: lo controla `depguard` en el CI.
 
 ---
 
@@ -115,7 +119,7 @@ Se registra el patrón `/v1/ventas/{id}` y no la URL, para poder agrupar. Nunca 
 
 ### 3.8 Tests con un Postgres de verdad
 
-Una base simulada no tiene RLS, ni permisos, ni bloqueos: justo lo que hay que probar. `dbtest.Nueva(t)` levanta un Postgres 17 en Docker con **los mismos** roles y migraciones que el real.
+Una base simulada no tiene RLS, ni permisos, ni bloqueos: justo lo que hay que probar. `dbtest.Nueva(t)` levanta un Postgres 17 en Docker con **los mismos** roles y migraciones que el real. Donde no hay Docker, usa el que diga `GRIZZ_PRUEBAS_PG`.
 
 Te da dos conexiones, y elegir bien es lo más importante:
 
@@ -154,15 +158,52 @@ De ahí salen dos costumbres: si un test falla a veces, **no lo ignores**; y ant
 
 ---
 
-## 5. Qué falta y de qué depende
+## 5. Lo que se agregó en `mvp`
 
-| Mío, frenado | Espera |
-|--------------|--------|
-| Alta de negocio, invitaciones, límites del plan | Tu migración de `sucursales` (punto 3) |
-| Variantes, precios, carga CSV | Tu CRUD de productos (paso 3) |
-| Registrar ventas (el cálculo del total ya está) | Lo anterior |
+### 5.1 Por dónde leerlo
 
-Qué cambió respecto de los ADR anteriores: [ADR-0031](../adr/0031-decisiones-del-esqueleto.md).
+De lo más simple a lo más difícil. Cada uno usa lo del anterior:
+
+| # | Qué abrir | Qué muestra |
+|---|-----------|-------------|
+| 1 | `modulos/inventario/etiquetas.go` | El CRUD más chico: listar, crear, renombrar y archivar categorías y proveedores |
+| 2 | `nucleo/negocios/sucursales.go` | Un CRUD con reglas: el límite del plan, y qué impide archivar |
+| 3 | `nucleo/acceso/` | Cómo se pregunta «¿esta persona puede?» en una línea |
+| 4 | `modulos/inventario/compras.go` | Varias tablas en una transacción, y el costo promedio |
+| 5 | `nucleo/ventas/ventas.go` | Todo junto: precios, promociones, pagos, stock y reintentos |
+
+### 5.2 Un caso de uso tiene siempre la misma forma
+
+1. **¿Puede?** El rol, la sucursal y el plan. Si no, `403` o `402`.
+2. **Bloquear** lo que va a cambiar, siempre en el mismo orden: negocio → sucursal → producto → stock.
+3. **Mirar** el estado, ahora que nadie lo puede tocar.
+4. **Escribir**, y armar la respuesta.
+
+El orden del 2 y el 3 no es un detalle. Si primero mirás y después bloqueás, entre las dos cosas otro pudo vender la última unidad.
+
+### 5.3 Cómo se crea algo sin duplicarlo
+
+Una venta, una compra o un gasto llevan un ID que genera la app. `acceso.CrearDocumento` hace lo repetido: busca si ese ID ya está, y si está devuelve lo registrado en lugar de crear otro. Si no, valida el ID y lo crea con una huella del pedido. Con el mismo ID y **otro** contenido, lo rechaza.
+
+### 5.4 Los tests que más encontraron
+
+| Test | Qué hace |
+|------|----------|
+| `api/matriz_test.go` | Llama a **todos** los endpoints con cada rol. Si agregás uno y no lo ponés en la tabla, falla |
+| Los que terminan en `ALaVez` o dicen `Mientras` | Hacen competir operaciones de verdad: vender dos veces la última unidad, archivar un producto mientras entra una compra. Todos juntos: `go test -run "ALaVez\|Mientras" ./...` |
+| `api/reintentos_test.go` | Manda lo mismo dos veces, incluso a la vez |
+| `infra/sql/controles.sql` | No es de Go: controla que todos los números de la base cierren. Corre después de usar la app en el navegador, y al restaurar un backup |
+
+### 5.5 Agregar un endpoint
+
+1. Escribirlo en `openapi.yaml` y correr `go generate ./...`.
+2. Compilar: el error dice qué método falta.
+3. El SQL en `consultas.sql`, y `go generate` de nuevo.
+4. El método, con la forma de 5.2.
+5. Una fila en la tabla de `matriz_test.go`: quién puede y quién no.
+6. Sus tests, y `npm run api` en `client/` para que la app lo vea.
+
+Qué se decidió en el camino y por qué: [ADR-0031](../adr/0031-decisiones-del-esqueleto.md) y [ADR-0033](../adr/0033-decisiones-al-construir-el-mvp.md).
 
 ---
 

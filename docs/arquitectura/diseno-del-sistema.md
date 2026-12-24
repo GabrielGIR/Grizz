@@ -1,7 +1,7 @@
 # Diseño del sistema — Grizz (backend)
 
 > Vista de conjunto. Las decisiones y sus motivos están en los [ADR](../adr/README.md); qué hace el producto, en los [requisitos del MVP](../requisitos/mvp.md). Este documento los une y no los repite.
-> Estado: 15/12/2026, antes de escribir código. Actualizado el 21/12/2026 con las decisiones D-1 a D-7 de la [revisión del backend](../revisiones/2026-12-21-revision-backend.md); los hallazgos C, I y M de esa revisión todavía no están incorporados.
+> Escrito el 15/12/2026, antes del código. Revisado el 24/12/2026 contra lo que quedó construido en la rama `mvp` ([ADR-0032](../adr/0032-publicacion-y-operacion-en-aws.md) y [ADR-0033](../adr/0033-decisiones-al-construir-el-mvp.md)). La nube todavía no está creada.
 
 ---
 
@@ -35,12 +35,13 @@ flowchart LR
   U -->|login PKCE| A0[Auth0]
   U -->|HTTPS + JWT<br/>X-Negocio-Id| APIGW[API Gateway HTTP API<br/>api.dominio<br/>throttling global]
   APIGW --> L[Lambda arm64<br/>alias prod<br/>binario Go + Web Adapter]
-  EB[EventBridge Scheduler<br/>diario] -->|/events| L
-  L -->|cotizaciones, IPC| EXT[dolarapi.com<br/>datos.gob.ar]
+  EB[EventBridge Scheduler<br/>2 por día] -->|/events| LD[Lambda datos-externos<br/>misma imagen]
+  LD -->|cotizaciones, IPC| EXT[dolarapi.com<br/>argentinadatos.com<br/>datos.gob.ar]
+  LD -->|app_datos| NEON
   L -->|JWKS en caché| A0
   L -->|TLS, pooler| NEON[(Neon Postgres 17<br/>sa-east-1)]
   L -.->|al arrancar| SSM[SSM Parameter Store]
-  GHA[GitHub Actions] -->|goose, purga semanal| NEON
+  GHA[GitHub Actions] -->|migraciones; aviso y purga,<br/>2 por semana| NEON
   GHA -->|pg_dump diario, app_backup| S3[(S3 us-east-1<br/>Object Lock)]
   L --> CW[CloudWatch<br/>logs y alarmas] --> SNS[SNS → email]
 ```
@@ -64,34 +65,43 @@ flowchart LR
 
 ## 3. Componentes del backend
 
-Un repositorio, dos binarios Go ([ADR-0001](../adr/0001-monolito-modular.md), [ADR-0002](../adr/0002-go-net-http.md)):
+Un repositorio, un módulo de Go con dos programas que corren en la nube y tres de ayuda ([ADR-0001](../adr/0001-monolito-modular.md), [ADR-0002](../adr/0002-go-net-http.md)):
 
 ```
 api/
   cmd/api/main.go            arranque: config, pool, registro de módulos, http.Server
-  cmd/grizz-admin/           migrar, purgar, avisar, activar-plan (plan, vencimiento y sucursales contratadas;
-                             con app_migraciones, nunca desde la API)
+  cmd/datos-externos/        trae el dólar y el IPC (la otra Lambda, con app_datos)
+  cmd/grizz-admin/           migrar, pendientes, estado, activar-plan, exportar, avisar, purgar
+                             (con app_migraciones, nunca desde la API)
+  cmd/demo/                  carga un comercio de ejemplo en la base local, usando la API
   cmd/token-local/           firma tokens para probar en la compu, sin Auth0
   openapi.yaml → generado    oapi-codegen (strict-server) + tipos
   migraciones/               goose, embebidas
   internal/
-    plataforma/              db (EnNegocio, EnUsuario), auth, logs, errores problem+json
-    nucleo/                  negocios, sucursales, usuarios, membresías, invitaciones,
-                             ventas, medios de pago, promociones, devoluciones, gastos,
-                             dashboard, planes, datos externos (cotizaciones, IPC)
-    modulos/inventario/      categorías, productos, variantes, stock, movimientos,
-                             compras, ajustes, transferencias, importación CSV
+    plataforma/              db (EnNegocio, EnUsuario), auth, logs, errores problem+json, secretos
+    nucleo/
+      acceso/                quién es, qué puede y en qué sucursal: lo usan todos los demás
+      negocios/              negocios, sucursales, equipo, invitaciones, elegir plan
+      planes/                qué incluye cada plan y en qué estado está la cuenta (sin base)
+      usuarios/  ventas/     ventas también tiene promociones y devoluciones
+      analisis/              gastos, dashboard, reporte del día, Excel
+      externos/              cotizaciones e IPC
+    modulos/inventario/      catálogo, precios, stock, compras, proveedores, ajustes,
+                             transferencias, importación
+    exportacion/             el .zip con todos los datos de un negocio
+    administracion/          lo que hace grizz-admin
+    api/                     junta todo detrás de /v1
 ```
 
 **Dueño de cada tabla**
 
 | Paquete | Tablas |
 |---------|--------|
-| `nucleo` | `negocios`, `sucursales`, `usuarios`, `membresias`, `invitaciones`, `contadores`, `proveedores`, `ventas`, `venta_lineas`, `venta_pagos`, `promociones`, `devoluciones`, `devolucion_lineas`, `gastos`, `gasto_categorias`, `cotizaciones_dolar`, `ipc_mensual` |
-| `inventario` | `categorias`, `productos`, `variantes`, `precios`, `stock`, `movimientos_stock`, `compras`, `compra_lineas`, `ajustes`, `transferencias` |
+| `nucleo` | `negocios`, `sucursales`, `usuarios`, `membresias`, `invitaciones`, `contadores`, `ventas`, `venta_lineas`, `venta_pagos`, `promociones`, `promocion_productos`, `promocion_categorias`, `devoluciones`, `devolucion_lineas`, `gastos`, `gasto_categorias`, `cotizaciones_dolar`, `ipc_mensual` |
+| `inventario` | `categorias`, `productos`, `variantes`, `precios`, `stock`, `movimientos_stock`, `proveedores`, `compras`, `compra_lineas`, `ajustes`, `transferencias`, `transferencia_lineas`, `importaciones` |
 
 - `compras` es del módulo `inventario`: comprar mercadería solo tiene sentido con stock. Un rubro sin inventario (peluquería) registra sus gastos en `gastos`.
-- **Excepciones declaradas a "un módulo es dueño de sus tablas"**: `venta_lineas` y `devolucion_lineas` tienen `variante_id`, y `promociones` tiene `categoria_id` y `producto_id`, con FK hacia tablas de `inventario`. La regla de ADR-0001 rige para el **código**: el núcleo guarda los IDs, pero no lee esas tablas. Al vender, el núcleo llama a los *hooks* que el módulo registró al arrancar: `inventario.Precios(tx, sucursal, variantes)` (precio de lista en esa sucursal, alícuota de IVA, producto y categoría de cada variante, para elegir promociones) e `inventario.DescontarStock(tx, lineas)` (devuelve el costo unitario de cada línea).
+- **Excepciones declaradas a "un módulo es dueño de sus tablas"**: `venta_lineas` y `devolucion_lineas` tienen `variante_id`, y las promociones guardan sus productos y categorías, con FK hacia tablas de `inventario`. La regla de ADR-0001 rige para el **código**: el núcleo guarda los IDs, pero no lee esas tablas. Lo que necesita lo pide por la interfaz `ventas.Inventario`, que el módulo implementa y `api.go` conecta: precios y alícuotas de las variantes, sacar mercadería (devuelve el costo de cada línea) y devolverla.
 - Los límites entre paquetes se controlan con `depguard` en CI: `nucleo` no puede importar `modulos/...`, y un módulo no puede importar otro.
 
 ---
@@ -120,8 +130,8 @@ sequenceDiagram
 - Todo request con datos de negocio corre en **una** transacción, incluidas las lecturas ([guía de RLS](../guias/rls.md), sección 4).
 - **Rol y sucursal**: la membresía da el rol y, para encargado y empleado, su única sucursal. El permiso del rol se chequea al inicio de cada caso de uso con la [matriz de los requisitos](../requisitos/mvp.md#2-roles); una operación sobre otra sucursal responde `403`, y los listados (ventas, stock, precios, promociones, reportes) se filtran por su sucursal en la consulta.
 - **Costos según el rol**: las respuestas a encargados y empleados no incluyen costos (`costo_unitario`, `costo_promedio`, márgenes). Se decide en un solo lugar del servidor, con esquemas separados en el contrato; el front no esconde nada.
-- Las rutas sin negocio (`GET /v1/me`, `GET /v1/negocios`, `POST /v1/negocios`) usan `EnUsuario`: pasos 6 y 9, sin 7 ni 8.
-- Errores: `400`/`422` validación, `401` token, `402` plan, `403` rol, sucursal o sin membresía, `404` no existe o es de otro negocio (indistinguibles a propósito), `409` conflicto de negocio (sin stock, anulación imposible, email ya usado, límite al bajar de plan).
+- Las rutas sin negocio (`GET /v1/me`, que ya trae los negocios de la persona, `POST /v1/negocios` y aceptar una invitación) usan `EnUsuario`: pasos 6 y 9, sin 7 ni 8.
+- Errores: `400` no cumple el contrato, `422` no cumple una regla, `401` token, `402` plan, `403` rol, sucursal o sin membresía, `404` no existe o es de otro negocio (indistinguibles a propósito), `409` conflicto de negocio (sin stock, anulación imposible, email ya usado, límite al bajar de plan), `410` invitación vencida, usada o revocada.
 
 ---
 
@@ -146,11 +156,11 @@ El orden importa ([ADR-0026](../adr/0026-ids-del-cliente-y-venta-idempotente.md)
 
 **Transferencia**: salida en A y entrada en B en la misma transacción, bloqueando en orden `(sucursal_id, variante_id)`.
 
-**Alta de negocio**: el ID se genera en Go, se fija como contexto, se inserta el negocio, la sucursal inicial, la membresía de dueño, los contadores y las categorías de gastos iniciales. **Prueba una por persona** (RN-27): se bloquea la fila del usuario (`SELECT ... FROM usuarios WHERE id = $1 FOR UPDATE`, para que dos altas simultáneas no ganen dos pruebas) y se busca alguna membresía suya con rol `dueno`, incluso dada de baja. Si no hay, `prueba_hasta` = fin del día 30 en la zona horaria del negocio; si hay, `prueba_hasta` = `creado_en` (sin prueba). Si la purga borró sus negocios anteriores, se borraron también esas membresías y la persona vuelve a tener prueba: es aceptable, porque tuvo que esperar al menos 180 días.
+**Alta de negocio**: el ID se genera en Go, se fija como contexto, se inserta el negocio, la sucursal inicial, la membresía de dueño, los contadores y las categorías de gastos iniciales. **Prueba una por persona** (RN-27): se bloquea la fila del usuario (`SELECT ... FROM usuarios WHERE id = $1 FOR NO KEY UPDATE`, para que dos altas simultáneas no ganen dos pruebas) y se busca alguna membresía suya con rol `dueno`, incluso dada de baja. Si no hay, `prueba_hasta` = fin del día 30 en la zona horaria del negocio; si hay, `prueba_hasta` = `creado_en` (sin prueba). Si la purga borró sus negocios anteriores, se borraron también esas membresías y la persona vuelve a tener prueba. Pidiendo la baja son 30 días: se aceptó, porque impedirlo obligaría a guardar un registro de quien pidió que lo borren ([ADR-0033](../adr/0033-decisiones-al-construir-el-mvp.md), decisión 22).
 
 **Invitación**:
 
-- **Crear** (dueño): token aleatorio de 32 bytes; en la base se guarda solo su hash SHA-256, con rol, sucursal y `vence_en` = 7 días. El link es `app.dominio/invitacion#<negocio_id>.<token>`: el secreto va en el fragmento (después de `#`), que el navegador no manda al servidor, así no queda en el historial del hosting ni en sus logs. La app sirve `Referrer-Policy: no-referrer`.
+- **Crear** (dueño): token aleatorio de 32 bytes; en la base se guarda solo su hash SHA-256, con rol, sucursal y `vence_en` = 7 días. El link es `app.dominio/invitacion#<negocio_id>.<token>`: el secreto va en el fragmento (después de `#`), que el navegador no manda al servidor, así no queda en el historial del hosting ni en sus logs. El navegador tampoco lo incluye en la cabecera `Referer`.
 - **Aceptar** (`POST /v1/invitaciones/aceptar`, con el link en el cuerpo): `EnUsuario`, luego se fija `app.negocio_id` con el ID del link **solo para leer esa invitación** por el hash. Si está vigente y sin usar, se bloquea la fila del negocio, se cuentan las membresías activas sin el dueño ([guía de permisos](../guias/permisos-por-plan.md)), se inserta la membresía y se marca la invitación usada. Un hash que no existe responde `404`, igual que uno de otro negocio.
 
 ---
@@ -163,7 +173,7 @@ Todas las tablas: `id uuid` v7, `negocio_id` (salvo `usuarios`, `negocios` y los
 
 | Tabla | Columnas clave | `app_api` puede |
 |-------|----------------|-----------------|
-| `negocios` | `nombre`, `plan`, `plan_vence_en`, `prueba_hasta`, `baja_solicitada_en` (el estado se calcula, [ADR-0023](../adr/0023-estado-suscripcion-y-solo-lectura.md)), `zona_horaria`, `condicion_iva` (`monotributo`, `responsable_inscripto`), `sucursales_contratadas` (la fija `grizz-admin`), `aviso_borrado_en` (lo escribe `grizz-admin avisar`) | SELECT, INSERT, UPDATE |
+| `negocios` | `nombre`, `plan`, `plan_vence_en`, `prueba_hasta`, `baja_solicitada_en` (el estado se calcula, [ADR-0023](../adr/0023-estado-suscripcion-y-solo-lectura.md)), `zona_horaria`, `condicion_iva` (`monotributo`, `responsable_inscripto`), `sucursales_contratadas` (la fija `grizz-admin`), `plan_elegido`, `sucursales_elegidas` y `plan_elegido_en` (lo que el dueño eligió y falta cobrar), `aviso_borrado_en` (lo escribe `grizz-admin avisar`) | SELECT, INSERT, UPDATE |
 | `usuarios` | `auth0_sub` UNIQUE, `email` UNIQUE, `nombre` | SELECT, INSERT, UPDATE |
 | `membresias` | `usuario_id`, `rol` (`dueno`, `encargado`, `empleado`), `sucursal_id` (null para el dueño), `baja_en`; UNIQUE `(negocio_id, usuario_id) WHERE baja_en IS NULL` (quien vuelve tiene una membresía nueva) | SELECT, INSERT, UPDATE |
 | `invitaciones` | `token_hash` UNIQUE, `rol`, `sucursal_id`, `vence_en`, `usada_en`, `usada_por`, `revocada_en` | SELECT, INSERT, UPDATE |
@@ -185,7 +195,7 @@ Todas las tablas: `id uuid` v7, `negocio_id` (salvo `usuarios`, `negocios` y los
 | `cotizaciones_dolar` | PK `(fecha, tipo)`, `compra`, `venta` | SELECT (escribe `app_datos`, [ADR-0028](../adr/0028-ajustes-menores-revision.md)) |
 | `ipc_mensual` | PK `mes`, `indice` | SELECT (escribe `app_datos`) |
 
-Nadie tiene `DELETE` salvo `app_migraciones`, que lo usa solo en la purga. Lo que "se borra" se archiva (`archivado_en`) o se da de baja (`baja_en`). La forma exacta de `atributos`, `valores` y del alcance de una promoción (columnas o tablas puente) se decide al escribir la primera migración.
+Nadie tiene `DELETE` salvo `app_migraciones`, que lo usa solo en la purga. Lo que "se borra" se archiva (`archivado_en`) o se da de baja (`baja_en`). `atributos` y `valores` son columnas de tipo lista; el alcance de una promoción, dos tablas puente.
 
 ---
 
@@ -206,7 +216,7 @@ El resto de lo que no entra en el MVP está en los [requisitos](../requisitos/mv
 
 ## 8. Tests obligatorios en CI
 
-Reunidos de los ADR y los requisitos; todos con Postgres real (testcontainers) y conectados como `app_api`:
+Reunidos de los ADR y los requisitos. **Están todos.** Usan un Postgres real (testcontainers, o el de `GRIZZ_PRUEBAS_PG`), conectados como `app_api`:
 
 1. Aislamiento entre dos negocios: leer, insertar, actualizar, FK hacia otro negocio ([guía de RLS](../guias/rls.md), sección 6).
 2. Cobertura: toda tabla de `public` con RLS forzado, salvo la lista explícita ([ADR-0014](../adr/0014-roles-y-endurecimiento-rls.md)).
@@ -214,7 +224,7 @@ Reunidos de los ADR y los requisitos; todos con Postgres real (testcontainers) y
 4. Invariante de stock: `SUM(movimientos) = stock` ([ADR-0007](../adr/0007-stock-movimientos-saldo.md)).
 5. Concurrencia: última unidad, orden inverso sin deadlock, anulación de compra con salidas posteriores ([ADR-0013](../adr/0013-anulacion-compras-y-concurrencia-stock.md)).
 6. Matriz plan × función, bordes de la prueba y bajar de plan ([guía de permisos](../guias/permisos-por-plan.md)).
-7. Matriz rol × acción de los [requisitos](../requisitos/mvp.md#2-roles), incluida la operación sobre otra sucursal (`403`), y ninguna respuesta a un empleado o encargado contiene costos.
+7. Matriz rol × acción de los [requisitos](../requisitos/mvp.md#2-roles) sobre **todos** los endpoints (falla si aparece uno sin clasificar), incluida la operación sobre otra sucursal (`403`), y ninguna respuesta a un empleado o encargado contiene costos.
 8. Idempotencia: el mismo `POST /v1/ventas` dos veces, incluso concurrentes, crea una venta y descuenta stock una vez; mismo ID con otro cuerpo o con la hora corrida, `422` ([ADR-0026](../adr/0026-ids-del-cliente-y-venta-idempotente.md)).
 9. Precios: un total manipulado por el cliente se rechaza; promociones fuera de vigencia, de otra sucursal, dos descuentos en la misma línea o de medio de pago con pago mixto se rechazan; el 2x1 que combina variantes regala las unidades que eligió quien lo creó (las más baratas o las más caras); la ganancia de un Responsable Inscripto sale sin IVA; el reparto del descuento suma exacto al centavo.
 10. Devoluciones: no se devuelve más de lo vendido, incluso con dos devoluciones concurrentes de la misma venta.
@@ -230,12 +240,14 @@ Reunidos de los ADR y los requisitos; todos con Postgres real (testcontainers) y
 | Decisión | Propuesta por defecto | Quién decide |
 |----------|------------------------|--------------|
 | Versión de Postgres en Neon | 17. Los UUID se generan en Go, así que `uuidv7()` de la 18 no hace falta. Cambiarla obliga a actualizar el cliente de `pg_dump` | Técnica |
-| Supuestos de los [requisitos](../requisitos/mvp.md) | Confirmados el 23/12/2026; queda el límite del CSV de Básico (D-6), que está en el vault | Negocio |
-| Exportación de datos grande (supera 6 MB o 25 s) | Sin decidir: material de estudio en la [bibliografía](../guias/bibliografia.md), sección 11 | Técnica, después de estudiarlo |
+| Supuestos de los [requisitos](../requisitos/mvp.md) | Los nuevos están en el [plan de trabajo](../plan-de-trabajo.md#para-confirmar) | Negocio |
+| Exportación de datos grande | Resuelto por ahora: hasta 4,5 MB desde la app, y sin tope con `grizz-admin exportar`. Si se vuelve común, las opciones están en la [bibliografía](../guias/bibliografia.md), sección 11 | Técnica |
 
 ---
 
-## 10. Verificar antes de construir
+## 10. Verificar antes de publicar
+
+Los pasos están en la [guía para publicar](../guias/publicar.md).
 
 | Qué | Cómo | Paso |
 |-----|------|------|

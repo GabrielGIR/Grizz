@@ -639,7 +639,12 @@ const pruebas = {
     await v.boton('Entrar').click()
     await v.page.locator('.linea').first().waitFor()
     v.ok('al entrar de nuevo, la venta sigue ahí', (await v.page.locator('.linea').count()) === 1)
-    await v.cerrar('422 POST /v1/ventas', '401 ')
+
+    const falla = { codigo: 'error_interno', title: 'Internal Server Error', status: 500, detail: 'algo falló de nuestro lado; probá de nuevo', request_id: '1a2b3c4d-0000-4000-8000-000000000000' }
+    await v.page.route('**/v1/productos**', (r) => r.fulfill({ status: 500, contentType: 'application/problem+json', body: JSON.stringify(falla) }))
+    await v.ir('/productos')
+    v.ok('un error nuestro da un código para pasarle a soporte', await v.page.getByText('(código 1a2b3c4d)').waitFor().then(() => true, () => false))
+    await v.cerrar('422 POST /v1/ventas', '401 ', '500 GET /v1/productos')
   },
 
   async regalo(browser) {
