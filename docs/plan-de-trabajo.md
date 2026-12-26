@@ -17,8 +17,7 @@ En `mvp` está hecho también lo que en el reparto le tocaba a Gabriel, porque l
 **`main-skaodj` no se junta con `mvp`**: las dos crean las mismas tablas y chocarían. Queda como rama de práctica. Lo nuevo que quieras sumar al producto sale de `mvp`, y ahí las tareas siguen siendo reales. Buenas para empezar, de más fácil a más difícil:
 
 1. Avisar cuando al plan **pago** le quedan pocos días. El de la prueba ya avisa: está en `AvisoPlan`, en `client/src/componentes/Marco.tsx`.
-2. Dejar que el dueño **dé de baja a un empleado con la cuenta vencida** (está en la lista de abajo).
-3. Que cada persona pueda cambiar **su nombre** en la app. Hoy quien se registra con contraseña figura con su email. El detalle: al entrar, el nombre se actualiza con el de Auth0, y no tiene que pisar el que la persona eligió.
+2. Que cada persona pueda cambiar **su nombre** en la app. Hoy quien se registra con contraseña figura con su email. El detalle: al entrar, el nombre se actualiza con el de Auth0, y no tiene que pisar el que la persona eligió.
 
 ### Cómo se junta con `main`
 
@@ -38,10 +37,15 @@ Lo resolví por defecto para no frenar. Cada una se cambia en poco tiempo; decim
 |---|-----|----------------|
 | 1 | La primera importación es gratis y las demás son de Pro, todas con tope de 5.000 filas | El límite para Básico que anotaste en el vault (D-6). **Falta que me lo pases** |
 | 2 | La prueba gratis se puede repetir: pedir la baja, esperar 30 días y volver a registrarse | Guardar una huella del email para impedirlo. Hay que decirlo en la política de privacidad |
-| 3 | Con la cuenta vencida, el dueño **no puede sacar a un empleado** hasta elegir un plan | Permitirlo siempre. **Es lo que yo haría**: es una cuestión de seguridad, no una función del plan |
-| 4 | Un ajuste o una transferencia mal cargados se corrigen con otro al revés | Un botón para anularlos |
-| 5 | A quien eligió un plan y no pagó no se le borran nunca los datos | Un plazo, por ejemplo 60 días desde que eligió |
-| 6 | Se puede vender a $0 y comprar a $0 | Pedir confirmación, o no dejar |
+| 3 | Un ajuste o una transferencia mal cargados se corrigen con otro al revés | Un botón para anularlos |
+| 4 | A quien eligió un plan y no pagó no se le borran nunca los datos | Un plazo, por ejemplo 60 días desde que eligió |
+| 5 | Se puede vender a $0 y comprar a $0 | Pedir confirmación, o no dejar |
+
+### Ya confirmadas
+
+| Decisión | Cuándo |
+|----------|--------|
+| Con la cuenta vencida, el dueño **no puede dar de baja a un empleado** hasta que se activa un plan. La excepción es elegir un plan donde no entran todos: ahí marca quiénes salen, y la baja corre en el momento, sin esperar el pago. Es el punto 23 del [ADR-0033](adr/0033-decisiones-al-construir-el-mvp.md) | 26/12/2026 |
 
 ## Lo que depende de vos
 
