@@ -47,7 +47,9 @@ export function Compras() {
           <thead>
             <tr>
               <th scope="col">Compra</th>
-              <th scope="col">Fecha</th>
+              <th scope="col" className="ancha">
+                Fecha
+              </th>
               <th scope="col" className="ancha">Proveedor</th>
               {todas && <th scope="col">Sucursal</th>}
               <th scope="col" className="ancha">Cargó</th>
@@ -62,9 +64,12 @@ export function Compras() {
                 <th scope="row">
                   <Link to={c.id}>{c.numero}</Link>
                   {c.anulado_en && <span className="etiqueta">Anulada</span>}
-                  {c.proveedor && <span className="nota sub angosta">{c.proveedor.nombre}</span>}
+                  <span className="nota sub angosta">
+                    {c.proveedor && `${c.proveedor.nombre} · `}
+                    {fechaHora(c.creado_en, n.zona)}
+                  </span>
                 </th>
-                <td>{fechaHora(c.creado_en, n.zona)}</td>
+                <td className="ancha">{fechaHora(c.creado_en, n.zona)}</td>
                 <td className="ancha">{c.proveedor?.nombre ?? '—'}</td>
                 {todas && <td>{c.sucursal.nombre}</td>}
                 <td className="ancha">{c.usuario}</td>

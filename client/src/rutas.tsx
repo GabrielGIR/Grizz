@@ -1,32 +1,37 @@
-import type { ReactNode } from 'react'
+import { lazy } from 'react'
+import type { ComponentType, ReactNode } from 'react'
 import { createBrowserRouter, Navigate, useLocation, useRouteError } from 'react-router'
 import { Estado } from './componentes/Estado'
 import { Marco } from './componentes/Marco'
 import { SECCIONES, useNegocio } from './negocio'
-import { Ajustes } from './pantallas/Ajustes'
-import { CompraDetalle } from './pantallas/CompraDetalle'
-import { CompraNueva } from './pantallas/CompraNueva'
-import { Compras } from './pantallas/Compras'
-import { Comprobante } from './pantallas/Comprobante'
 import { Entrar } from './pantallas/Entrar'
-import { Equipo } from './pantallas/Equipo'
-import { Gastos } from './pantallas/Gastos'
-import { Importar } from './pantallas/Importar'
 import { Inicio } from './pantallas/Inicio'
 import { Invitacion } from './pantallas/Invitacion'
-import { MiNegocio } from './pantallas/MiNegocio'
-import { Movimientos } from './pantallas/Movimientos'
-import { Precios } from './pantallas/Precios'
-import { ProductoDetalle } from './pantallas/ProductoDetalle'
-import { ProductoNuevo } from './pantallas/ProductoNuevo'
-import { Productos } from './pantallas/Productos'
-import { Promociones } from './pantallas/Promociones'
-import { Stock } from './pantallas/Stock'
-import { Transferencias } from './pantallas/Transferencias'
 import { Vender } from './pantallas/Vender'
-import { VentaDetalle } from './pantallas/VentaDetalle'
-import { Ventas } from './pantallas/Ventas'
 import { useSesion } from './sesion'
+
+// The screens behind the two front doors (Inicio for the owner, Vender for the team) load when first opened:
+// the first visit downloads only what it shows. Marco waits for them with a Suspense.
+const tarde = <K extends string>(cargar: () => Promise<Record<K, ComponentType>>, k: K) => lazy(() => cargar().then((m) => ({ default: m[k] })))
+const Ajustes = tarde(() => import('./pantallas/Ajustes'), 'Ajustes')
+const CompraDetalle = tarde(() => import('./pantallas/CompraDetalle'), 'CompraDetalle')
+const CompraNueva = tarde(() => import('./pantallas/CompraNueva'), 'CompraNueva')
+const Compras = tarde(() => import('./pantallas/Compras'), 'Compras')
+const Comprobante = tarde(() => import('./pantallas/Comprobante'), 'Comprobante')
+const Equipo = tarde(() => import('./pantallas/Equipo'), 'Equipo')
+const Gastos = tarde(() => import('./pantallas/Gastos'), 'Gastos')
+const Importar = tarde(() => import('./pantallas/Importar'), 'Importar')
+const MiNegocio = tarde(() => import('./pantallas/MiNegocio'), 'MiNegocio')
+const Movimientos = tarde(() => import('./pantallas/Movimientos'), 'Movimientos')
+const Precios = tarde(() => import('./pantallas/Precios'), 'Precios')
+const ProductoDetalle = tarde(() => import('./pantallas/ProductoDetalle'), 'ProductoDetalle')
+const ProductoNuevo = tarde(() => import('./pantallas/ProductoNuevo'), 'ProductoNuevo')
+const Productos = tarde(() => import('./pantallas/Productos'), 'Productos')
+const Promociones = tarde(() => import('./pantallas/Promociones'), 'Promociones')
+const Stock = tarde(() => import('./pantallas/Stock'), 'Stock')
+const Transferencias = tarde(() => import('./pantallas/Transferencias'), 'Transferencias')
+const VentaDetalle = tarde(() => import('./pantallas/VentaDetalle'), 'VentaDetalle')
+const Ventas = tarde(() => import('./pantallas/Ventas'), 'Ventas')
 
 /** The owner starts at the month's numbers; the team, at the counter. */
 function Portada() {

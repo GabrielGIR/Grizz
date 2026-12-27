@@ -159,6 +159,7 @@ const pruebas = {
     await v.boton('Entrar').click()
     await v.page.getByText(/^Ganancia de/).first().waitFor()
     v.ok('la dueña entra al mes en curso', true)
+    await v.page.locator('.cuenta-boton').click()
     await v.boton('Salir').click()
     await v.titulo('Cuánto ganás de verdad')
     v.ok('al salir vuelve a la entrada', true)
@@ -174,7 +175,7 @@ const pruebas = {
     await v.page.locator('.secciones').waitFor()
     await v.page.waitForLoadState('networkidle')
     await v.captura('negocio-nuevo')
-    v.ok('el negocio recién creado abre', (await v.texto('.lateral')).includes('Ferretería Sur'))
+    v.ok('el negocio recién creado abre', (await v.page.locator('.cuenta').textContent()).includes('Ferretería Sur'))
 
     await v.ir('/productos/nuevo')
     await v.campo('Nombre').fill('Taladro 650 W')
@@ -216,14 +217,29 @@ const pruebas = {
     const v = await abrir(browser, 'dashboard', 'marta')
     await v.ir('/')
     await v.page.locator('.cifra').waitFor()
-    const [ventas, devoluciones, costo, gastos] = (await v.page.locator('.kpi-valor').allInnerTexts()).map(numero)
+    const [gastos, costo, ventas, devoluciones = 0] = (await v.page.locator('.kpi-valor').allInnerTexts()).map(numero)
     const ganancia = numero(await v.texto('.cifra'))
     v.ok('ventas − devoluciones − costo − gastos = ganancia (a $2, por el redondeo de cada una)', Math.abs(ventas - devoluciones - costo - gastos - ganancia) <= 2, `${ventas} − ${devoluciones} − ${costo} − ${gastos} ≠ ${ganancia}`)
     v.ok('los montos van en pesos enteros', !/\$[\d.]+,\d\d/.test(await v.texto('main')))
     await v.captura('dashboard')
 
-    await v.page.locator('.columna').first().hover()
-    v.ok('el gráfico de meses muestra un tooltip', (await v.page.locator('.columnas .tooltip').count()) === 1)
+    const meses = await v.page.locator('.camino strong').allInnerTexts()
+    v.ok('cada mes dice su ganancia, y el último es el que se mira', meses.length > 1 && numero(meses.at(-1)) === ganancia, meses.join(' '))
+
+    const cifras = () => v.page.locator('.cifra, .kpi-valor').allInnerTexts()
+    const conDibujos = await cifras()
+    await v.page.locator('.cuenta-boton').click()
+    await v.boton('Vista simple').click()
+    const enSimple = await v.page.locator('.meses .barras-valor').allInnerTexts()
+    v.ok('la vista simple saca los dibujos y deja los mismos números', (await v.page.locator('.habitat-dibujo, .huellas').count()) === 0 && String(await cifras()) === String(conDibujos) && String(enSimple) === String(meses), enSimple.join(' '))
+    await v.page.reload()
+    await v.page.locator('.cifra').waitFor()
+    v.ok('la vista elegida sigue al recargar', (await v.page.locator('.habitat-dibujo').count()) === 0)
+    await v.captura('dashboard-simple')
+    await v.page.locator('.cuenta-boton').click()
+    await v.boton('Con dibujos').click()
+    await v.page.locator('.habitat-dibujo').waitFor()
+    v.ok('y se puede volver a los dibujos', true)
     await v.boton('Mes anterior').click()
     await v.page.waitForURL(/mes=/)
     await v.page.locator('.tablero:not([data-actualizando]) .cifra-detalle', { hasText: 'frente a' }).waitFor()
@@ -291,7 +307,7 @@ const pruebas = {
     await v.captura('comprobante-a4')
     await v.boton('Ticket 80 mm').click()
     await v.page.emulateMedia({ media: 'print' })
-    v.ok('al imprimir se ve solo el comprobante', !(await v.page.locator('.lateral').isVisible()))
+    v.ok('al imprimir se ve solo el comprobante', !(await v.page.locator('.cabecera').isVisible()))
     const pdf = await v.page.pdf({ path: join(CAPTURAS, 'ticket.pdf'), preferCSSPageSize: true })
     const [, puntos] = pdf.toString('latin1').match(/\/MediaBox \[0 0 ([\d.]+)/) ?? []
     v.ok('el PDF del ticket mide 80 mm de ancho', Math.abs((puntos / 72) * 25.4 - 80) < 1, `${puntos} puntos`)
@@ -712,6 +728,7 @@ const pruebas = {
     await filas.first().locator('input').nth(1).fill('4.321')
 
     const menu = async (persona) => {
+      await v.page.locator('.cuenta-boton').click()
       await v.boton('Salir').click()
       await v.campo('Email').fill(PERSONAS[persona][0])
       await v.campo('Nombre').fill(PERSONAS[persona][1])
@@ -793,7 +810,8 @@ if (!(await fetch(API + '/healthz').then((r) => r.ok, () => false))) {
 const pedidas = process.argv.slice(2)
 const elegidas = Object.entries(pruebas).filter(([nombre]) => pedidas.length === 0 || pedidas.includes(nombre))
 const vite = await servidor()
-const browser = await chromium.launch()
+// NAVEGADOR=msedge (or chrome) uses the one already installed, with nothing to download.
+const browser = await chromium.launch({ channel: process.env.NAVEGADOR })
 // Four at a time: each one has its own browser context.
 const cola = [...elegidas]
 await Promise.all(

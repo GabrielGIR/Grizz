@@ -50,7 +50,7 @@ export function Promociones() {
           {visibles.length === 0 ? (
             <Estado tipo="vacio" titulo="No hay promociones." texto="Un porcentaje menos, un 2x1 o un descuento por pagar en efectivo. Las eligen quienes venden, en cada venta." />
           ) : (
-            <div className="desplazable">
+            <div className="bloque desplazable">
               <table className="tabla">
                 <thead>
                   <tr>
@@ -74,8 +74,8 @@ export function Promociones() {
                         </span>
                       </th>
                       <td className="ancha">{terminos(p)}</td>
-                      <td className="ancha">{donde(p)}</td>
-                      <td className="ancha">{fechaLarga(p.hasta)}</td>
+                      <td className="ancha sin-cortar">{donde(p)}</td>
+                      <td className="ancha sin-cortar">{fechaLarga(p.hasta)}</td>
                       <td className="num">
                         {!n.soloLectura && (p.sucursal_id || n.rol === 'dueno') && (
                           <span className="etiquetas-acciones">

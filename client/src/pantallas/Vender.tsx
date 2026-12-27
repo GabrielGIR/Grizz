@@ -8,6 +8,7 @@ import { consultaVariantes, MOVIDO, useAlta, usePromociones, useVariantes, useVi
 import { describir, exacta, VARIOS } from '../componentes/BuscarVariante'
 import { useCalmo } from '../componentes/calmo'
 import { Estado, mensaje } from '../componentes/Estado'
+import { Oso } from '../componentes/Dibujos'
 import { useEscaneo, useTecladoVaA, volverA } from '../componentes/lector'
 import { YaRegistrado } from '../componentes/YaRegistrado'
 import { cantidad, esCero, esNegativo, leerCantidad, leerMonto, MEDIOS, paraEditar, pesos, sumar, uuidv7 } from '../formato'
@@ -227,7 +228,16 @@ function EnMostrador({ clave }: { clave: string }) {
       <div className="vender-cuerpo">
         <Buscador key={n.sucursal.id} negocio={n.id} sucursal={n.sucursal.id} entrada={buscador} agregar={agregar} inicial={escaneado} />
 
-        <section className="ticket" aria-labelledby="t-ticket">
+        {/* On a narrow screen the sale sits below the results: this stays at the bottom so what was added is seen. */}
+        {lineas.length > 0 && (
+          <a className="ver-venta" href="#venta">
+            <span>Total {vista ? pesos(vista.total) : '…'}</span>
+            <span>Ver la venta</span>
+          </a>
+        )}
+
+        <section className="ticket" id="venta" aria-labelledby="t-ticket">
+          <Oso />
           <h2 id="t-ticket" className="sr-only">
             Venta
           </h2>
@@ -298,7 +308,15 @@ function EnMostrador({ clave }: { clave: string }) {
           ) : (
             <>
               <button type="button" className="btn btn-cobrar" aria-disabled={!!motivo || registrar.isPending} onClick={() => !registrar.isPending && cobrar()}>
-                {registrar.isPending ? 'Cobrando…' : gratis && !motivo ? 'Registrar sin cobrar' : vista && !motivo ? `Cobrar ${pesos(vista.total)}` : 'Cobrar'}
+                {registrar.isPending ? (
+                  'Cobrando…'
+                ) : gratis && !motivo ? (
+                  'Registrar sin cobrar'
+                ) : (
+                  <>
+                    Cobrar {vista && !motivo && <span className="cobrar-monto">{pesos(vista.total)}</span>}
+                  </>
+                )}
               </button>
               {motivo && lineas.length > 0 && <p className="nota motivo">{motivo}</p>}
             </>
@@ -419,7 +437,8 @@ function Buscador({
         aria-describedby="buscar-ayuda"
       />
       <p id="buscar-ayuda" className="nota">
-        {buscar ? (q.isFetching ? 'Buscando…' : `${items.length === 0 ? 'Nada coincide con' : 'Resultados para'} «${buscar}».`) : 'Los más vendidos.'} Enter agrega, las flechas recorren.
+        {buscar ? (q.isFetching ? 'Buscando…' : `${items.length === 0 ? 'Nada coincide con' : 'Resultados para'} «${buscar}».`) : 'Los más vendidos.'}
+        <span className="solo-teclado"> Enter agrega, las flechas recorren.</span>
       </p>
       {aviso && (
         <p className="error" role="alert">

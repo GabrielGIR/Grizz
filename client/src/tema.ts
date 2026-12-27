@@ -1,20 +1,31 @@
-import { useCallback, useLayoutEffect, useState } from 'react'
+import { useSyncExternalStore } from 'react'
 
-// The same choice as the landing ('grizz-tema'): light is the polar bear, dark the black bear.
-export type Tema = 'claro' | 'oscuro'
+// How this browser shows Grizz. Each choice lives in <html data-…>, set before the first paint (public/tema.js);
+// whoever draws by it hears the change.
 
-export function useTema() {
-  const [tema, setTema] = useState<Tema>(() => (document.documentElement.dataset.tema === 'oscuro' ? 'oscuro' : 'claro'))
-  useLayoutEffect(() => {
-    document.documentElement.dataset.tema = tema
-  }, [tema])
-  const elegir = useCallback((t: Tema) => {
+const oyentes = new Set<() => void>()
+const escuchar = (f: () => void) => {
+  oyentes.add(f)
+  return () => void oyentes.delete(f)
+}
+
+/** One choice between two; the first is what there is when nothing was chosen. */
+function eleccion<A extends string, B extends string>(nombre: string, a: A, b: B) {
+  const leer = (): A | B => (document.documentElement.dataset[nombre] === b ? b : a)
+  const elegir = (v: A | B) => {
     try {
-      localStorage.setItem('grizz-tema', t)
+      localStorage.setItem(`grizz-${nombre}`, v)
     } catch {
       // Private mode: lasts until reload.
     }
-    setTema(t)
-  }, [])
-  return [tema, elegir] as const
+    document.documentElement.dataset[nombre] = v
+    oyentes.forEach((f) => f())
+  }
+  return () => [useSyncExternalStore(escuchar, leer), elegir] as const
 }
+
+/** The same choice as the landing ('grizz-tema'): light is the polar bear, dark the grizzly. */
+export const useTema = eleccion('tema', 'claro', 'oscuro')
+
+/** With the bear and where it lives, or the numbers alone, in the grays. */
+export const useVista = eleccion('vista', 'dibujos', 'simple')

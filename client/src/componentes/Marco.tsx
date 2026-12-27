@@ -1,10 +1,11 @@
-import { useLayoutEffect, useState } from 'react'
+import { Suspense, useLayoutEffect, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router'
 import { fechaISO, fechaLarga, ROLES } from '../formato'
 import { NegocioProvider, puede, SECCIONES, useNegocio } from '../negocio'
 import type { Negocio } from '../negocio'
 import { useSesion } from '../sesion'
-import { useTema } from '../tema'
+import { useTema, useVista } from '../tema'
+import { Estado } from './Estado'
 
 // The frame of every screen once signed in: the business, what this role can open, the plan's state.
 
@@ -19,9 +20,10 @@ export function Marco() {
 function MarcoNegocio() {
   const n = useNegocio()
   const { pathname } = useLocation()
-  // The phone menu stays open only on the screen it was opened on: going elsewhere closes it.
+  // The menu stays open only on the screen it was opened on: going elsewhere closes it.
   const [abiertoEn, setAbiertoEn] = useState<string | null>(null)
   const abierto = abiertoEn === pathname
+  const alternar = () => setAbiertoEn(abierto ? null : pathname)
   // The tab says where one is: with several open, "Grizz" on all of them says nothing.
   const seccion = SECCIONES.find((s) => s.a !== '/' && (pathname + '/').startsWith(s.a + '/'))?.texto ?? (pathname === '/' ? 'Inicio' : null)
   useLayoutEffect(() => {
@@ -34,46 +36,19 @@ function MarcoNegocio() {
       <a className="saltar" href="#contenido">
         Saltar al contenido
       </a>
-      <header className="lateral">
-        <div className="lateral-cabeza">
-          <NavLink to="/" className="marca">
-            Grizz
-          </NavLink>
-          <button type="button" className="menu-boton" aria-expanded={abierto} aria-controls="navegacion" onClick={() => setAbiertoEn(abierto ? null : pathname)}>
-            {abierto ? 'Cerrar' : 'Menú'}
-          </button>
-        </div>
-        <div id="navegacion" className="lateral-cuerpo" data-abierto={abierto}>
-          <div className="negocio">
-            {n.todos.length > 1 ? (
-              <label className="negocio-sucursal">
-                <span className="sr-only">Negocio</span>
-                <select value={n.id} onChange={(e) => n.elegirNegocio(e.target.value)}>
-                  {n.todos.map((m) => (
-                    <option key={m.negocio.id} value={m.negocio.id}>
-                      {m.negocio.nombre}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            ) : (
-              <p className="negocio-nombre">{n.nombre}</p>
-            )}
-            {puede.elegirSucursal(n.rol) && n.sucursales.length > 1 ? (
-              <label className="negocio-sucursal">
-                <span className="sr-only">Sucursal</span>
-                <select value={n.sucursal.id} onChange={(e) => n.elegirSucursal(e.target.value)}>
-                  {n.sucursales.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      Sucursal {s.nombre}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            ) : (
-              <p className="negocio-sucursal">Sucursal {n.sucursal.nombre}</p>
-            )}
-          </div>
+      <header
+        className="cabecera"
+        // One menu: on a wide screen it opens the account, on a narrow one the sections too.
+        onKeyDown={(e) => e.key === 'Escape' && setAbiertoEn(null)}
+        onBlur={(e) => e.relatedTarget && !e.currentTarget.contains(e.relatedTarget) && setAbiertoEn(null)}
+      >
+        <NavLink to="/" className="marca">
+          Grizz
+        </NavLink>
+        <button type="button" className="menu-boton" aria-expanded={abierto} aria-controls="navegacion" onClick={alternar}>
+          {abierto ? 'Cerrar' : 'Menú'}
+        </button>
+        <div id="navegacion" className="cabecera-cuerpo" data-abierto={abierto}>
           <nav aria-label="Secciones">
             <ul className="secciones">
               {SECCIONES.filter((s) => s.roles.includes(n.rol)).map((s) => (
@@ -85,7 +60,42 @@ function MarcoNegocio() {
               ))}
             </ul>
           </nav>
-          <Usuario n={n} />
+          <button type="button" className="cuenta-boton" aria-expanded={abierto} aria-controls="cuenta" onClick={alternar}>
+            {n.usuario.nombre.split(' ')[0]}, sucursal {n.sucursal.nombre}
+          </button>
+          <div id="cuenta" className="cuenta">
+            <div className="negocio">
+              {n.todos.length > 1 ? (
+                <label className="negocio-sucursal">
+                  <span className="sr-only">Negocio</span>
+                  <select value={n.id} onChange={(e) => n.elegirNegocio(e.target.value)}>
+                    {n.todos.map((m) => (
+                      <option key={m.negocio.id} value={m.negocio.id}>
+                        {m.negocio.nombre}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : (
+                <p className="negocio-nombre">{n.nombre}</p>
+              )}
+              {puede.elegirSucursal(n.rol) && n.sucursales.length > 1 ? (
+                <label className="negocio-sucursal">
+                  <span className="sr-only">Sucursal</span>
+                  <select value={n.sucursal.id} onChange={(e) => n.elegirSucursal(e.target.value)}>
+                    {n.sucursales.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        Sucursal {s.nombre}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : (
+                <p className="negocio-sucursal">Sucursal {n.sucursal.nombre}</p>
+              )}
+            </div>
+            <Usuario n={n} />
+          </div>
         </div>
       </header>
       <div className="area">
@@ -100,7 +110,9 @@ function MarcoNegocio() {
         )}
         <main id="contenido" tabIndex={-1}>
           {/* Another business is another app: nothing half typed carries over. */}
-          <Outlet key={n.id} />
+          <Suspense fallback={<Estado tipo="cargando" />}>
+            <Outlet key={n.id} />
+          </Suspense>
         </main>
       </div>
     </div>
@@ -110,12 +122,21 @@ function MarcoNegocio() {
 function Usuario({ n }: { n: Negocio }) {
   const { salir } = useSesion()
   const [tema, elegir] = useTema()
+  const [vista, elegirVista] = useVista()
   return (
     <div className="usuario">
       <p>
         {n.usuario.nombre}
         <span>{ROLES[n.rol]}</span>
       </p>
+      <div role="group" aria-label="Vista" className="seg seg-chico al-inicio">
+        <button type="button" aria-pressed={vista === 'dibujos'} onClick={() => elegirVista('dibujos')}>
+          Con dibujos
+        </button>
+        <button type="button" aria-pressed={vista === 'simple'} onClick={() => elegirVista('simple')}>
+          Vista simple
+        </button>
+      </div>
       <div className="usuario-acciones">
         <div role="group" aria-label="Tema" className="seg seg-chico">
           <button type="button" aria-pressed={tema === 'claro'} onClick={() => elegir('claro')}>
