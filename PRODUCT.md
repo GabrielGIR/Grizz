@@ -25,6 +25,8 @@ Grizz es una herramienta de análisis para comercios: con lo que el negocio ya r
 - Medios de pago: efectivo, débito, crédito, transferencia, Mercado Pago, otro; una venta puede pagarse con varios.
 - Promociones con vigencia (porcentaje, lleve N pague M, descuento por medio de pago).
 - Comprobante en PDF, A4 o ticket de 80 mm.
+- Condición frente al IVA elegida al crear el negocio (monotributista o Responsable Inscripto); para un RI la ganancia se calcula sin IVA.
+- Precios de lista y promociones por sucursal; un solo descuento por línea.
 - Roles: dueño (uno por negocio), encargado y empleado, con sucursal fija; invitación por link de 7 días.
 
 ## Capabilities and Constraints
@@ -36,7 +38,7 @@ Grizz es una herramienta de análisis para comercios: con lo que el negocio ya r
 - Prueba de 30 días con todo lo de Pro, sin tarjeta. Al terminar, la cuenta queda en solo lectura y se pueden exportar los datos.
 - Los precios nunca cambian solos: el aumento masivo y el precio sugerido muestran una vista previa y se aplican al confirmar.
 - Los datos se exportan siempre en CSV, en cualquier plan y estado.
-- No hay: facturación electrónica, clientes ni cuenta corriente, caja, emails, cuenta de demostración pública.
+- No hay: facturación electrónica, clientes ni cuenta corriente, caja, emails propios (salvo el aviso de borrado de datos), cuenta de demostración pública.
 - Sin decidir: URL de registro e ingreso a la app (los botones quedan sin destino); términos y condiciones (pendientes). La política de privacidad está en `/privacidad/` como borrador: faltan los datos del responsable y la revisión de un abogado ([pendientes](docs/negocio/politica-privacidad.md)).
 
 ## Brand Commitments

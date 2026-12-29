@@ -1,7 +1,7 @@
 # Diseño del sistema — Grizz (backend)
 
 > Vista de conjunto. Las decisiones y sus motivos están en los [ADR](../adr/README.md); qué hace el producto, en los [requisitos del MVP](../requisitos/mvp.md). Este documento los une y no los repite.
-> Estado: 15/12/2026, antes de escribir código.
+> Estado: 15/12/2026, antes de escribir código. Actualizado el 21/12/2026 con las decisiones D-1 a D-7 de la [revisión del backend](../revisiones/2026-12-21-revision-backend.md); los hallazgos C, I y M de esa revisión todavía no están incorporados.
 
 ---
 
@@ -57,7 +57,7 @@ flowchart LR
 | Caché (Redis) | **No** | El volumen no lo justifica; Postgres con índices alcanza |
 | Colas | **No** | Ningún proceso del MVP necesita correr después de responder |
 | Tareas programadas | EventBridge Scheduler + GitHub Actions | Cotizaciones, IPC y purga de negocios ([ADR-0018](../adr/0018-datos-externos-cotizaciones-ipc.md)) |
-| Envío de emails | **No** | Invitaciones por link y alertas dentro de la app ([requisitos](../requisitos/mvp.md)) |
+| Envío de emails | Amazon SES, mínimo | Los emails de Auth0 (verificación y contraseña) y el aviso de borrado; nada más ([ADR-0029](../adr/0029-emails-ses-aviso-de-borrado.md)) |
 | Monitoreo | CloudWatch + SNS | [ADR-0017](../adr/0017-observabilidad-y-operacion.md) |
 
 ---
@@ -69,7 +69,8 @@ Un repositorio, dos binarios Go ([ADR-0001](../adr/0001-monolito-modular.md), [A
 ```
 api/
   cmd/api/main.go            arranque: config, pool, registro de módulos, http.Server
-  cmd/grizz-admin/           purgar, activar-plan (con app_migraciones, nunca desde la API)
+  cmd/grizz-admin/           purgar, avisar, activar-plan (plan, vencimiento y sucursales contratadas;
+                             con app_migraciones, nunca desde la API)
   openapi.yaml → generado    oapi-codegen (strict-server) + tipos
   migraciones/               goose, embebidas
   internal/
@@ -86,10 +87,10 @@ api/
 | Paquete | Tablas |
 |---------|--------|
 | `nucleo` | `negocios`, `sucursales`, `usuarios`, `membresias`, `invitaciones`, `contadores`, `proveedores`, `ventas`, `venta_lineas`, `venta_pagos`, `promociones`, `devoluciones`, `devolucion_lineas`, `gastos`, `gasto_categorias`, `cotizaciones_dolar`, `ipc_mensual` |
-| `inventario` | `categorias`, `productos`, `variantes`, `stock`, `movimientos_stock`, `compras`, `compra_lineas`, `ajustes`, `transferencias` |
+| `inventario` | `categorias`, `productos`, `variantes`, `precios`, `stock`, `movimientos_stock`, `compras`, `compra_lineas`, `ajustes`, `transferencias` |
 
 - `compras` es del módulo `inventario`: comprar mercadería solo tiene sentido con stock. Un rubro sin inventario (peluquería) registra sus gastos en `gastos`.
-- **Excepciones declaradas a "un módulo es dueño de sus tablas"**: `venta_lineas` y `devolucion_lineas` tienen `variante_id`, y `promociones` tiene `categoria_id` y `producto_id`, con FK hacia tablas de `inventario`. La regla de ADR-0001 rige para el **código**: el núcleo guarda los IDs, pero no lee esas tablas. Al vender, el núcleo llama a los *hooks* que el módulo registró al arrancar: `inventario.Precios(tx, variantes)` (precio de lista, producto y categoría de cada variante, para elegir promociones) e `inventario.DescontarStock(tx, lineas)` (devuelve el costo unitario de cada línea).
+- **Excepciones declaradas a "un módulo es dueño de sus tablas"**: `venta_lineas` y `devolucion_lineas` tienen `variante_id`, y `promociones` tiene `categoria_id` y `producto_id`, con FK hacia tablas de `inventario`. La regla de ADR-0001 rige para el **código**: el núcleo guarda los IDs, pero no lee esas tablas. Al vender, el núcleo llama a los *hooks* que el módulo registró al arrancar: `inventario.Precios(tx, sucursal, variantes)` (precio de lista en esa sucursal, alícuota de IVA, producto y categoría de cada variante, para elegir promociones) e `inventario.DescontarStock(tx, lineas)` (devuelve el costo unitario de cada línea).
 - Los límites entre paquetes se controlan con `depguard` en CI: `nucleo` no puede importar `modulos/...`, y un módulo no puede importar otro.
 
 ---
@@ -109,14 +110,15 @@ sequenceDiagram
   M->>DB: BEGIN
   M->>DB: 6. set_config auth0_sub → usuario → usuario_id
   M->>DB: 7. membresía activa → rol y sucursal → set_config negocio_id
-  M->>M: 8. plan: solo lectura si vencida o baja pedida (402)
+  M->>M: 8. plan: estado calculado; solo lectura si vencida o baja pedida (402)
   M->>DB: 9. handler: permiso del rol, sucursal propia, consultas sqlc en la tx
   M->>DB: COMMIT
   M-->>C: 201 / problem+json
 ```
 
 - Todo request con datos de negocio corre en **una** transacción, incluidas las lecturas ([guía de RLS](../guias/rls.md), sección 4).
-- **Rol y sucursal**: la membresía da el rol y, para encargado y empleado, su única sucursal. El permiso del rol se chequea al inicio de cada caso de uso con la [matriz de los requisitos](../requisitos/mvp.md#2-roles); una operación sobre otra sucursal responde `403`.
+- **Rol y sucursal**: la membresía da el rol y, para encargado y empleado, su única sucursal. El permiso del rol se chequea al inicio de cada caso de uso con la [matriz de los requisitos](../requisitos/mvp.md#2-roles); una operación sobre otra sucursal responde `403`, y los listados (ventas, stock, precios, promociones, reportes) se filtran por su sucursal en la consulta.
+- **Costos según el rol**: las respuestas a encargados y empleados no incluyen costos (`costo_unitario`, `costo_promedio`, márgenes). Se decide en un solo lugar del servidor, con esquemas separados en el contrato; el front no esconde nada.
 - Las rutas sin negocio (`GET /v1/me`, `GET /v1/negocios`, `POST /v1/negocios`) usan `EnUsuario`: pasos 6 y 9, sin 7 ni 8.
 - Errores: `400`/`422` validación, `401` token, `402` plan, `403` rol, sucursal o sin membresía, `404` no existe o es de otro negocio (indistinguibles a propósito), `409` conflicto de negocio (sin stock, anulación imposible, email ya usado, límite al bajar de plan).
 
@@ -126,26 +128,28 @@ sequenceDiagram
 
 **Registrar una venta** (una transacción):
 
-1. `INSERT ... ON CONFLICT (id) DO NOTHING` con el UUID del cliente; si ya existía, devolver la existente ([ADR-0015](../adr/0015-convenciones-api.md)).
+El orden importa ([ADR-0026](../adr/0026-ids-del-cliente-y-venta-idempotente.md)): primero lo que solo lee, después el número, después la cabecera, y recién entonces el stock. Antes de abrir la transacción, el ID del cliente se valida (UUID v7, a ±10 minutos de la hora del servidor).
+
+1. Precios: el servidor toma el precio de lista de cada variante **en la sucursal de la venta** y valida cada promoción elegida (vigente, de esa sucursal o de todas, aplicable a esa línea). **Un solo descuento por línea**: promoción, descuento por medio de pago o precio manual, nunca dos. Una promoción de cantidad que combina variantes se evalúa sobre todas las líneas de su alcance. Un precio distinto del de lista sin promoción solo se acepta si el rol es encargado o dueño. El descuento por medio de pago se reparte entre las líneas sin otro descuento. Cada línea guarda la alícuota de IVA vigente (0 si el negocio es monotributista). **El total lo calcula el servidor**; el que manda el cliente solo se compara. El empleado no manda precios: solo variante, cantidad y promoción elegida; el servidor usa el precio de lista vigente.
 2. Correlativo: `UPDATE contadores SET ultimo = ultimo + 1 ... RETURNING ultimo` ([ADR-0009](../adr/0009-uuid-v7.md)).
-3. Precios: el servidor toma el precio de lista de cada variante y valida cada promoción elegida (vigente, aplicable a esa línea o al medio de pago, una por línea). Un precio distinto del de lista sin promoción solo se acepta si el rol es encargado o dueño. El descuento por medio de pago se reparte entre las líneas. **El total lo calcula el servidor**; el que manda el cliente solo se compara.
+3. Cabecera: `INSERT ... ON CONFLICT (id) DO NOTHING`, con `hash_pedido`. Si no insertó: `ROLLBACK` y devolver la venta existente; si el hash es otro, `422`; si es de otro negocio, `409`.
 4. Líneas ordenadas por `variante_id`; por cada una, el hook de inventario descuenta stock con el `UPDATE` condicional, inserta el movimiento y devuelve el `costo_promedio`, que se fija en `venta_lineas.costo_unitario` ([ADR-0013](../adr/0013-anulacion-compras-y-concurrencia-stock.md)).
 5. Si alguna línea no tiene stock: `ROLLBACK` y `409` con la variante que falló.
 6. Los pagos (`venta_pagos`) deben sumar el total.
 
 **Devolución**: bloquea la venta (`SELECT ... FOR UPDATE`), verifica que la cantidad no supere lo vendido menos lo ya devuelto, calcula el reintegro con el precio cobrado por unidad de cada línea, y reingresa el stock al `costo_unitario` fijado en la venta (movimiento `devolucion`).
 
-**Anular una venta**: `UPDATE ventas SET anulado_* WHERE id = $1 AND anulado_en IS NULL` y sin devoluciones; por cada línea, movimiento `anulacion_venta` que reingresa al costo fijado.
+**Anular una venta**: solo hasta el último día del mes de la venta, en la zona del negocio (RN-17). `SELECT ... FROM ventas WHERE id = $1 FOR UPDATE`; después, en sentencias aparte, verificar que no tenga devoluciones y que siga en su mes; `UPDATE ventas SET anulado_*`; por cada línea, movimiento `anulacion_venta` que reingresa al costo fijado. La devolución toma el mismo bloqueo y verifica `anulado_en IS NULL`, así las dos no pueden pasar a la vez.
 
 **Anular una compra**: rechazada si hubo salidas posteriores ([ADR-0013](../adr/0013-anulacion-compras-y-concurrencia-stock.md)).
 
 **Transferencia**: salida en A y entrada en B en la misma transacción, bloqueando en orden `(sucursal_id, variante_id)`.
 
-**Alta de negocio**: el ID se genera en Go, se fija como contexto, se inserta el negocio, la sucursal inicial, la membresía de dueño, los contadores y las categorías de gastos iniciales; `prueba_hasta` = 30 días en la zona horaria del negocio.
+**Alta de negocio**: el ID se genera en Go, se fija como contexto, se inserta el negocio, la sucursal inicial, la membresía de dueño, los contadores y las categorías de gastos iniciales. **Prueba una por persona** (RN-27): se bloquea la fila del usuario (`SELECT ... FROM usuarios WHERE id = $1 FOR UPDATE`, para que dos altas simultáneas no ganen dos pruebas) y se busca alguna membresía suya con rol `dueno`, incluso dada de baja. Si no hay, `prueba_hasta` = fin del día 30 en la zona horaria del negocio; si hay, `prueba_hasta` = `creado_en` (sin prueba). Si la purga borró sus negocios anteriores, se borraron también esas membresías y la persona vuelve a tener prueba: es aceptable, porque tuvo que esperar al menos 180 días.
 
 **Invitación**:
 
-- **Crear** (dueño): token aleatorio de 32 bytes; en la base se guarda solo su hash SHA-256, con rol, sucursal y `vence_en` = 7 días. El link es `app.dominio/invitacion/<negocio_id>.<token>`.
+- **Crear** (dueño): token aleatorio de 32 bytes; en la base se guarda solo su hash SHA-256, con rol, sucursal y `vence_en` = 7 días. El link es `app.dominio/invitacion#<negocio_id>.<token>`: el secreto va en el fragmento (después de `#`), que el navegador no manda al servidor, así no queda en el historial del hosting ni en sus logs. La app sirve `Referrer-Policy: no-referrer`.
 - **Aceptar** (`POST /v1/invitaciones/aceptar`, con el link en el cuerpo): `EnUsuario`, luego se fija `app.negocio_id` con el ID del link **solo para leer esa invitación** por el hash. Si está vigente y sin usar, se bloquea la fila del negocio, se cuentan las membresías activas sin el dueño ([guía de permisos](../guias/permisos-por-plan.md)), se inserta la membresía y se marca la invitación usada. Un hash que no existe responde `404`, igual que uno de otro negocio.
 
 ---
@@ -154,28 +158,31 @@ sequenceDiagram
 
 Todas las tablas: `id uuid` v7, `negocio_id` (salvo `usuarios`, `negocios` y los datos de referencia), RLS forzado, `creado_en`, `creado_por`. Índices empezando por `negocio_id`. FKs compuestas `(negocio_id, x_id)`; las que apuntan a `negocios` son `ON DELETE CASCADE` para la purga ([ADR-0018](../adr/0018-datos-externos-cotizaciones-ipc.md)).
 
+`UPDATE` siempre por columna, nunca sobre la tabla entera: la lista exacta está en [ADR-0025](../adr/0025-permisos-por-columna.md). En esta tabla, «UPDATE» significa «UPDATE de algunas columnas».
+
 | Tabla | Columnas clave | `app_api` puede |
 |-------|----------------|-----------------|
-| `negocios` | `nombre`, `plan`, `plan_vence_en`, `prueba_hasta`, `estado`, `baja_solicitada_en`, `zona_horaria` | SELECT, INSERT, UPDATE |
+| `negocios` | `nombre`, `plan`, `plan_vence_en`, `prueba_hasta`, `baja_solicitada_en` (el estado se calcula, [ADR-0023](../adr/0023-estado-suscripcion-y-solo-lectura.md)), `zona_horaria`, `condicion_iva` (`monotributo`, `responsable_inscripto`), `sucursales_contratadas` (la fija `grizz-admin`), `aviso_borrado_en` (lo escribe `grizz-admin avisar`) | SELECT, INSERT, UPDATE |
 | `usuarios` | `auth0_sub` UNIQUE, `email` UNIQUE, `nombre` | SELECT, INSERT, UPDATE |
-| `membresias` | `usuario_id`, `rol` (`dueno`, `encargado`, `empleado`), `sucursal_id` (null para el dueño), `baja_en`; UNIQUE `(negocio_id, usuario_id)` | SELECT, INSERT, UPDATE |
+| `membresias` | `usuario_id`, `rol` (`dueno`, `encargado`, `empleado`), `sucursal_id` (null para el dueño), `baja_en`; UNIQUE `(negocio_id, usuario_id) WHERE baja_en IS NULL` (quien vuelve tiene una membresía nueva) | SELECT, INSERT, UPDATE |
 | `invitaciones` | `token_hash` UNIQUE, `rol`, `sucursal_id`, `vence_en`, `usada_en`, `usada_por`, `revocada_en` | SELECT, INSERT, UPDATE |
 | `sucursales` | `nombre`, `archivado_en` | SELECT, INSERT, UPDATE |
 | `contadores` | `sucursal_id`, `tipo`, `ultimo` | SELECT, INSERT, UPDATE |
 | `categorias`, `gasto_categorias` | `nombre` UNIQUE por negocio, `archivado_en` | SELECT, INSERT, UPDATE |
-| `productos` | `categoria_id`, `unidad`, `descripcion`, `atributos` (hasta 3 nombres), `archivado_en` | SELECT, INSERT, UPDATE |
-| `variantes` | `producto_id`, `valores` (uno por atributo), `precio`, `sku` y `codigo_barras` UNIQUE por negocio, `archivado_en` | SELECT, INSERT, UPDATE |
+| `productos` | `categoria_id`, `unidad`, `descripcion`, `atributos` (hasta 3 nombres), `alicuota_iva`, `archivado_en` | SELECT, INSERT, UPDATE |
+| `variantes` | `producto_id`, `valores` (uno por atributo), `sku` y `codigo_barras` UNIQUE por negocio, `archivado_en` | SELECT, INSERT, UPDATE |
+| `precios` | PK `(negocio_id, sucursal_id, variante_id)`, `precio` | SELECT, INSERT, UPDATE |
 | `proveedores` | `nombre`, `archivado_en` | SELECT, INSERT, UPDATE |
-| `promociones` | `tipo` (`porcentaje`, `cantidad`, `medio_pago`), `porcentaje` o `lleva`/`paga`, `medio_pago`, alcance (`producto_id`s o `categoria_id`s), `desde`, `hasta`, `activa` | SELECT, INSERT, UPDATE |
+| `promociones` | `sucursal_id` (null = todas, solo el dueño), `tipo` (`porcentaje`, `cantidad`, `medio_pago`), `porcentaje` o `lleva`/`paga`, `combina_variantes`, `gratis` (`menor_precio`, `mayor_precio`), `medio_pago`, alcance (`producto_id`s o `categoria_id`s), `desde`, `hasta`, `activa` | SELECT, INSERT, UPDATE |
 | `stock` | PK `(negocio_id, sucursal_id, variante_id)`, `cantidad ≥ 0`, `costo_promedio ≥ 0`, `minimo` | SELECT, INSERT, UPDATE |
 | `movimientos_stock` | `orden` identity, `tipo`, `cantidad` con signo, `costo_unitario`, documento de origen | SELECT, INSERT |
-| `ventas`, `compras`, `gastos`, `ajustes`, `transferencias` | `sucursal_id`, `numero`, `total`, `anulado_*` | SELECT, INSERT, UPDATE solo de `anulado_*` |
-| `venta_lineas` | `variante_id`, `cantidad`, `precio_lista`, `precio_cobrado`, `promocion_id`, `descuento_medio_pago`, `total`, `costo_unitario` | SELECT, INSERT |
+| `ventas`, `compras`, `gastos`, `ajustes`, `transferencias` | `sucursal_id`, `numero`, `total`, `hash_pedido`, `anulado_*` | SELECT, INSERT, UPDATE solo de `anulado_*` |
+| `venta_lineas` | `variante_id`, `cantidad`, `precio_lista`, `precio_cobrado`, `promocion_id` o `descuento_medio_pago` (no los dos), `total`, `alicuota_iva`, `costo_unitario` | SELECT, INSERT |
 | `venta_pagos` | `medio`, `monto`, `promocion_id` | SELECT, INSERT |
 | `devoluciones`, `devolucion_lineas` | `venta_id`, `numero`, `medio_reintegro`, `total`; por línea `venta_linea_id`, `cantidad`, `monto` | SELECT, INSERT |
-| `compra_lineas` | `variante_id`, `cantidad`, `costo_unitario` | SELECT, INSERT |
-| `cotizaciones_dolar` | PK `(fecha, tipo)`, `compra`, `venta` | SELECT, INSERT |
-| `ipc_mensual` | PK `mes`, `indice` | SELECT, INSERT |
+| `compra_lineas` | `variante_id`, `cantidad`, `costo_unitario` (sin IVA si el negocio es Responsable Inscripto) | SELECT, INSERT |
+| `cotizaciones_dolar` | PK `(fecha, tipo)`, `compra`, `venta` | SELECT (escribe `app_datos`, [ADR-0028](../adr/0028-ajustes-menores-revision.md)) |
+| `ipc_mensual` | PK `mes`, `indice` | SELECT (escribe `app_datos`) |
 
 Nadie tiene `DELETE` salvo `app_migraciones`, que lo usa solo en la purga. Lo que "se borra" se archiva (`archivado_en`) o se da de baja (`baja_en`). La forma exacta de `atributos`, `valores` y del alcance de una promoción (columnas o tablas puente) se decide al escribir la primera migración.
 
@@ -187,7 +194,7 @@ Nadie tiene `DELETE` salvo `app_migraciones`, que lo usa solo en la purga. Lo qu
 |-----|--------------|
 | Importación CSV asincrónica | Si el límite de 2 MB / 5.000 filas no alcanza |
 | Cobro automático (Mercado Pago) | Cuando el pago manual no escale; webhooks a una ruta sin JWT y con firma verificada |
-| Envío de emails (Amazon SES) | Si las invitaciones por link o los avisos dentro de la app no alcanzan |
+| Más emails propios (aviso de fin de prueba, invitaciones) | Si los avisos dentro de la app no alcanzan; SES ya está configurado ([ADR-0029](../adr/0029-emails-ses-aviso-de-borrado.md)) |
 | Permisos por plan en la base | Al necesitar excepciones por cliente ([guía de permisos](../guias/permisos-por-plan.md)) |
 | Trazas (OpenTelemetry) | Si los logs no alcanzan para diagnosticar |
 | Entorno de staging | Las migraciones se prueban en una branch de Neon creada por CI; un staging completo, si aparecen errores que solo se ven en la nube |
@@ -202,15 +209,17 @@ Reunidos de los ADR y los requisitos; todos con Postgres real (testcontainers) y
 
 1. Aislamiento entre dos negocios: leer, insertar, actualizar, FK hacia otro negocio ([guía de RLS](../guias/rls.md), sección 6).
 2. Cobertura: toda tabla de `public` con RLS forzado, salvo la lista explícita ([ADR-0014](../adr/0014-roles-y-endurecimiento-rls.md)).
-3. `app_api` no es ni puede volverse un rol con `BYPASSRLS` ([ADR-0014](../adr/0014-roles-y-endurecimiento-rls.md)).
+3. `app_api` no es ni puede volverse un rol con `BYPASSRLS` ([ADR-0014](../adr/0014-roles-y-endurecimiento-rls.md)), y no tiene `UPDATE` sobre ninguna tabla entera, ni `DELETE` ni `TRUNCATE` ([ADR-0025](../adr/0025-permisos-por-columna.md)).
 4. Invariante de stock: `SUM(movimientos) = stock` ([ADR-0007](../adr/0007-stock-movimientos-saldo.md)).
 5. Concurrencia: última unidad, orden inverso sin deadlock, anulación de compra con salidas posteriores ([ADR-0013](../adr/0013-anulacion-compras-y-concurrencia-stock.md)).
 6. Matriz plan × función, bordes de la prueba y bajar de plan ([guía de permisos](../guias/permisos-por-plan.md)).
-7. Matriz rol × acción de los [requisitos](../requisitos/mvp.md#2-roles), incluida la operación sobre otra sucursal (`403`).
-8. Idempotencia: el mismo `POST /v1/ventas` dos veces crea una venta ([ADR-0015](../adr/0015-convenciones-api.md)).
-9. Precios: un total manipulado por el cliente se rechaza; promociones fuera de vigencia, dos por línea o de medio de pago con pago mixto se rechazan; el reparto del descuento suma exacto al centavo.
+7. Matriz rol × acción de los [requisitos](../requisitos/mvp.md#2-roles), incluida la operación sobre otra sucursal (`403`), y ninguna respuesta a un empleado o encargado contiene costos.
+8. Idempotencia: el mismo `POST /v1/ventas` dos veces, incluso concurrentes, crea una venta y descuenta stock una vez; mismo ID con otro cuerpo o con la hora corrida, `422` ([ADR-0026](../adr/0026-ids-del-cliente-y-venta-idempotente.md)).
+9. Precios: un total manipulado por el cliente se rechaza; promociones fuera de vigencia, de otra sucursal, dos descuentos en la misma línea o de medio de pago con pago mixto se rechazan; el 2x1 que combina variantes regala las unidades que eligió quien lo creó (las más baratas o las más caras); la ganancia de un Responsable Inscripto sale sin IVA; el reparto del descuento suma exacto al centavo.
 10. Devoluciones: no se devuelve más de lo vendido, incluso con dos devoluciones concurrentes de la misma venta.
-11. Invitaciones: vencida, revocada, usada, de otro negocio y con el plan completo.
+11. Invitaciones: vencida, revocada, usada, de otro negocio y con el plan completo, incluso cuando el invitado es miembro de otros negocios ([ADR-0023](../adr/0023-estado-suscripcion-y-solo-lectura.md)).
+13. Estado de la suscripción en los bordes, y bajar de plan desde una cuenta vencida eligiendo qué se archiva ([ADR-0023](../adr/0023-estado-suscripcion-y-solo-lectura.md)).
+14. Una clave JSON repetida con otra capitalización no saltea la validación ([ADR-0024](../adr/0024-versiones-minimas-validacion.md)).
 12. Código generado al día (`oapi-codegen`, `sqlc`) y `depguard`.
 
 ---
@@ -220,4 +229,21 @@ Reunidos de los ADR y los requisitos; todos con Postgres real (testcontainers) y
 | Decisión | Propuesta por defecto | Quién decide |
 |----------|------------------------|--------------|
 | Versión de Postgres en Neon | 17. Los UUID se generan en Go, así que `uuidv7()` de la 18 no hace falta. Cambiarla obliga a actualizar el cliente de `pg_dump` | Técnica |
-| Detalles marcados *(supuesto, confirmar)* en los [requisitos](../requisitos/mvp.md) | Los valores por defecto escritos ahí | Negocio |
+| Supuestos de los [requisitos](../requisitos/mvp.md) | Confirmados el 23/12/2026; queda el límite del CSV de Básico (D-6), que está en el vault | Negocio |
+| Exportación de datos grande (supera 6 MB o 25 s) | Sin decidir: material de estudio en la [bibliografía](../guias/bibliografia.md), sección 11 | Técnica, después de estudiarlo |
+
+---
+
+## 10. Verificar antes de construir
+
+| Qué | Cómo | Paso |
+|-----|------|------|
+| `app_migraciones` tiene `BYPASSRLS` **en el rol mismo**: en Postgres los atributos no se heredan por membresía, así que no alcanza con que sea miembro de `neon_superuser`. Si no lo tiene, las migraciones de datos afectan 0 filas | `SELECT rolbypassrls FROM pg_roles WHERE rolname = 'app_migraciones'` debe dar `true` | 1 |
+| `app_migraciones` puede crear `app_backup` con `BYPASSRLS` ([ADR-0014](../adr/0014-roles-y-endurecimiento-rls.md)) | Correr `infra/sql/roles.sql` en una branch de Neon | 1 |
+| ID de la serie del IPC en datos.gob.ar; endpoints con historial del BCRA y de ArgentinaDatos ([ADR-0027](../adr/0027-tareas-programadas-reintentos-y-avisos.md)) | Consultarlos a mano | 9 |
+
+## 11. Riesgos conocidos (no se actúa hasta que pasen)
+
+| Riesgo | Cómo se ve si pasa | Qué hacer |
+|--------|--------------------|-----------|
+| La cuenta nueva de AWS no deja reservar concurrencia de 10 en Lambda ([ADR-0017](../adr/0017-observabilidad-y-operacion.md)) | El `terraform apply` falla al configurar la concurrencia reservada | Pedir el aumento de la cuota de concurrencia de Lambda en `sa-east-1` y, mientras tanto, quitar la concurrencia reservada y confiar en el throttling de API Gateway |

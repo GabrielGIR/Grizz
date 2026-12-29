@@ -5,6 +5,8 @@ date: 2026-12-21
 
 # Landing con más de una página prerenderizada, y fuentes servidas por el sitio
 
+> Era el ADR-0023 en `main`; se renumeró porque ese número ya lo tenía [otro](0023-estado-suscripcion-y-solo-lectura.md).
+
 Modifica [ADR-0019](0019-landing-react-vite.md), en su consecuencia sobre las fuentes, y [ADR-0020](0020-prerender-landing.md), que prerenderizaba una sola página.
 
 ## Contexto y planteo del problema

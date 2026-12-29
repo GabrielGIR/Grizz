@@ -222,7 +222,10 @@ WHERE c.relkind IN ('r', 'p')
                       WHERE p.schemaname = 'public' AND p.tablename = c.relname));
 ```
 
-6. **Inmutabilidad**: como `app_api`, un `UPDATE ventas SET total = ...` falla con `permission denied`; solo las columnas `anulado_*` se pueden actualizar.
+6. **Inmutabilidad**: como `app_api`, un `UPDATE ventas SET total = ...` falla con `permission denied`; solo las columnas `anulado_*` se pueden actualizar. Lo mismo con `UPDATE negocios SET plan = ...`, `UPDATE membresias SET rol = ...` y `UPDATE usuarios SET auth0_sub = ...`.
+7. **Sin `UPDATE` amplio**: `information_schema.table_privileges` no tiene ninguna fila de `app_api` con `UPDATE`, `DELETE` o `TRUNCATE`: todo `UPDATE` es por columna ([ADR-0025](../adr/0025-permisos-por-columna.md)).
+
+RLS y `GRANT` se complementan: RLS decide **qué filas** puede tocar un rol; `GRANT` decide **qué operaciones y qué columnas**.
 
 ---
 

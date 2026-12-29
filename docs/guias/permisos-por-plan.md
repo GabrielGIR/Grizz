@@ -26,7 +26,7 @@ Mantenelas separadas en el código: cambian por motivos distintos (el plan, por 
 
 1. **Funciones on/off**: `exportar_excel`, `alertas_stock`, `ajuste_inflacion`, `actualizar_precios`, `flujo_de_caja`, `integraciones`, `comparacion_periodos`.
 2. **Límites y cuotas**: sucursales incluidas, usuarios máximos, importaciones CSV permitidas.
-3. **Estado de la suscripción**: `en_prueba` (30 días, con permisos de Pro), `activa`, `vencida` (solo lectura). **Contratar cualquier plan termina la prueba**: desde ese momento rige el plan pagado. Así, quien contrata Avanzado el día 10 no queda limitado a Pro hasta el día 30.
+3. **Estado de la suscripción**: `en_prueba` (30 días, con permisos de Pro), `activa`, `vencida` (solo lectura), `baja_pedida`. No se guarda: se calcula con las fechas ([ADR-0023](../adr/0023-estado-suscripcion-y-solo-lectura.md)). **Contratar cualquier plan termina la prueba**: desde ese momento rige el plan pagado. Así, quien contrata Avanzado el día 10 no queda limitado a Pro hasta el día 30. La prueba es **sin tarjeta y una por persona**: el segundo negocio de un mismo dueño arranca sin prueba (RN-27).
 
 **Dos exportaciones distintas**, que no hay que confundir:
 
@@ -189,15 +189,15 @@ SELECT count(*) FROM sucursales WHERE archivado_en IS NULL;
 -- si count < límite → INSERT
 ```
 
-**Usuarios**: el límite **no cuenta al dueño** y se verifica **al aceptar la invitación**, no al crearla ([requisitos](../requisitos/mvp.md), RN-26). Se cuentan las membresías con `baja_en IS NULL AND rol <> 'dueno'`, con el mismo bloqueo de la fila del negocio. Un Básico es dueño + 2 usuarios.
+**Usuarios**: el límite **no cuenta al dueño** y se verifica **al aceptar la invitación**, no al crearla ([requisitos](../requisitos/mvp.md), RN-26). Se cuentan las membresías con `negocio_id = $1 AND baja_en IS NULL AND rol <> 'dueno'`, con el mismo bloqueo de la fila del negocio. El filtro por negocio va **siempre** en el SQL: la política de `membresias` también deja ver las membresías del usuario actual en otros negocios, y al aceptar una invitación ese usuario es el invitado ([ADR-0023](../adr/0023-estado-suscripcion-y-solo-lectura.md)). Un Básico es dueño + 2 usuarios.
 
 ### Bajar de plan
 
-Si el negocio tiene más sucursales o usuarios activos que los que permite el plan nuevo, el cambio se rechaza (`409`) con la lista de lo que sobra: el dueño archiva sucursales o da de baja usuarios y vuelve a intentar (decidido el 15/12/2026, RN-29). Se descarta dejar recursos "congelados": es un estado más que todo el código tendría que contemplar.
+El dueño elige el plan y, en el mismo pedido, qué sucursales archiva y a qué miembros da de baja (decidido el 21/12/2026, RN-29). Funciona también con la cuenta vencida. Si lo que queda no entra en el plan nuevo, se rechaza (`409`) con la lista de lo que sobra y no cambia nada ([ADR-0023](../adr/0023-estado-suscripcion-y-solo-lectura.md)). Se descarta dejar recursos "congelados": es un estado más que todo el código tendría que contemplar.
 
 ### Solo lectura tras la prueba
 
-Un middleware: si la suscripción está `vencida` (o el dueño pidió la baja) y el método no es `GET`, `HEAD` u `OPTIONS` → `402`. Excepciones: los endpoints para elegir un plan y para **exportar los propios datos** (el usuario nunca queda rehén de sus datos).
+Un middleware: si la suscripción está `vencida` (o el dueño pidió la baja) y el método no es `GET`, `HEAD` u `OPTIONS` → `402`. Excepciones, solo para el dueño: **exportar los propios datos** (el usuario nunca queda rehén de sus datos), elegir un plan con sus ajustes, revocar invitaciones y pedir o cancelar la baja ([ADR-0023](../adr/0023-estado-suscripcion-y-solo-lectura.md)).
 
 ---
 
@@ -206,10 +206,11 @@ Un middleware: si la suscripción está `vencida` (o el dueño pidió la baja) y
 - **Test de tabla** que recorre todas las combinaciones plan × función y compara con una matriz esperada escrita a mano. Si alguien cambia el catálogo sin querer, el test falla.
 - Casos de borde de la prueba: el día 29, el día 30 a las 23:59 en la zona horaria del negocio, el día 31; contratar Avanzado durante la prueba da Avanzado, no Pro.
 - Bajar de Pro a Básico con 2 sucursales activas → `409`.
-- Básico que intenta crear una segunda sucursal → `402` (no admite sucursales extra); Pro → se crea y se suma al cobro.
+- Básico que intenta crear una segunda sucursal → `402` (no admite sucursales extra). Pro con 1 sucursal contratada → `402` "pedí una sucursal extra"; con 2 contratadas → se crea. El número de contratadas lo fija `grizz-admin activar-plan` (RN-33).
 - Límite de sucursales con dos requests concurrentes (test de integración).
 - Un empleado con plan Pro que intenta anular → `403`; un dueño con plan Básico que intenta exportar a Excel → `402`; el mismo dueño exporta sus datos en CSV → `200`.
 - Básico con dueño + 2 usuarios: una tercera invitación se crea, pero aceptarla → `402`.
+- Un usuario que ya fue dueño crea un segundo negocio: arranca sin prueba, en solo lectura. Dos altas simultáneas del mismo usuario: solo una tiene prueba.
 
 ---
 

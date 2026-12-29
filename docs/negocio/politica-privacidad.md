@@ -1,6 +1,6 @@
 # Política de privacidad: pendientes antes de lanzar
 
-La política está en la landing, en `/privacidad/` (texto en `landing/src/privacidad.ts`, decisión en [ADR-0023](../adr/0023-paginas-y-fuentes-propias-landing.md)). Se redactó el 21/12/2026 a partir de `docs/` y de la Ley 25.326, y la revisó un segundo agente contra las mismas fuentes. **No la revisó un abogado: hay que hacerlo antes de lanzar.**
+La política está en la landing, en `/privacidad/` (texto en `landing/src/privacidad.ts`, decisión en [ADR-0034](../adr/0034-paginas-y-fuentes-propias-landing.md)). Se redactó el 21/12/2026 a partir de `docs/` y de la Ley 25.326, y la revisó un segundo agente contra las mismas fuentes. **No la revisó un abogado: hay que hacerlo antes de lanzar.**
 
 ## Datos que faltan
 
@@ -45,4 +45,4 @@ Lo que `docs/` no define y la política necesita. Mientras no se decidan, el tex
 - Datos de terceros que carga el negocio (nombres de proveedores, descripciones libres, motivos de anulación): conviene que los términos y condiciones digan que Grizz los trata por cuenta del negocio (art. 25) y le pidan no cargar datos de compradores.
 - GitHub Actions: los dumps pasan por los runners de GitHub (backup diario y prueba mensual de restauración). docs/ no dice en qué región corren. El texto nombra a GitHub sin dar una ubicación.
 - Estado del diseño: diseno-del-sistema.md:4 es anterior al código. Antes de publicar, verificar que lo implementado coincida con lo que afirma la política (RLS y su test en CI, retención de logs, Object Lock, purga semanal).
-- Docs desactualizados: backups.md:109, ADR-0014:67 y ADR-0017:35 todavía hablan de «clientes», que mvp.md:18 dejó fuera del MVP. ADR-0019:36 sigue diciendo que las fuentes vienen de Fontshare, aunque ADR-0023 lo cambió. El texto sigue a mvp.md y a ADR-0023.
+- Docs desactualizados: backups.md:109, ADR-0014:67 y ADR-0017:35 todavía hablan de «clientes», que mvp.md:18 dejó fuera del MVP. ADR-0019:36 sigue diciendo que las fuentes vienen de Fontshare, aunque ADR-0034 lo cambió. El texto sigue a mvp.md y a ADR-0034.
